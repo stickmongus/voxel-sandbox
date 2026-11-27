@@ -1,6 +1,5 @@
 import { MultiplayerManager } from './multiplayer.js?v=5';
 
-const STORAGE_KEY = 'voxel-survival-inf-v7';
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
   CHUNK_SIZE, MAX_Y, SEA_LEVEL,
@@ -9,8 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=12';
-import { createTextureAtlas, createBlockTexture, createMobMesh } from './visuals.js?v=12';
+} from './world-defs.js?v=13';
+import { createTextureAtlas, createBlockTexture, createMobMesh } from './visuals.js?v=13';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=13';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -19,12 +19,12 @@ let isMobile = Boolean(
   ('ontouchstart' in window && navigator.maxTouchPoints > 0)
 );
 
-let renderRadius = isMobile ? 3 : 4;
+let renderRadius = isMobile ? 3 : 5;
 let touchSensitivity = 1.0;
 let autoJumpEnabled = isMobile;
 try {
   const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 8) {
+  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 12) {
     renderRadius = savedSettings.renderRadius;
   }
   if (typeof savedSettings.touchSensitivity === 'number' && savedSettings.touchSensitivity >= 0.5 && savedSettings.touchSensitivity <= 2.2) {
@@ -50,9 +50,9 @@ renderer.shadowMap.enabled = false;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
-scene.fog = new THREE.Fog('#87ceeb', 28, 76);
+scene.fog = new THREE.Fog('#87ceeb', 34, 96);
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 160);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 240);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -63,12 +63,16 @@ const sunLight = new THREE.DirectionalLight('#ffffff', 1.05);
 sunLight.position.set(28, 64, 24);
 scene.add(sunLight);
 
+// Voxel Sky (Sun, Moon, Stars, Drifting Clouds) & 3D Drop System
+const skySystem = createSkySystem(scene);
+const dropSystem = createDropSystem(scene);
+
 function applyRenderDistance(newRadius) {
-  renderRadius = Math.max(2, Math.min(8, Math.round(newRadius)));
+  renderRadius = Math.max(2, Math.min(12, Math.round(newRadius)));
   const viewDist = (renderRadius + 0.6) * CHUNK_SIZE;
-  scene.fog.near = Math.max(18, viewDist * 0.48);
+  scene.fog.near = Math.max(20, viewDist * 0.5);
   scene.fog.far = viewDist;
-  camera.far = viewDist + 28;
+  camera.far = Math.max(160, viewDist + 48);
   camera.updateProjectionMatrix();
   lastCenterChunkKey = '';
   saveSettings();
@@ -87,6 +91,8 @@ let touchPlaying = false;
 let yaw = 0;
 let pitch = -0.12;
 let menuOrbitAngle = 0;
+let currentWorldId = null;
+let currentWorldName = '';
 
 const isActivePlay = () => !inMainMenu && (isLocked || (isMobile && touchPlaying));
 
@@ -151,12 +157,28 @@ document.addEventListener('mousemove', (e) => {
   pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * 0.0022));
 });
 
-// Shared Atlas Materials for Face-Culled Chunks (1 opaque + 1 transparent draw call per chunk!)
+// Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook (v13)
 const atlasTexture = createTextureAtlas();
 const chunkOpaqueMat = new THREE.MeshLambertMaterial({
   map: atlasTexture,
   vertexColors: true,
 });
+chunkOpaqueMat.onBeforeCompile = (shader) => {
+  shader.vertexShader = 'attribute vec4 aTile;\nvarying vec4 vTile;\n' + shader.vertexShader.replace(
+    '#include <uv_vertex>',
+    '#include <uv_vertex>\nvTile = aTile;'
+  );
+  shader.fragmentShader = 'varying vec4 vTile;\n' + shader.fragmentShader.replace(
+    '#include <map_fragment>',
+    `#ifdef USE_MAP
+      vec2 tiledUv = vTile.xy + fract(vUv) * vTile.zw;
+      vec4 texelColor = texture2D( map, tiledUv );
+      texelColor = mapTexelToLinear( texelColor );
+      diffuseColor *= texelColor;
+    #endif`
+  );
+};
+
 const chunkTransMat = new THREE.MeshLambertMaterial({
   map: atlasTexture,
   vertexColors: true,
@@ -164,6 +186,13 @@ const chunkTransMat = new THREE.MeshLambertMaterial({
   opacity: 0.78,
   side: THREE.DoubleSide,
   depthWrite: false,
+});
+
+const chunkCrossMat = new THREE.MeshLambertMaterial({
+  map: atlasTexture,
+  vertexColors: true,
+  alphaTest: 0.45,
+  side: THREE.DoubleSide,
 });
 
 const blockMaterials = new Map();
@@ -176,7 +205,8 @@ for (const id of BLOCK_KEYS) {
     id,
     new THREE.MeshLambertMaterial({
       map: texture,
-      transparent: Boolean(def.transparent),
+      transparent: Boolean(def.transparent || def.cross),
+      alphaTest: def.cross ? 0.45 : 0,
       opacity: def.opacity ?? 1,
       emissive: def.emissive ? new THREE.Color(def.emissive) : new THREE.Color('#000000'),
       emissiveIntensity: def.emissive ? 0.65 : 0,
@@ -300,7 +330,7 @@ heldMesh.add(toolGroup);
 camera.add(heldMesh);
 let swingTimer = 0;
 
-// Dynamic Torch PointLight Pool (up to 6 nearest torches within 22 blocks)
+// Dynamic Torch PointLight Pool
 const torchCoords = new Set();
 const torchLights = [];
 for (let i = 0; i < 6; i++) {
@@ -332,7 +362,7 @@ function updateTorchLights(px, py, pz) {
   }
 }
 
-// --- Face-Culled BufferGeometry Infinite Chunk Engine + Off-Main-Thread Worker Meshing (v12) ---
+// --- Greedy-Meshed Multi-Worker Chunk Engine (v13) ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
 const chunks = new Map();
 const worldEdits = new Map();
@@ -354,12 +384,13 @@ const chunkCoord = (v) => Math.floor(v / CHUNK_SIZE);
 const chunkKeyOf = (cx, cz) => `${cx},${cz}`;
 const localIdx = (lx, y, lz) => (y << 8) | (lz << 4) | lx;
 
-function buildMeshFromArrays(arr, mat) {
+function buildMeshFromArrays(arr, mat, hasTile = false) {
   if (!arr || !arr.idx || arr.idx.length === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(arr.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(arr.nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(arr.uv, 2));
+  if (hasTile && arr.tile) geo.setAttribute('aTile', new THREE.BufferAttribute(arr.tile, 4));
   geo.setAttribute('color', new THREE.BufferAttribute(arr.col, 3));
   geo.setIndex(new THREE.BufferAttribute(arr.idx, 1));
   geo.computeBoundingSphere();
@@ -375,33 +406,54 @@ function attachChunkGeometry(chunk, geomData) {
   }
   chunk.meshes.length = 0;
 
-  const opMesh = buildMeshFromArrays(geomData.opaque, chunkOpaqueMat);
+  const opMesh = buildMeshFromArrays(geomData.opaque, chunkOpaqueMat, true);
   if (opMesh) { scene.add(opMesh); chunk.meshes.push(opMesh); }
-  const trMesh = buildMeshFromArrays(geomData.trans, chunkTransMat);
+  const trMesh = buildMeshFromArrays(geomData.trans, chunkTransMat, false);
   if (trMesh) { scene.add(trMesh); chunk.meshes.push(trMesh); }
+  const crMesh = buildMeshFromArrays(geomData.cross, chunkCrossMat, false);
+  if (crMesh) { scene.add(crMesh); chunk.meshes.push(crMesh); }
   chunk.dirty = false;
 }
 
-let chunkWorker = null;
+// Multi-Worker Pool (3 workers for stutter-free 12-chunk streaming)
+const chunkWorkers = [];
+let nextWorkerIdx = 0;
 const pendingWorkerChunks = new Set();
-try {
-  chunkWorker = new Worker('./chunk-worker.js?v=12');
-  chunkWorker.onmessage = (e) => {
-    const { cx, cz, seed, buffer, opaque, trans } = e.data;
-    const k = chunkKeyOf(cx, cz);
-    pendingWorkerChunks.delete(k);
-    if (seed !== worldSeed || chunks.has(k)) return;
-    const data = new Uint8Array(buffer);
-    const chunk = { cx, cz, data, meshes: [], dirty: false };
-    attachChunkGeometry(chunk, { opaque, trans });
-    chunks.set(k, chunk);
-  };
-  chunkWorker.onerror = () => {
-    chunkWorker = null;
-    pendingWorkerChunks.clear();
-  };
-} catch {
-  chunkWorker = null;
+const WORKER_COUNT = isMobile ? 2 : 3;
+
+for (let wi = 0; wi < WORKER_COUNT; wi++) {
+  try {
+    const w = new Worker('./chunk-worker.js?v=13');
+    w.onmessage = (e) => {
+      const { cx, cz, seed, structureChests, buffer, opaque, trans, cross } = e.data;
+      const k = chunkKeyOf(cx, cz);
+      pendingWorkerChunks.delete(k);
+      if (seed !== worldSeed || chunks.has(k)) return;
+      const data = new Uint8Array(buffer);
+      const chunk = { cx, cz, data, meshes: [], dirty: false };
+      attachChunkGeometry(chunk, { opaque, trans, cross });
+      chunks.set(k, chunk);
+
+      // Register treasure chests from generated structures (if not already populated)
+      if (Array.isArray(structureChests)) {
+        for (const sc of structureChests) {
+          if (!chestData.has(sc.key)) {
+            const slots = Array(18).fill(null);
+            sc.loot.forEach((item, idx) => { if (idx < 18) slots[idx] = { ...item }; });
+            chestData.set(sc.key, slots);
+          }
+        }
+      }
+    };
+    w.onerror = () => {
+      const idx = chunkWorkers.indexOf(w);
+      if (idx !== -1) chunkWorkers.splice(idx, 1);
+      pendingWorkerChunks.clear();
+    };
+    chunkWorkers.push(w);
+  } catch {
+    break;
+  }
 }
 
 function getBlockId(x, y, z) {
@@ -447,9 +499,7 @@ function generateChunkData(cx, cz) {
     for (let gz = -1; gz <= 16; gz++) {
       const info = getColumnInfo(x0 + gx, z0 + gz, worldSeed);
       heights[(gx + 1) * 18 + (gz + 1)] = info.h;
-      if (gx >= 0 && gx < 16 && gz >= 0 && gz < 16) {
-        biomes[gx * 16 + gz] = info.biome;
-      }
+      if (gx >= 0 && gx < 16 && gz >= 0 && gz < 16) biomes[gx * 16 + gz] = info.biome;
     }
   }
 
@@ -474,9 +524,8 @@ function generateChunkData(cx, cz) {
       for (let y = 1; y < h; y++) {
         if (y < h - 2 && isCaveAt(wx, y, wz, worldSeed)) continue;
         let id = y <= 7 ? BLOCK_ID.deepslate : BLOCK_ID.stone;
-        if (!rockySurface && y >= h - 3) {
-          id = sandySurface ? BLOCK_ID.sand : BLOCK_ID.dirt;
-        } else {
+        if (!rockySurface && y >= h - 3) id = sandySurface ? BLOCK_ID.sand : BLOCK_ID.dirt;
+        else {
           const oreH = hash2(wx * 31 + y * 17, wz * 23 + y * 11, worldSeed + 555);
           if (y <= 7 && oreH < 0.04) id = BLOCK_ID.diamond;
           else if (y <= 18 && oreH < 0.088) id = BLOCK_ID.iron;
@@ -486,70 +535,61 @@ function generateChunkData(cx, cz) {
       }
 
       let topId = BLOCK_ID.grass;
-      if (rockySurface) {
-        topId = h >= SEA_LEVEL + 13 ? BLOCK_ID.snow : BLOCK_ID.stone;
-      } else if (sandySurface) {
-        topId = BLOCK_ID.sand;
-      } else if (biome === 'snow' || h >= SEA_LEVEL + 12) {
-        topId = BLOCK_ID.snow;
-      }
+      if (rockySurface) topId = h >= SEA_LEVEL + 13 ? BLOCK_ID.snow : BLOCK_ID.stone;
+      else if (sandySurface) topId = BLOCK_ID.sand;
+      else if (biome === 'snow' || h >= SEA_LEVEL + 12) topId = BLOCK_ID.snow;
       data[localIdx(lx, h, lz)] = topId;
 
       if (h < SEA_LEVEL) {
-        for (let wy = h + 1; wy <= SEA_LEVEL; wy++) {
-          data[localIdx(lx, wy, lz)] = WATER_ID;
-        }
+        for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = WATER_ID;
       }
 
-      if (
-        lx >= 2 && lx <= CHUNK_SIZE - 3 &&
-        lz >= 2 && lz <= CHUNK_SIZE - 3 &&
-        h > SEA_LEVEL + 1 &&
-        slope <= 1 &&
-        !rockySurface &&
-        (Math.abs(wx) > 2 || Math.abs(wz) > 2)
-      ) {
+      if (h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, worldSeed + 999);
-        if (biome === 'desert' && topId === BLOCK_ID.sand) {
-          if (r < 0.012) {
+        let placedTree = false;
+        if (lx >= 2 && lx <= CHUNK_SIZE - 3 && lz >= 2 && lz <= CHUNK_SIZE - 3 && slope <= 1 && (Math.abs(wx) > 3 || Math.abs(wz) > 3)) {
+          if (biome === 'desert' && topId === BLOCK_ID.sand && r < 0.012) {
             const cH = 2 + (r < 0.005 ? 1 : 0);
-            for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) {
-              data[localIdx(lx, h + dy, lz)] = BLOCK_ID.cactus;
-            }
-          }
-        } else if (topId === BLOCK_ID.grass || topId === BLOCK_ID.snow) {
-          const treeChance = biome === 'forest' ? 0.034 : (biome === 'snow' ? 0.015 : 0.009);
-          if (r < treeChance) {
-            const isBirch = biome === 'forest' && hash2(wx + 7, wz - 13, worldSeed + 333) < 0.45;
-            const logType = isBirch ? BLOCK_ID.birch_log : BLOCK_ID.log;
-            const leafType = topId === BLOCK_ID.snow ? BLOCK_ID.snow_leaves : BLOCK_ID.leaves;
-            const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
-            for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) {
-              data[localIdx(lx, h + dy, lz)] = logType;
-            }
-            for (let dx = -2; dx <= 2; dx++) {
-              for (let dz = -2; dz <= 2; dz++) {
-                for (let ly = trunkH; ly <= trunkH + 1; ly++) {
-                  if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
-                  if (dx === 0 && dz === 0 && ly === trunkH) continue;
-                  const ty = h + ly;
-                  if (ty < MAX_Y) {
-                    const idx = localIdx(lx + dx, ty, lz + dz);
+            for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = BLOCK_ID.cactus;
+            placedTree = true;
+          } else if (topId === BLOCK_ID.grass || topId === BLOCK_ID.snow) {
+            const treeChance = biome === 'forest' ? 0.032 : (biome === 'snow' ? 0.015 : 0.008);
+            if (r < treeChance) {
+              const isBirch = biome === 'forest' && hash2(wx + 7, wz - 13, worldSeed + 333) < 0.45;
+              const logType = isBirch ? BLOCK_ID.birch_log : BLOCK_ID.log;
+              const leafType = topId === BLOCK_ID.snow ? BLOCK_ID.snow_leaves : BLOCK_ID.leaves;
+              const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
+              for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = logType;
+              for (let dx = -2; dx <= 2; dx++) {
+                for (let dz = -2; dz <= 2; dz++) {
+                  for (let ly = trunkH; ly <= trunkH + 1; ly++) {
+                    if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                    if (dx === 0 && dz === 0 && ly === trunkH) continue;
+                    const ty = h + ly;
+                    if (ty < MAX_Y) {
+                      const idx = localIdx(lx + dx, ty, lz + dz);
+                      if (data[idx] === 0) data[idx] = leafType;
+                    }
+                  }
+                }
+              }
+              const topY = h + trunkH + 2;
+              if (topY < MAX_Y) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  for (let dz = -1; dz <= 1; dz++) {
+                    const idx = localIdx(lx + dx, topY, lz + dz);
                     if (data[idx] === 0) data[idx] = leafType;
                   }
                 }
               }
-            }
-            const topY = h + trunkH + 2;
-            if (topY < MAX_Y) {
-              for (let dx = -1; dx <= 1; dx++) {
-                for (let dz = -1; dz <= 1; dz++) {
-                  const idx = localIdx(lx + dx, topY, lz + dz);
-                  if (data[idx] === 0) data[idx] = leafType;
-                }
-              }
+              placedTree = true;
             }
           }
+        }
+        if (!placedTree && topId === BLOCK_ID.grass && data[localIdx(lx, h + 1, lz)] === 0) {
+          const v = hash2(wx * 5 + 3, wz * 7 - 11, worldSeed + 2222);
+          if (v < 0.025) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.flower;
+          else if (v < 0.14) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.tall_grass;
         }
       }
     }
@@ -586,6 +626,7 @@ function clearAllChunks() {
   pendingWorkerChunks.clear();
   for (const fb of fallingBlocks) scene.remove(fb.mesh);
   fallingBlocks.length = 0;
+  dropSystem.clear();
   torchCoords.clear();
   for (const pl of torchLights) pl.visible = false;
   lastCenterChunkKey = '';
@@ -640,10 +681,12 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
         const k = chunkKeyOf(cx, cz);
         let c = chunks.get(k);
         if (!c) {
-          if (chunkWorker && !(forceSyncCenter && r === 0)) {
-            if (!pendingWorkerChunks.has(k) && pendingWorkerChunks.size < 6) {
+          if (chunkWorkers.length > 0 && !(forceSyncCenter && r === 0)) {
+            if (!pendingWorkerChunks.has(k) && pendingWorkerChunks.size < 12) {
               pendingWorkerChunks.add(k);
-              chunkWorker.postMessage({
+              const w = chunkWorkers[nextWorkerIdx];
+              nextWorkerIdx = (nextWorkerIdx + 1) % chunkWorkers.length;
+              w.postMessage({
                 cx, cz,
                 seed: worldSeed,
                 blockIds: BLOCK_ID,
@@ -689,7 +732,7 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
   z = Math.round(z);
   if (!BLOCK_DEFS[type]) return false;
   const existing = getBlock(x, y, z);
-  if (existing && existing !== 'water') return false;
+  if (existing && existing !== 'water' && !BLOCK_DEFS[existing]?.cross) return false;
 
   if (withSound) playSfx('place', BLOCK_DEFS[type]?.mat || 'dirt');
   if (broadcast) mp.sendBlockAdd(x, y, z, type);
@@ -726,7 +769,7 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
   if (t === 'torch') torchCoords.delete(k);
   if (t === 'chest') chestData.delete(k);
   writeChunkBlock(x, y, z, null);
-  spawnParticles(x, y, z, BLOCK_DEFS[t]?.base || '#94a3b8', 10);
+  spawnParticles(x, y, z, BLOCK_DEFS[t]?.base || '#94a3b8', 9);
   if (withSound) playSfx('break', BLOCK_DEFS[t]?.mat || 'dirt');
   if (broadcast) mp.sendBlockRemove(x, y, z);
   triggerColumnGravity(x, y + 1, z);
@@ -740,12 +783,14 @@ function surfaceHeightAt(x, z) {
   return SEA_LEVEL + 2;
 }
 
-function loadInfiniteWorld(seed, editsList = [], spawnPos = null, savedChests = null, savedBed = null) {
+function loadInfiniteWorld(seed, editsList = [], spawnPos = null, savedChests = null, savedBed = null, savedArmor = null) {
   worldSeed = seed;
   clearAllChunks();
   worldEdits.clear();
   chestData.clear();
   bedSpawn = savedBed || null;
+  player.armor = savedArmor || null;
+  player.oxygen = 10;
   clearMobs();
 
   for (const [k, t] of editsList) {
@@ -772,6 +817,7 @@ function loadInfiniteWorld(seed, editsList = [], spawnPos = null, savedChests = 
     respawnPlayer(false);
   }
   seedBadgeEl.textContent = `시드: ${worldSeed}`;
+  renderStatusBars();
 }
 
 function getWorldSyncData() {
@@ -787,7 +833,7 @@ function getWorldSyncData() {
 function applyWorldSyncData(data) {
   if (typeof data.worldTime === 'number') worldTime = data.worldTime;
   if (typeof data.dayCount === 'number') dayCount = data.dayCount;
-  loadInfiniteWorld(data.seed || 1337, data.edits || [], null, data.chests || null, null);
+  loadInfiniteWorld(data.seed || 1337, data.edits || [], null, data.chests || null, null, null);
   if (inMainMenu) enterGameFromMenu();
 }
 
@@ -805,6 +851,9 @@ const player = {
   maxHp: 20,
   hunger: 20,
   maxHunger: 20,
+  oxygen: 10,
+  drownTimer: 0,
+  armor: null,
   hungerTimer: 0,
   regenTimer: 0,
   dead: false,
@@ -826,7 +875,7 @@ function resetStarterInventory() {
 
 function addItem(id, count = 1) {
   if (!ITEM_DEFS[id] || count <= 0) return false;
-  const maxStack = ITEM_DEFS[id].kind === 'tool' ? 1 : MAX_STACK;
+  const maxStack = (ITEM_DEFS[id].kind === 'tool' || ITEM_DEFS[id].kind === 'armor') ? 1 : MAX_STACK;
   let rem = count;
 
   if (maxStack > 1) {
@@ -882,7 +931,9 @@ function consumeSelectedSlot(amount = 1) {
 
 // --- HUD & Menu DOM ---
 const mainMenuEl = document.getElementById('main-menu');
+const menuWorldNameInput = document.getElementById('menu-world-name');
 const menuSeedInput = document.getElementById('menu-seed');
+const savedWorldsListEl = document.getElementById('saved-worlds-list');
 const menuDeviceHint = document.getElementById('menu-device-hint');
 const menuRenderRange = document.getElementById('menu-render-range');
 const menuRenderVal = document.getElementById('menu-render-val');
@@ -891,15 +942,19 @@ const pauseRenderVal = document.getElementById('pause-render-val');
 const pauseSensRange = document.getElementById('pause-sens-range');
 const pauseSensVal = document.getElementById('pause-sens-val');
 const pauseAutoJumpChk = document.getElementById('pause-autojump');
-const btnContinue = document.getElementById('btn-menu-continue');
 const topbarEl = document.getElementById('topbar');
 const bottomHudEl = document.getElementById('bottom-hud');
 const chatBoxEl = document.getElementById('chat-box');
+const minimapWrapEl = document.getElementById('minimap-wrap');
+const minimap = createMinimap(document.getElementById('minimap-canvas'), getColumnInfo, SEA_LEVEL);
 const hpBarEl = document.getElementById('hp-bar');
 const hungerBarEl = document.getElementById('hunger-bar');
+const armorBarEl = document.getElementById('armor-bar');
+const oxygenBarEl = document.getElementById('oxygen-bar');
 const heldLabelEl = document.getElementById('held-label');
 const hotbarEl = document.getElementById('hotbar');
 const damageFlashEl = document.getElementById('damage-flash');
+const underwaterTintEl = document.getElementById('underwater-tint');
 const deathOverlayEl = document.getElementById('death-overlay');
 const deathReasonEl = document.getElementById('death-reason');
 const timeBadgeEl = document.getElementById('time-badge');
@@ -947,6 +1002,26 @@ function renderStatusBars() {
   let foodHtml = '';
   for (let i = 0; i < 10; i++) foodHtml += `<span class="stat-icon${i < foods ? '' : ' empty'}">🍖</span>`;
   hungerBarEl.innerHTML = foodHtml;
+
+  if (armorBarEl) {
+    if (player.armor && ITEM_DEFS[player.armor]) {
+      const def = ITEM_DEFS[player.armor];
+      const shields = def.tier === 'diamond' ? 10 : 6;
+      let aHtml = '';
+      for (let i = 0; i < 10; i++) aHtml += `<span class="stat-icon${i < shields ? '' : ' empty'}">🛡️</span>`;
+      armorBarEl.innerHTML = aHtml;
+      armorBarEl.classList.remove('hidden');
+    } else {
+      armorBarEl.classList.add('hidden');
+    }
+  }
+
+  if (oxygenBarEl) {
+    const bubbles = Math.ceil(player.oxygen);
+    let oHtml = '';
+    for (let i = 0; i < 10; i++) oHtml += `<span class="stat-icon${i < bubbles ? '' : ' empty'}">🫧</span>`;
+    oxygenBarEl.innerHTML = oHtml;
+  }
 }
 
 function updateHeldVisual() {
@@ -1008,9 +1083,13 @@ function selectSlot(i) {
   renderHotbar();
 }
 
-function hurtPlayer(amount, reason = '몬스터에게 공격받았습니다.') {
+function hurtPlayer(amount, reason = '몬스터에게 공격받았습니다.', ignoreArmor = false) {
   if (player.dead || player.hurtCooldown > 0 || inMainMenu) return;
-  player.hp = Math.max(0, player.hp - amount);
+  let dmg = amount;
+  if (!ignoreArmor && player.armor && ITEM_DEFS[player.armor]?.defense) {
+    dmg = Math.max(1, Math.round(amount * (1 - ITEM_DEFS[player.armor].defense)));
+  }
+  player.hp = Math.max(0, player.hp - dmg);
   player.hurtCooldown = 0.5;
   playSfx('hurt');
   renderStatusBars();
@@ -1030,6 +1109,7 @@ function respawnPlayer(resetItems = false) {
   player.dead = false;
   player.hp = player.maxHp;
   player.hunger = player.maxHunger;
+  player.oxygen = 10;
   if (bedSpawn) {
     player.pos.set(bedSpawn[0], bedSpawn[1] + 0.2, bedSpawn[2]);
   } else {
@@ -1048,20 +1128,52 @@ document.getElementById('btn-respawn').addEventListener('click', () => {
   lockPointer();
 });
 
-// --- Main Menu Transitions ---
-function refreshContinueButton() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw);
-      if (saved.sync?.seed) {
-        btnContinue.classList.remove('hidden');
-        btnContinue.textContent = `저장된 월드 이어하기 (시드: ${saved.sync.seed})`;
-        return;
+// --- Multi-World Main Menu Transitions ---
+function renderSavedWorldsList() {
+  if (!savedWorldsListEl) return;
+  const list = WorldStore.list();
+  savedWorldsListEl.innerHTML = '';
+  if (list.length === 0) {
+    savedWorldsListEl.classList.add('hidden');
+    return;
+  }
+  savedWorldsListEl.classList.remove('hidden');
+  for (const w of list) {
+    const row = document.createElement('div');
+    row.className = 'world-slot-row';
+    row.innerHTML = `
+      <div class="world-slot-info">
+        <strong>${w.name}</strong>
+        <span>시드: ${w.seed}</span>
+      </div>
+      <div class="world-slot-actions">
+        <button class="success btn-w-play">플레이</button>
+        <button class="danger btn-w-del" title="삭제">✕</button>
+      </div>
+    `;
+    row.querySelector('.btn-w-play').addEventListener('click', () => {
+      ensureAudio();
+      const saved = w.data;
+      if (!saved?.sync?.seed) return;
+      currentWorldId = w.id;
+      currentWorldName = w.name;
+      if (typeof saved.sync.worldTime === 'number') worldTime = saved.sync.worldTime;
+      if (typeof saved.sync.dayCount === 'number') dayCount = saved.sync.dayCount;
+      loadInfiniteWorld(saved.sync.seed, saved.sync.edits || [], saved.pos || null, saved.sync.chests || null, saved.bedSpawn || null, saved.armor || null);
+      if (Array.isArray(saved.inventory)) {
+        for (let i = 0; i < INV_SIZE; i++) inventory[i] = saved.inventory[i] || null;
+      } else {
+        resetStarterInventory();
       }
-    }
-  } catch {}
-  btnContinue.classList.add('hidden');
+      enterGameFromMenu();
+      showToast(`'${w.name}' 월드를 불러왔습니다!`);
+    });
+    row.querySelector('.btn-w-del').addEventListener('click', () => {
+      WorldStore.remove(w.id);
+      renderSavedWorldsList();
+    });
+    savedWorldsListEl.appendChild(row);
+  }
 }
 
 function enterGameFromMenu() {
@@ -1070,6 +1182,7 @@ function enterGameFromMenu() {
   topbarEl.classList.remove('hidden');
   bottomHudEl.classList.remove('hidden');
   chatBoxEl.classList.remove('hidden');
+  if (minimapWrapEl) minimapWrapEl.classList.remove('hidden');
   heldMesh.visible = true;
   renderHotbar();
   renderStatusBars();
@@ -1082,6 +1195,7 @@ function returnToMainMenu() {
   unlockPointer();
   pauseOverlay.classList.add('hidden');
   deathOverlayEl.classList.add('hidden');
+  if (underwaterTintEl) underwaterTintEl.classList.remove('show');
   closeCraftModal();
   closeFurnaceModal();
   closeChestModal();
@@ -1090,8 +1204,9 @@ function returnToMainMenu() {
   topbarEl.classList.add('hidden');
   bottomHudEl.classList.add('hidden');
   chatBoxEl.classList.add('hidden');
+  if (minimapWrapEl) minimapWrapEl.classList.add('hidden');
   heldMesh.visible = false;
-  refreshContinueButton();
+  renderSavedWorldsList();
   mainMenuEl.classList.remove('hidden');
 }
 
@@ -1103,31 +1218,15 @@ document.getElementById('btn-menu-new').addEventListener('click', () => {
   ensureAudio();
   const seed = parseSeedInput(menuSeedInput.value);
   menuSeedInput.value = String(seed);
+  currentWorldId = `w-${Date.now()}`;
+  currentWorldName = (menuWorldNameInput?.value || '').trim() || `서바이벌 월드 (${seed})`;
+  worldTime = 0.15;
+  dayCount = 1;
   loadInfiniteWorld(seed, []);
   resetStarterInventory();
+  saveCurrentWorld(true);
   enterGameFromMenu();
-  showToast(`무한 월드 생성 완료 (시드: ${seed})`);
-});
-
-btnContinue.addEventListener('click', () => {
-  ensureAudio();
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved?.sync?.seed) {
-      if (typeof saved.sync.worldTime === 'number') worldTime = saved.sync.worldTime;
-      if (typeof saved.sync.dayCount === 'number') dayCount = saved.sync.dayCount;
-      loadInfiniteWorld(saved.sync.seed, saved.sync.edits || [], saved.pos || null, saved.sync.chests || null, saved.bedSpawn || null);
-      if (Array.isArray(saved.inventory)) {
-        for (let i = 0; i < INV_SIZE; i++) inventory[i] = saved.inventory[i] || null;
-      } else {
-        resetStarterInventory();
-      }
-      enterGameFromMenu();
-      showToast(`저장된 월드를 불러왔습니다 (시드: ${saved.sync.seed})`);
-    }
-  } catch {
-    showToast('저장된 월드를 불러오지 못했습니다.');
-  }
+  showToast(`'${currentWorldName}' 생성 완료!`);
 });
 
 document.getElementById('btn-menu-mp').addEventListener('click', () => {
@@ -1166,6 +1265,7 @@ function describeItem(slot) {
   if (!slot) return '슬롯을 눌러 아이템을 이동하거나 맞바꿀 수 있습니다.';
   const def = ITEM_DEFS[slot.id];
   if (def.kind === 'tool') return `${def.name} — 채굴 속도 ${def.mineSpeed}x · 공격력 ${def.damage}`;
+  if (def.kind === 'armor') return `${def.name} — 우클릭/탭으로 장착 (피해 ${Math.round(def.defense * 100)}% 감소)`;
   if (def.kind === 'food') return `${def.name} (×${slot.count}) — 우클릭/탭으로 섭취 (허기 +${def.hunger}, 체력 +${def.heal})`;
   if (def.kind === 'block') return `${def.name} (×${slot.count}) — 건축 블록`;
   return `${def.name} (×${slot.count}) — 제작 재료`;
@@ -1186,7 +1286,8 @@ function handleInvSlotClick(idx) {
 
   const src = inventory[invSelectedIdx];
   const dst = inventory[idx];
-  if (src && dst && src.id === dst.id && ITEM_DEFS[src.id].kind !== 'tool') {
+  const stackable = ITEM_DEFS[src.id].kind !== 'tool' && ITEM_DEFS[src.id].kind !== 'armor';
+  if (src && dst && src.id === dst.id && stackable) {
     const space = MAX_STACK - dst.count;
     const moved = Math.min(space, src.count);
     dst.count += moved;
@@ -1205,12 +1306,9 @@ function handleInvSlotClick(idx) {
 function splitSelectedInvSlot() {
   if (invSelectedIdx === null) return;
   const src = inventory[invSelectedIdx];
-  if (!src || src.count < 2 || ITEM_DEFS[src.id].kind === 'tool') return;
+  if (!src || src.count < 2 || ITEM_DEFS[src.id].kind === 'tool' || ITEM_DEFS[src.id].kind === 'armor') return;
   const emptyIdx = inventory.findIndex((s) => !s);
-  if (emptyIdx === -1) {
-    showToast('빈 슬롯이 없습니다.');
-    return;
-  }
+  if (emptyIdx === -1) { showToast('빈 슬롯이 없습니다.'); return; }
   const half = Math.floor(src.count / 2);
   src.count -= half;
   inventory[emptyIdx] = { id: src.id, count: half };
@@ -1222,7 +1320,8 @@ function splitSelectedInvSlot() {
 
 function dropSelectedInvSlot() {
   if (invSelectedIdx === null || !inventory[invSelectedIdx]) return;
-  const name = ITEM_DEFS[inventory[invSelectedIdx].id].name;
+  const item = inventory[invSelectedIdx];
+  const name = ITEM_DEFS[item.id].name;
   inventory[invSelectedIdx] = null;
   invSelectedIdx = null;
   playSfx('break');
@@ -1232,17 +1331,17 @@ function dropSelectedInvSlot() {
 }
 
 function sortBackpack() {
-  const order = { tool: 0, food: 1, block: 2, mat: 3 };
+  const order = { tool: 0, armor: 1, food: 2, block: 3, mat: 4 };
   const merged = new Map();
-  const tools = [];
+  const singles = [];
   for (let i = 9; i < INV_SIZE; i++) {
     const s = inventory[i];
     if (!s) continue;
-    if (ITEM_DEFS[s.id].kind === 'tool') tools.push(s);
+    if (ITEM_DEFS[s.id].kind === 'tool' || ITEM_DEFS[s.id].kind === 'armor') singles.push(s);
     else merged.set(s.id, (merged.get(s.id) || 0) + s.count);
     inventory[i] = null;
   }
-  const stacks = [...tools];
+  const stacks = [...singles];
   for (const [id, total] of merged.entries()) {
     let rem = total;
     while (rem > 0) {
@@ -1257,9 +1356,7 @@ function sortBackpack() {
     if (ka !== kb) return ka - kb;
     return a.id.localeCompare(b.id);
   });
-  for (let i = 0; i < stacks.length && 9 + i < INV_SIZE; i++) {
-    inventory[9 + i] = stacks[i];
-  }
+  for (let i = 0; i < stacks.length && 9 + i < INV_SIZE; i++) inventory[9 + i] = stacks[i];
   invSelectedIdx = null;
   playSfx('place');
   renderInventoryModal();
@@ -1277,11 +1374,8 @@ function makeInvSlotEl(idx, isHotbar) {
   let inner = isHotbar ? `<span class="slot-key">${idx + 1}</span>` : '';
   if (slot) {
     const def = ITEM_DEFS[slot.id];
-    if (def.kind === 'block') {
-      inner += `<img class="slot-swatch" src="${blockSwatches.get(def.block)}" alt="${def.name}" />`;
-    } else {
-      inner += `<span class="slot-emoji">${def.emoji}</span>`;
-    }
+    if (def.kind === 'block') inner += `<img class="slot-swatch" src="${blockSwatches.get(def.block)}" alt="${def.name}" />`;
+    else inner += `<span class="slot-emoji">${def.emoji}</span>`;
     if (slot.count > 1) inner += `<span class="slot-count">${slot.count}</span>`;
   }
   div.innerHTML = inner;
@@ -1340,7 +1434,7 @@ function renderInventoryModal() {
 
   const picked = invSelectedIdx !== null ? inventory[invSelectedIdx] : null;
   invDetailEl.textContent = describeItem(picked);
-  btnInvSplit.disabled = !(picked && picked.count >= 2 && ITEM_DEFS[picked.id].kind !== 'tool');
+  btnInvSplit.disabled = !(picked && picked.count >= 2 && ITEM_DEFS[picked.id].kind !== 'tool' && ITEM_DEFS[picked.id].kind !== 'armor');
   btnInvDrop.disabled = !picked;
 
   renderCrafting();
@@ -1442,7 +1536,7 @@ function getChestSlots(key) {
 function moveSlotIntoContainer(srcArr, srcIdx, dstArr) {
   const item = srcArr[srcIdx];
   if (!item) return false;
-  const maxStack = ITEM_DEFS[item.id]?.kind === 'tool' ? 1 : MAX_STACK;
+  const maxStack = (ITEM_DEFS[item.id]?.kind === 'tool' || ITEM_DEFS[item.id]?.kind === 'armor') ? 1 : MAX_STACK;
   let rem = item.count;
   if (maxStack > 1) {
     for (let i = 0; i < dstArr.length && rem > 0; i++) {
@@ -1527,14 +1621,14 @@ function closeChestModal() {
 document.getElementById('btn-furnace-close').addEventListener('click', closeFurnaceModal);
 document.getElementById('btn-chest-close').addEventListener('click', closeChestModal);
 
-// --- Animals (Pig, Cow) & Hostile Mobs (Zombie, Skeleton + Arrows) ---
+// --- Animals (Pig, Cow) & Hostile Mobs (Zombie, Skeleton + Arrows, Creeper + Explosion) ---
 const mobs = [];
 const projectiles = [];
 let mobSpawnTimer = 0;
 let nextMobId = 1;
 
 function isHostileMob(kind) {
-  return kind === 'zombie' || kind === 'skeleton';
+  return kind === 'zombie' || kind === 'skeleton' || kind === 'creeper';
 }
 
 function spawnMob(kind) {
@@ -1548,7 +1642,7 @@ function spawnMob(kind) {
 
   const mesh = createMobMesh(kind);
   mesh.position.set(x, y, z);
-  const maxHp = kind === 'zombie' ? 16 : kind === 'skeleton' ? 14 : kind === 'cow' ? 12 : 10;
+  const maxHp = kind === 'zombie' ? 16 : kind === 'skeleton' ? 14 : kind === 'creeper' ? 14 : kind === 'cow' ? 12 : 10;
   const mob = {
     id: nextMobId++,
     kind,
@@ -1558,6 +1652,8 @@ function spawnMob(kind) {
     hp: maxHp,
     vy: 0,
     attackCd: 0,
+    fuseTimer: 0,
+    fuseSoundPlayed: false,
     wanderAngle: Math.random() * Math.PI * 2,
     wanderTimer: 2 + Math.random() * 3,
     fleeTimer: 0,
@@ -1587,6 +1683,33 @@ function spawnSkeletonArrow(mob) {
   scene.add(mesh);
   projectiles.push({ mesh, pos: origin, vel: dir.multiplyScalar(14.5), life: 2.8 });
   playSfx('bow');
+}
+
+function explodeCreeper(mob) {
+  playSfx('explode');
+  spawnParticles(mob.pos.x, mob.pos.y + 1, mob.pos.z, '#f97316', 18);
+  spawnParticles(mob.pos.x, mob.pos.y + 1, mob.pos.z, '#e2e8f0', 14);
+
+  const cx = Math.round(mob.pos.x), cy = Math.round(mob.pos.y), cz = Math.round(mob.pos.z);
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -1; dy <= 2; dy++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        if (dx * dx + dy * dy + dz * dz <= 5) {
+          removeBlock(cx + dx, cy + dy, cz + dz, { withSound: false, broadcast: true });
+        }
+      }
+    }
+  }
+
+  const dist = player.pos.distanceTo(mob.pos);
+  if (dist < 5.5 && !player.dead) {
+    const dmg = Math.max(2, Math.round((1 - dist / 5.8) * 12));
+    hurtPlayer(dmg, '크리퍼 폭발에 휘말렸습니다.');
+  }
+
+  scene.remove(mob.mesh);
+  const idx = mobs.indexOf(mob);
+  if (idx !== -1) mobs.splice(idx, 1);
 }
 
 function updateProjectiles(dt) {
@@ -1619,20 +1742,21 @@ function updateProjectiles(dt) {
 
 function killMobAndDrop(mob) {
   spawnParticles(mob.pos.x, mob.pos.y + 0.8, mob.pos.z, isHostileMob(mob.kind) ? '#ef4444' : '#f9a8d4', 12);
+  const mx = mob.pos.x, my = mob.pos.y, mz = mob.pos.z;
   scene.remove(mob.mesh);
   const idx = mobs.indexOf(mob);
   if (idx !== -1) mobs.splice(idx, 1);
 
   if (mob.kind === 'zombie') {
-    addItem('raw_meat', 1);
-    showToast('좀비 처치! 🥩 생고기 +1');
+    dropSystem.spawn(mx, my, mz, 'raw_meat', 1, blockMaterials, ITEM_DEFS);
   } else if (mob.kind === 'skeleton') {
-    addItem('bone', 1);
-    addItem('coal', 1);
-    showToast('스켈레톤 처치! 🦴 뼈 +1 · 석탄 +1');
+    dropSystem.spawn(mx, my, mz, 'bone', 1, blockMaterials, ITEM_DEFS);
+    dropSystem.spawn(mx + 0.3, my, mz, 'coal', 1, blockMaterials, ITEM_DEFS);
+  } else if (mob.kind === 'creeper') {
+    dropSystem.spawn(mx, my, mz, 'gunpowder', 2, blockMaterials, ITEM_DEFS);
+    showToast('크리퍼 처치! 💥 화약 드롭');
   } else {
-    addItem('raw_meat', 2);
-    showToast(`${mob.kind === 'cow' ? '소' : '돼지'} 사냥! 🥩 생고기 +2 (화로에서 구워보세요)`);
+    dropSystem.spawn(mx, my, mz, 'raw_meat', 2, blockMaterials, ITEM_DEFS);
   }
 }
 
@@ -1651,8 +1775,8 @@ function hitMob(mob) {
   const kb = mob.pos.clone().sub(player.pos);
   kb.y = 0;
   if (kb.lengthSq() > 0.001) kb.normalize();
-  mob.pos.x += kb.x * 0.7;
-  mob.pos.z += kb.z * 0.7;
+  mob.pos.x += kb.x * 0.85;
+  mob.pos.z += kb.z * 0.85;
   mob.vy = 4.5;
   if (!isHostileMob(mob.kind)) mob.fleeTimer = 3.0;
 
@@ -1725,7 +1849,8 @@ function updateMobs(dt, isNight) {
     const hostileCount = mobs.filter((m) => isHostileMob(m.kind)).length;
     const passiveCount = mobs.length - hostileCount;
     if (isNight && hostileCount < 5) {
-      spawnMob(Math.random() < 0.38 ? 'skeleton' : 'zombie');
+      const r = Math.random();
+      spawnMob(r < 0.30 ? 'creeper' : r < 0.62 ? 'skeleton' : 'zombie');
     } else if (!isNight && passiveCount < 4) {
       spawnMob(Math.random() < 0.5 ? 'pig' : 'cow');
     }
@@ -1738,14 +1863,47 @@ function updateMobs(dt, isNight) {
     const dz = player.pos.z - m.pos.z;
     const dist = Math.hypot(dx, dz);
 
-    if (dist > 44) {
+    if (dist > 46) {
       scene.remove(m.mesh);
       mobs.splice(i, 1);
       continue;
     }
 
     if (isHostileMob(m.kind)) {
-      if (m.kind === 'skeleton') {
+      if (m.kind === 'creeper') {
+        if (dist < 3.2 && !player.dead) {
+          if (!m.fuseSoundPlayed) {
+            playSfx('fuse');
+            m.fuseSoundPlayed = true;
+          }
+          m.fuseTimer += dt;
+          const flash = Math.floor(m.fuseTimer * 10) % 2 === 0;
+          if (m.mesh.userData.creeperMat) {
+            m.mesh.userData.creeperMat.color.set(flash ? '#ffffff' : '#22c55e');
+          }
+          const sc = 1 + m.fuseTimer * 0.14;
+          m.mesh.scale.set(sc, 1 + m.fuseTimer * 0.06, sc);
+          if (m.fuseTimer >= 1.5) {
+            explodeCreeper(m);
+            continue;
+          }
+        } else {
+          if (dist > 5.5 && m.fuseTimer > 0) {
+            m.fuseTimer = 0;
+            m.fuseSoundPlayed = false;
+            m.mesh.scale.set(1, 1, 1);
+            if (m.mesh.userData.creeperMat) m.mesh.userData.creeperMat.color.set('#22c55e');
+          }
+          if (dist > 1.2 && dist < 24) {
+            const nx = m.pos.x + (dx / dist) * 2.2 * dt;
+            const nz = m.pos.z + (dz / dist) * 2.2 * dt;
+            if (surfaceHeightAt(Math.round(nx), Math.round(nz)) <= m.pos.y + 1.2) {
+              m.pos.x = nx; m.pos.z = nz;
+            }
+            m.mesh.rotation.y = Math.atan2(-dx, -dz);
+          }
+        }
+      } else if (m.kind === 'skeleton') {
         if (dist < 26) {
           m.mesh.rotation.y = Math.atan2(-dx, -dz);
           if (dist > 9.5) {
@@ -1936,14 +2094,8 @@ let miningProgress = 0;
 function handleRightClick() {
   const interactHit = raycastVoxel(5.5);
   if (interactHit) {
-    if (interactHit.type === 'furnace') {
-      openFurnaceModal();
-      return;
-    }
-    if (interactHit.type === 'chest') {
-      openChestModal(keyOf(interactHit.x, interactHit.y, interactHit.z));
-      return;
-    }
+    if (interactHit.type === 'furnace') { openFurnaceModal(); return; }
+    if (interactHit.type === 'chest') { openChestModal(keyOf(interactHit.x, interactHit.y, interactHit.z)); return; }
     if (interactHit.type === 'bed') {
       bedSpawn = [interactHit.x, interactHit.y + 1, interactHit.z];
       playSfx('sleep');
@@ -1965,6 +2117,17 @@ function handleRightClick() {
   if (!slot) return;
   const def = ITEM_DEFS[slot.id];
 
+  if (def.kind === 'armor') {
+    const prev = player.armor;
+    player.armor = slot.id;
+    consumeSelectedSlot(1);
+    if (prev) addItem(prev, 1);
+    playSfx('chest');
+    renderStatusBars();
+    showToast(`🛡️ ${def.name} 장착 완료! (받는 피해 ${Math.round(def.defense * 100)}% 감소)`);
+    return;
+  }
+
   if (def.kind === 'food') {
     if (player.hunger < player.maxHunger || player.hp < player.maxHp) {
       player.hunger = Math.min(player.maxHunger, player.hunger + def.hunger);
@@ -1983,7 +2146,7 @@ function handleRightClick() {
     const tx = hit.x + hit.nx;
     const ty = hit.y + hit.ny;
     const tz = hit.z + hit.nz;
-    if (blockOverlapsPlayer(tx, ty, tz)) return;
+    if (!BLOCK_DEFS[def.block]?.cross && blockOverlapsPlayer(tx, ty, tz)) return;
     if (setBlock(tx, ty, tz, def.block, { checkGravity: true, withSound: true, broadcast: true })) {
       consumeSelectedSlot(1);
       swingTimer = 0.16;
@@ -2029,12 +2192,16 @@ function updateMining(dt) {
   miningProgress += (dt * speed) / def.hardness;
   mineBarEl.classList.remove('hidden');
   mineFillEl.style.width = `${Math.min(100, miningProgress * 100)}%`;
-  crackMesh.visible = true;
-  crackMesh.position.set(hit.x, hit.y, hit.z);
-  const stage = Math.min(5, Math.floor(miningProgress * 6));
-  if (crackMat.map !== crackTextures[stage]) {
-    crackMat.map = crackTextures[stage];
-    crackMat.needsUpdate = true;
+  if (!def.cross) {
+    crackMesh.visible = true;
+    crackMesh.position.set(hit.x, hit.y, hit.z);
+    const stage = Math.min(5, Math.floor(miningProgress * 6));
+    if (crackMat.map !== crackTextures[stage]) {
+      crackMat.map = crackTextures[stage];
+      crackMat.needsUpdate = true;
+    }
+  } else {
+    crackMesh.visible = false;
   }
   if (swingTimer <= 0) {
     swingTimer = 0.18;
@@ -2044,10 +2211,9 @@ function updateMining(dt) {
   if (miningProgress >= 1) {
     removeBlock(hit.x, hit.y, hit.z, { withSound: true, broadcast: true });
     if ((hit.type === 'leaves' || hit.type === 'snow_leaves') && Math.random() < 0.25) {
-      addItem('apple', 1);
-      showToast('🍎 사과를 얻었습니다!');
+      dropSystem.spawn(hit.x, hit.y, hit.z, 'apple', 1, blockMaterials, ITEM_DEFS);
     } else if (def.drop) {
-      addItem(def.drop, 1);
+      dropSystem.spawn(hit.x, hit.y, hit.z, def.drop, 1, blockMaterials, ITEM_DEFS);
     }
     player.hunger = Math.max(0, player.hunger - 0.15);
     renderStatusBars();
@@ -2089,9 +2255,8 @@ function showToast(msg) {
 function addChatMessage({ name, text, system = false }) {
   const div = document.createElement('div');
   div.className = `chat-msg${system ? ' system' : ''}`;
-  if (system) {
-    div.textContent = text;
-  } else {
+  if (system) div.textContent = text;
+  else {
     const strong = document.createElement('strong');
     strong.textContent = `${name}:`;
     div.appendChild(strong);
@@ -2189,6 +2354,8 @@ document.getElementById('btn-host').addEventListener('click', () => {
   mp.setNickname(mpNicknameInput.value);
   if (inMainMenu) {
     const seed = parseSeedInput(menuSeedInput.value);
+    currentWorldId = `w-${Date.now()}`;
+    currentWorldName = (menuWorldNameInput?.value || '').trim() || `멀티 월드 (${seed})`;
     loadInfiniteWorld(seed, []);
     resetStarterInventory();
     enterGameFromMenu();
@@ -2233,16 +2400,18 @@ btnSound.addEventListener('click', () => {
 });
 
 function saveCurrentWorld(silent = false) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      sync: getWorldSyncData(),
-      inventory,
-      pos: [player.pos.x, player.pos.y, player.pos.z],
-      bedSpawn,
-    }));
+  const id = WorldStore.save(currentWorldId, currentWorldName || `월드 (${worldSeed})`, {
+    sync: getWorldSyncData(),
+    inventory,
+    pos: [player.pos.x, player.pos.y, player.pos.z],
+    bedSpawn,
+    armor: player.armor,
+  });
+  if (id) {
+    currentWorldId = id;
     if (!silent) showToast('서바이벌 월드 저장 완료!');
-  } catch {
-    if (!silent) showToast('저장할 수 없는 환경입니다.');
+  } else if (!silent) {
+    showToast('저장 공간이 부족합니다.');
   }
 }
 
@@ -2304,9 +2473,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyQ' && isActivePlay() && inventory[selectedSlot]) {
+    const id = inventory[selectedSlot].id;
     consumeSelectedSlot(1);
+    dropSystem.spawn(player.pos.x - Math.sin(yaw) * 1.4, player.pos.y + 1, player.pos.z - Math.cos(yaw) * 1.4, id, 1, blockMaterials, ITEM_DEFS);
     playSfx('break');
-    showToast('들고 있던 아이템 1개 버림');
     return;
   }
   if (e.key >= '1' && e.key <= '9') selectSlot(Number(e.key) - 1);
@@ -2404,7 +2574,7 @@ function updatePlayer(dt) {
 
   const nextY = player.pos.y + player.vel.y * dt;
   if (nextY < -10) {
-    hurtPlayer(20, '공허로 떨어졌습니다.');
+    hurtPlayer(20, '공허로 떨어졌습니다.', true);
     return;
   }
 
@@ -2427,6 +2597,33 @@ function updatePlayer(dt) {
     if (player.pos.y > player.fallStartY) player.fallStartY = player.pos.y;
   }
 
+  // Underwater Oxygen & Drowning System
+  const eyeOffset = sneaking ? player.eyeHeight - 0.25 : player.eyeHeight;
+  const headInWater = isWaterAt(Math.round(player.pos.x), Math.round(player.pos.y + eyeOffset), Math.round(player.pos.z));
+  if (underwaterTintEl) underwaterTintEl.classList.toggle('show', headInWater);
+  if (headInWater) {
+    const prevO2 = Math.ceil(player.oxygen);
+    player.oxygen = Math.max(0, player.oxygen - dt * 0.85);
+    if (oxygenBarEl) oxygenBarEl.classList.remove('hidden');
+    if (Math.ceil(player.oxygen) !== prevO2) renderStatusBars();
+    if (player.oxygen <= 0) {
+      player.drownTimer += dt;
+      if (player.drownTimer >= 1.2) {
+        player.drownTimer = 0;
+        hurtPlayer(2, '물속에서 숨이 막혔습니다.', true);
+      }
+    }
+  } else {
+    player.drownTimer = 0;
+    if (player.oxygen < 10) {
+      const prevO2 = Math.ceil(player.oxygen);
+      player.oxygen = Math.min(10, player.oxygen + dt * 3.5);
+      if (Math.ceil(player.oxygen) !== prevO2) renderStatusBars();
+    } else if (oxygenBarEl) {
+      oxygenBarEl.classList.add('hidden');
+    }
+  }
+
   player.hungerTimer += dt * (moveLen > 0.1 ? 1.5 : 0.35);
   if (player.hungerTimer >= 18) {
     player.hungerTimer = 0;
@@ -2434,7 +2631,7 @@ function updatePlayer(dt) {
       player.hunger = Math.max(0, player.hunger - 1);
       renderStatusBars();
     } else {
-      hurtPlayer(1, '굶주림으로 쓰러졌습니다.');
+      hurtPlayer(1, '굶주림으로 쓰러졌습니다.', true);
     }
   }
 
@@ -2447,7 +2644,6 @@ function updatePlayer(dt) {
     }
   }
 
-  const eyeOffset = sneaking ? player.eyeHeight - 0.25 : player.eyeHeight;
   const prevStepCycle = Math.floor(player.walkPhase / Math.PI);
   const bob = player.grounded && moveLen > 0.1 ? Math.sin(player.walkPhase) * 0.045 : 0;
   if (moveLen > 0.1) {
@@ -2491,7 +2687,7 @@ function updatePlayer(dt) {
   mp.sendLocalPlayerState(player.pos, yaw, pitch, inventory[selectedSlot]?.id || null, performance.now());
 }
 
-// --- Mobile Touch Controls (PE-style Direct Screen Tap/Hold + Buttons) ---
+// --- Mobile Touch Controls ---
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoyEl = document.getElementById('touch-joy');
 const touchKnobEl = document.getElementById('touch-knob');
@@ -2613,11 +2809,8 @@ if (btnTouchSneak) {
 const btnTouchFull = document.getElementById('btn-touch-full');
 if (btnTouchFull) {
   btnTouchFull.addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
   });
 }
 
@@ -2666,11 +2859,20 @@ function animate() {
   updateMobs(dt, isNight);
   updateProjectiles(dt);
   updateParticles(dt);
-  updateTorchLights(player.pos.x, player.pos.y, player.pos.z);
-  mp.updateAvatars(dt);
 
   const cxTarget = inMainMenu ? 0 : player.pos.x;
   const czTarget = inMainMenu ? 0 : player.pos.z;
+  skySystem.update(dt, worldTime, cxTarget, czTarget);
+  if (!inMainMenu) {
+    dropSystem.update(dt, player.pos, surfaceHeightAt, (id, count) => {
+      const ok = addItem(id, count);
+      if (ok) playSfx('pickup');
+      return ok;
+    });
+    minimap.update(dt, player.pos.x, player.pos.z, yaw, worldSeed, bedSpawn, mobs);
+    updateTorchLights(player.pos.x, player.pos.y, player.pos.z);
+  }
+  mp.updateAvatars(dt);
   streamChunksAround(cxTarget, czTarget, 3);
 
   for (let i = fallingBlocks.length - 1; i >= 0; i--) {
@@ -2692,7 +2894,7 @@ function animate() {
 function init() {
   applyRenderDistance(renderRadius);
   updateDeviceHint();
-  refreshContinueButton();
+  renderSavedWorldsList();
   menuSeedInput.value = String(Math.floor(10000 + Math.random() * 899999));
 
   loadInfiniteWorld(1337, []);
@@ -2702,6 +2904,7 @@ function init() {
   bottomHudEl.classList.add('hidden');
   chatBoxEl.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
+  if (minimapWrapEl) minimapWrapEl.classList.add('hidden');
 
   const urlRoom = new URLSearchParams(window.location.search).get('room');
   if (urlRoom) {
