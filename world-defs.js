@@ -104,7 +104,7 @@ export const BIOME_LABELS = {
   mountain: '⛰️ 고산',
 };
 
-// --- Seed Parsing & Infinite Procedural Noise (matches chunk-worker.js) ---
+// --- Continuous Multi-Noise Terrain Engine (v11: smooth biome blending, rivers, ridge mountains, organic caves) ---
 export function parseSeedInput(raw) {
   const s = String(raw || '').trim();
   if (!s) return Math.floor(10000 + Math.random() * 899999);
@@ -138,45 +138,70 @@ export function valueNoise2D(x, z, seed) {
 
 export function fbm2D(x, z, seed) {
   return (
-    valueNoise2D(x * 0.026, z * 0.026, seed) * 0.56 +
-    valueNoise2D(x * 0.072, z * 0.072, seed + 101) * 0.29 +
-    valueNoise2D(x * 0.165, z * 0.165, seed + 211) * 0.15
+    valueNoise2D(x * 0.014, z * 0.014, seed) * 0.54 +
+    valueNoise2D(x * 0.036, z * 0.036, seed + 101) * 0.30 +
+    valueNoise2D(x * 0.085, z * 0.085, seed + 211) * 0.16
   );
+}
+
+export function ridge2D(x, z, seed) {
+  const n1 = 1 - Math.abs(valueNoise2D(x * 0.012, z * 0.012, seed + 409) * 2 - 1);
+  const n2 = 1 - Math.abs(valueNoise2D(x * 0.032, z * 0.032, seed + 613) * 2 - 1);
+  return n1 * n1 * 0.72 + n2 * n2 * 0.28;
+}
+
+export function smoothstep(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }
 
 export function isCaveAt(wx, wy, wz, seed) {
   if (wy < 3 || wy > SEA_LEVEL - 3) return false;
-  const s = (seed & 1023) * 0.013;
-  const v =
-    Math.sin(wx * 0.14 + s) * Math.cos(wz * 0.14 - s) +
-    Math.sin(wy * 0.22 + wx * 0.08) * Math.cos(wz * 0.11 + wy * 0.15);
-  return v > 1.28;
+  // Two-layer winding spaghetti cave tunnels using smooth 2D+Y warped fields
+  const warpX = wx * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1701) * 2.2;
+  const warpZ = wz * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1801) * 2.2;
+  const a = valueNoise2D(warpX + wy * 0.09, warpZ - wy * 0.07, seed + 2101) - 0.5;
+  const b = valueNoise2D(warpZ * 0.9 - wy * 0.08, warpX * 0.9 + wy * 0.06, seed + 2309) - 0.5;
+  return (a * a + b * b) < 0.0135;
 }
 
 export function getColumnInfo(wx, wz, seed) {
-  const temp = valueNoise2D(wx * 0.009, wz * 0.009, seed + 777);
-  const moist = valueNoise2D(wx * 0.011, wz * 0.011, seed + 1999);
-  const n = fbm2D(wx, wz, seed);
-  let biome = 'plains';
-  let h;
+  // Continuous macro-scale climate, continent, ridge, and river fields (zero hard biome cliffs!)
+  const temp = valueNoise2D(wx * 0.0055, wz * 0.0055, seed + 777);
+  const moist = valueNoise2D(wx * 0.0062, wz * 0.0062, seed + 1999);
+  const cont = valueNoise2D(wx * 0.0075, wz * 0.0075, seed + 303);
+  const detail = fbm2D(wx, wz, seed);
+  const ridge = ridge2D(wx, wz, seed);
 
-  if (temp < 0.27) {
-    biome = 'snow';
-    h = Math.max(SEA_LEVEL - 1, Math.round(SEA_LEVEL + n * 9));
-  } else if (temp > 0.72 && moist < 0.56) {
-    biome = 'desert';
-    h = Math.max(SEA_LEVEL - 1, Math.round(SEA_LEVEL - 1 + n * 5));
-  } else if (n > 0.68 && temp > 0.32 && temp < 0.72) {
-    biome = 'mountain';
-    h = Math.max(SEA_LEVEL + 2, Math.round(SEA_LEVEL + Math.pow(n, 1.35) * 16));
-  } else if (moist > 0.52) {
-    biome = 'forest';
-    h = Math.max(SEA_LEVEL - 3, Math.round(SEA_LEVEL - 2 + n * 9));
-  } else {
-    biome = 'plains';
-    h = Math.max(SEA_LEVEL - 3, Math.round(SEA_LEVEL - 3 + n * 8));
-  }
-  return { h: Math.min(MAX_Y - 8, h), biome };
+  // Smooth biome weights
+  const desertW = smoothstep(0.60, 0.74, temp) * (1 - smoothstep(0.46, 0.62, moist));
+  const snowW = 1 - smoothstep(0.24, 0.38, temp);
+  const mtnMask = smoothstep(0.48, 0.72, cont) * smoothstep(0.40, 0.76, ridge) * (1 - desertW * 0.75);
+  const oceanW = 1 - smoothstep(0.20, 0.38, cont);
+
+  // Gentle river carving
+  const riverField = Math.abs(valueNoise2D(wx * 0.0085, wz * 0.0085, seed + 1313) - 0.5);
+  const riverW = (1 - smoothstep(0.016, 0.052, riverField)) * (1 - mtnMask * 0.85) * (1 - oceanW);
+
+  // Continuous height blend across all biomes
+  const baseLand = SEA_LEVEL + 1.5 + (cont - 0.35) * 6.5 + (detail - 0.45) * 6.0;
+  const desertFlat = SEA_LEVEL + 1.2 + (detail - 0.45) * 3.8;
+  let hFloat = baseLand * (1 - desertW) + desertFlat * desertW;
+
+  // Smooth mountain ridges + ocean & river carving
+  hFloat += mtnMask * (7.5 + ridge * 9.5);
+  hFloat = hFloat * (1 - oceanW) + (SEA_LEVEL - 4.5 + detail * 2.5) * oceanW;
+  hFloat -= riverW * 4.6;
+
+  const h = Math.max(8, Math.min(MAX_Y - 7, Math.round(hFloat)));
+
+  let biome = 'plains';
+  if (snowW > 0.5) biome = 'snow';
+  else if (desertW > 0.5) biome = 'desert';
+  else if (mtnMask > 0.38 || h >= SEA_LEVEL + 10) biome = 'mountain';
+  else if (moist > 0.50) biome = 'forest';
+
+  return { h, biome, mtnMask, riverW };
 }
 
 // --- Material-Aware Web Audio API SFX ---

@@ -1,4 +1,4 @@
-// Web Worker for background 16x48x16 voxel chunk generation (5 biomes, caves, ores, trees, cacti)
+// Web Worker v11: Continuous Multi-Noise Terrain (smooth biome transitions, rivers, ridge mountains, proper cliff strata)
 const CHUNK_SIZE = 16;
 const MAX_Y = 48;
 const SEA_LEVEL = 24;
@@ -24,45 +24,64 @@ function valueNoise2D(x, z, seed) {
 
 function fbm2D(x, z, seed) {
   return (
-    valueNoise2D(x * 0.026, z * 0.026, seed) * 0.56 +
-    valueNoise2D(x * 0.072, z * 0.072, seed + 101) * 0.29 +
-    valueNoise2D(x * 0.165, z * 0.165, seed + 211) * 0.15
+    valueNoise2D(x * 0.014, z * 0.014, seed) * 0.54 +
+    valueNoise2D(x * 0.036, z * 0.036, seed + 101) * 0.30 +
+    valueNoise2D(x * 0.085, z * 0.085, seed + 211) * 0.16
   );
+}
+
+function ridge2D(x, z, seed) {
+  const n1 = 1 - Math.abs(valueNoise2D(x * 0.012, z * 0.012, seed + 409) * 2 - 1);
+  const n2 = 1 - Math.abs(valueNoise2D(x * 0.032, z * 0.032, seed + 613) * 2 - 1);
+  return n1 * n1 * 0.72 + n2 * n2 * 0.28;
+}
+
+function smoothstep(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }
 
 function isCaveAt(wx, wy, wz, seed) {
   if (wy < 3 || wy > SEA_LEVEL - 3) return false;
-  const s = (seed & 1023) * 0.013;
-  const v =
-    Math.sin(wx * 0.14 + s) * Math.cos(wz * 0.14 - s) +
-    Math.sin(wy * 0.22 + wx * 0.08) * Math.cos(wz * 0.11 + wy * 0.15);
-  return v > 1.28;
+  const warpX = wx * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1701) * 2.2;
+  const warpZ = wz * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1801) * 2.2;
+  const a = valueNoise2D(warpX + wy * 0.09, warpZ - wy * 0.07, seed + 2101) - 0.5;
+  const b = valueNoise2D(warpZ * 0.9 - wy * 0.08, warpX * 0.9 + wy * 0.06, seed + 2309) - 0.5;
+  return (a * a + b * b) < 0.0135;
 }
 
 function getColumnInfo(wx, wz, seed) {
-  const temp = valueNoise2D(wx * 0.009, wz * 0.009, seed + 777);
-  const moist = valueNoise2D(wx * 0.011, wz * 0.011, seed + 1999);
-  const n = fbm2D(wx, wz, seed);
-  let biome = 'plains';
-  let h;
+  const temp = valueNoise2D(wx * 0.0055, wz * 0.0055, seed + 777);
+  const moist = valueNoise2D(wx * 0.0062, wz * 0.0062, seed + 1999);
+  const cont = valueNoise2D(wx * 0.0075, wz * 0.0075, seed + 303);
+  const detail = fbm2D(wx, wz, seed);
+  const ridge = ridge2D(wx, wz, seed);
 
-  if (temp < 0.27) {
-    biome = 'snow';
-    h = Math.max(SEA_LEVEL - 1, Math.round(SEA_LEVEL + n * 9));
-  } else if (temp > 0.72 && moist < 0.56) {
-    biome = 'desert';
-    h = Math.max(SEA_LEVEL - 1, Math.round(SEA_LEVEL - 1 + n * 5));
-  } else if (n > 0.68 && temp > 0.32 && temp < 0.72) {
-    biome = 'mountain';
-    h = Math.max(SEA_LEVEL + 2, Math.round(SEA_LEVEL + Math.pow(n, 1.35) * 16));
-  } else if (moist > 0.52) {
-    biome = 'forest';
-    h = Math.max(SEA_LEVEL - 3, Math.round(SEA_LEVEL - 2 + n * 9));
-  } else {
-    biome = 'plains';
-    h = Math.max(SEA_LEVEL - 3, Math.round(SEA_LEVEL - 3 + n * 8));
-  }
-  return { h: Math.min(MAX_Y - 8, h), biome };
+  const desertW = smoothstep(0.60, 0.74, temp) * (1 - smoothstep(0.46, 0.62, moist));
+  const snowW = 1 - smoothstep(0.24, 0.38, temp);
+  const mtnMask = smoothstep(0.48, 0.72, cont) * smoothstep(0.40, 0.76, ridge) * (1 - desertW * 0.75);
+  const oceanW = 1 - smoothstep(0.20, 0.38, cont);
+
+  const riverField = Math.abs(valueNoise2D(wx * 0.0085, wz * 0.0085, seed + 1313) - 0.5);
+  const riverW = (1 - smoothstep(0.016, 0.052, riverField)) * (1 - mtnMask * 0.85) * (1 - oceanW);
+
+  const baseLand = SEA_LEVEL + 1.5 + (cont - 0.35) * 6.5 + (detail - 0.45) * 6.0;
+  const desertFlat = SEA_LEVEL + 1.2 + (detail - 0.45) * 3.8;
+  let hFloat = baseLand * (1 - desertW) + desertFlat * desertW;
+
+  hFloat += mtnMask * (7.5 + ridge * 9.5);
+  hFloat = hFloat * (1 - oceanW) + (SEA_LEVEL - 4.5 + detail * 2.5) * oceanW;
+  hFloat -= riverW * 4.6;
+
+  const h = Math.max(8, Math.min(MAX_Y - 7, Math.round(hFloat)));
+
+  let biome = 'plains';
+  if (snowW > 0.5) biome = 'snow';
+  else if (desertW > 0.5) biome = 'desert';
+  else if (mtnMask > 0.38 || h >= SEA_LEVEL + 10) biome = 'mountain';
+  else if (moist > 0.50) biome = 'forest';
+
+  return { h, biome, mtnMask, riverW };
 }
 
 const localIdx = (lx, y, lz) => (y << 8) | (lz << 4) | lx;
@@ -74,32 +93,59 @@ self.onmessage = (e) => {
   const z0 = cz * CHUNK_SIZE;
   const ID = blockIds;
 
+  // Precompute heights including 1-block border to detect steep rocky slopes cleanly
+  const heights = new Int16Array(18 * 18);
+  const biomes = new Array(16 * 16);
+  for (let gx = -1; gx <= 16; gx++) {
+    for (let gz = -1; gz <= 16; gz++) {
+      const info = getColumnInfo(x0 + gx, z0 + gz, seed);
+      heights[(gx + 1) * 18 + (gz + 1)] = info.h;
+      if (gx >= 0 && gx < 16 && gz >= 0 && gz < 16) {
+        biomes[gx * 16 + gz] = info.biome;
+      }
+    }
+  }
+
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
     const wx = x0 + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = z0 + lz;
-      const { h, biome } = getColumnInfo(wx, wz, seed);
+      const h = heights[(lx + 1) * 18 + (lz + 1)];
+      const biome = biomes[lx * 16 + lz];
+
+      const slope = Math.max(
+        Math.abs(heights[(lx + 2) * 18 + (lz + 1)] - h),
+        Math.abs(heights[lx * 18 + (lz + 1)] - h),
+        Math.abs(heights[(lx + 1) * 18 + (lz + 2)] - h),
+        Math.abs(heights[(lx + 1) * 18 + lz] - h)
+      );
+      const rockySurface = (biome === 'mountain' && h >= SEA_LEVEL + 9) || slope >= 3;
+      const sandySurface = biome === 'desert' || h <= SEA_LEVEL + 1;
 
       data[localIdx(lx, 0, lz)] = ID.bedrock;
 
       for (let y = 1; y < h; y++) {
-        if (isCaveAt(wx, y, wz, seed)) continue;
+        if (y < h - 2 && isCaveAt(wx, y, wz, seed)) continue;
         let id = y <= 7 ? ID.deepslate : ID.stone;
-        if (y >= h - 3 && h > SEA_LEVEL) {
-          id = biome === 'desert' ? ID.sand : ID.dirt;
+        if (!rockySurface && y >= h - 3) {
+          id = sandySurface ? ID.sand : ID.dirt;
         } else {
           const oreH = hash2(wx * 31 + y * 17, wz * 23 + y * 11, seed + 555);
           if (y <= 7 && oreH < 0.04) id = ID.diamond;
           else if (y <= 18 && oreH < 0.088) id = ID.iron;
-          else if (oreH < 0.15) id = ID.coal;
+          else if (oreH < 0.145) id = ID.coal;
         }
         data[localIdx(lx, y, lz)] = id;
       }
 
       let topId = ID.grass;
-      if (h <= SEA_LEVEL + 1 || biome === 'desert') topId = ID.sand;
-      else if (biome === 'snow' || h >= SEA_LEVEL + 11) topId = ID.snow;
-      else if (biome === 'mountain' && h >= SEA_LEVEL + 8) topId = ID.stone;
+      if (rockySurface) {
+        topId = h >= SEA_LEVEL + 13 ? ID.snow : ID.stone;
+      } else if (sandySurface) {
+        topId = ID.sand;
+      } else if (biome === 'snow' || h >= SEA_LEVEL + 12) {
+        topId = ID.snow;
+      }
       data[localIdx(lx, h, lz)] = topId;
 
       if (h < SEA_LEVEL) {
@@ -108,27 +154,29 @@ self.onmessage = (e) => {
         }
       }
 
-      // Surface structures: Desert cacti & Biome trees (oak, birch, snowy pine)
+      // Natural trees & desert cacti (only on flat, non-rocky land above water)
       if (
         lx >= 2 && lx <= CHUNK_SIZE - 3 &&
         lz >= 2 && lz <= CHUNK_SIZE - 3 &&
         h > SEA_LEVEL + 1 &&
+        slope <= 1 &&
+        !rockySurface &&
         (Math.abs(wx) > 2 || Math.abs(wz) > 2)
       ) {
         const r = hash2(wx, wz, seed + 999);
-        if (biome === 'desert') {
-          if (r < 0.014) {
-            const cH = 2 + (r < 0.006 ? 1 : 0);
+        if (biome === 'desert' && topId === ID.sand) {
+          if (r < 0.012) {
+            const cH = 2 + (r < 0.005 ? 1 : 0);
             for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) {
               data[localIdx(lx, h + dy, lz)] = ID.cactus;
             }
           }
-        } else if (biome !== 'mountain' && h < SEA_LEVEL + 11) {
-          const treeChance = biome === 'forest' ? 0.036 : (biome === 'snow' ? 0.016 : 0.011);
+        } else if (topId === ID.grass || topId === ID.snow) {
+          const treeChance = biome === 'forest' ? 0.034 : (biome === 'snow' ? 0.015 : 0.009);
           if (r < treeChance) {
             const isBirch = biome === 'forest' && hash2(wx + 7, wz - 13, seed + 333) < 0.45;
             const logType = isBirch ? ID.birch_log : ID.log;
-            const leafType = biome === 'snow' ? ID.snow_leaves : ID.leaves;
+            const leafType = topId === ID.snow ? ID.snow_leaves : ID.leaves;
             const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
 
             for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) {
