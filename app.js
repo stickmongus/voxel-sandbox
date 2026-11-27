@@ -4,12 +4,13 @@ const STORAGE_KEY = 'voxel-survival-inf-v7';
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
   CHUNK_SIZE, MAX_Y, SEA_LEVEL,
-  BLOCK_DEFS, BLOCK_KEYS, BLOCK_ID, ID_TO_BLOCK, WATER_ID,
+  BLOCK_DEFS, BLOCK_KEYS, BLOCK_ID, ID_TO_BLOCK, ID_TO_TILES, WATER_ID,
   ITEM_DEFS, RECIPES, SMELT_RECIPES, BIOME_LABELS,
-  parseSeedInput, hash2, valueNoise2D, fbm2D, isCaveAt, getColumnInfo,
+  parseSeedInput, hash2, isCaveAt, getColumnInfo,
+  buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=11';
-import { createBlockTexture, createMobMesh } from './visuals.js?v=10';
+} from './world-defs.js?v=12';
+import { createTextureAtlas, createBlockTexture, createMobMesh } from './visuals.js?v=12';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -18,12 +19,12 @@ let isMobile = Boolean(
   ('ontouchstart' in window && navigator.maxTouchPoints > 0)
 );
 
-let renderRadius = isMobile ? 2 : 3;
+let renderRadius = isMobile ? 3 : 4;
 let touchSensitivity = 1.0;
 let autoJumpEnabled = isMobile;
 try {
   const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 6) {
+  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 8) {
     renderRadius = savedSettings.renderRadius;
   }
   if (typeof savedSettings.touchSensitivity === 'number' && savedSettings.touchSensitivity >= 0.5 && savedSettings.touchSensitivity <= 2.2) {
@@ -49,25 +50,25 @@ renderer.shadowMap.enabled = false;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
-scene.fog = new THREE.Fog('#87ceeb', 24, 64);
+scene.fog = new THREE.Fog('#87ceeb', 28, 76);
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 120);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 160);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#475569', 0.85);
+const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#475569', 0.9);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight('#ffffff', 1.1);
+const sunLight = new THREE.DirectionalLight('#ffffff', 1.05);
 sunLight.position.set(28, 64, 24);
 scene.add(sunLight);
 
 function applyRenderDistance(newRadius) {
-  renderRadius = Math.max(2, Math.min(6, Math.round(newRadius)));
+  renderRadius = Math.max(2, Math.min(8, Math.round(newRadius)));
   const viewDist = (renderRadius + 0.6) * CHUNK_SIZE;
-  scene.fog.near = Math.max(16, viewDist * 0.45);
+  scene.fog.near = Math.max(18, viewDist * 0.48);
   scene.fog.far = viewDist;
-  camera.far = viewDist + 24;
+  camera.far = viewDist + 28;
   camera.updateProjectionMatrix();
   lastCenterChunkKey = '';
   saveSettings();
@@ -148,6 +149,21 @@ document.addEventListener('mousemove', (e) => {
   if (!isLocked || inMainMenu) return;
   yaw -= e.movementX * 0.0022;
   pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * 0.0022));
+});
+
+// Shared Atlas Materials for Face-Culled Chunks (1 opaque + 1 transparent draw call per chunk!)
+const atlasTexture = createTextureAtlas();
+const chunkOpaqueMat = new THREE.MeshLambertMaterial({
+  map: atlasTexture,
+  vertexColors: true,
+});
+const chunkTransMat = new THREE.MeshLambertMaterial({
+  map: atlasTexture,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.78,
+  side: THREE.DoubleSide,
+  depthWrite: false,
 });
 
 const blockMaterials = new Map();
@@ -316,9 +332,8 @@ function updateTorchLights(px, py, pz) {
   }
 }
 
-// --- High-Speed Uint8Array Infinite Chunk Engine + Web Worker ---
+// --- Face-Culled BufferGeometry Infinite Chunk Engine + Off-Main-Thread Worker Meshing (v12) ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
-const dummyObj = new THREE.Object3D();
 const chunks = new Map();
 const worldEdits = new Map();
 const chestData = new Map();
@@ -339,26 +354,47 @@ const chunkCoord = (v) => Math.floor(v / CHUNK_SIZE);
 const chunkKeyOf = (cx, cz) => `${cx},${cz}`;
 const localIdx = (lx, y, lz) => (y << 8) | (lz << 4) | lx;
 
+function buildMeshFromArrays(arr, mat) {
+  if (!arr || !arr.idx || arr.idx.length === 0) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(arr.pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(arr.nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(arr.uv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(arr.col, 3));
+  geo.setIndex(new THREE.BufferAttribute(arr.idx, 1));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = true;
+  return mesh;
+}
+
+function attachChunkGeometry(chunk, geomData) {
+  for (const m of chunk.meshes) {
+    scene.remove(m);
+    m.geometry.dispose();
+  }
+  chunk.meshes.length = 0;
+
+  const opMesh = buildMeshFromArrays(geomData.opaque, chunkOpaqueMat);
+  if (opMesh) { scene.add(opMesh); chunk.meshes.push(opMesh); }
+  const trMesh = buildMeshFromArrays(geomData.trans, chunkTransMat);
+  if (trMesh) { scene.add(trMesh); chunk.meshes.push(trMesh); }
+  chunk.dirty = false;
+}
+
 let chunkWorker = null;
 const pendingWorkerChunks = new Set();
 try {
-  chunkWorker = new Worker('./chunk-worker.js?v=11');
+  chunkWorker = new Worker('./chunk-worker.js?v=12');
   chunkWorker.onmessage = (e) => {
-    const { cx, cz, seed, buffer } = e.data;
+    const { cx, cz, seed, buffer, opaque, trans } = e.data;
     const k = chunkKeyOf(cx, cz);
     pendingWorkerChunks.delete(k);
     if (seed !== worldSeed || chunks.has(k)) return;
     const data = new Uint8Array(buffer);
-    const x0 = cx * CHUNK_SIZE;
-    const z0 = cz * CHUNK_SIZE;
-    for (const [ek, t] of worldEdits.entries()) {
-      const parts = ek.split(',');
-      const ex = Number(parts[0]), ey = Number(parts[1]), ez = Number(parts[2]);
-      if (ey >= 0 && ey < MAX_Y && chunkCoord(ex) === cx && chunkCoord(ez) === cz) {
-        data[localIdx(ex - x0, ey, ez - z0)] = t ? (BLOCK_ID[t] || 0) : 0;
-      }
-    }
-    chunks.set(k, { cx, cz, data, meshes: [], dirty: true });
+    const chunk = { cx, cz, data, meshes: [], dirty: false };
+    attachChunkGeometry(chunk, { opaque, trans });
+    chunks.set(k, chunk);
   };
   chunkWorker.onerror = () => {
     chunkWorker = null;
@@ -530,81 +566,17 @@ function generateChunkData(cx, cz) {
   return { cx, cz, data, meshes: [], dirty: true };
 }
 
-const GLASS_ID = BLOCK_ID.glass;
-
 function buildChunkMeshes(chunk) {
-  for (const im of chunk.meshes) {
-    scene.remove(im);
-    im.dispose();
-  }
-  chunk.meshes.length = 0;
-
-  const buckets = Array.from({ length: BLOCK_KEYS.length + 1 }, () => []);
-  const data = chunk.data;
-  const x0 = chunk.cx * CHUNK_SIZE;
-  const z0 = chunk.cz * CHUNK_SIZE;
-
-  for (let y = 0; y < MAX_Y; y++) {
-    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-      const wz = z0 + lz;
-      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-        const id = data[localIdx(lx, y, lz)];
-        if (id === 0) continue;
-        const wx = x0 + lx;
-
-        let exposed = false;
-        if (id === WATER_ID) {
-          exposed = y + 1 >= MAX_Y || data[localIdx(lx, y + 1, lz)] === 0;
-        } else {
-          const up = y + 1 >= MAX_Y ? 0 : data[localIdx(lx, y + 1, lz)];
-          const dn = y === 0 ? BLOCK_ID.bedrock : data[localIdx(lx, y - 1, lz)];
-          const px = lx < 15 ? data[localIdx(lx + 1, y, lz)] : getBlockId(wx + 1, y, wz);
-          const nx = lx > 0 ? data[localIdx(lx - 1, y, lz)] : getBlockId(wx - 1, y, wz);
-          const pz = lz < 15 ? data[localIdx(lx, y, lz + 1)] : getBlockId(wx, y, wz + 1);
-          const nz = lz > 0 ? data[localIdx(lx, y, lz - 1)] : getBlockId(wx, y, wz - 1);
-
-          if (
-            up === 0 || up === WATER_ID || up === GLASS_ID ||
-            dn === 0 || dn === WATER_ID || dn === GLASS_ID ||
-            px === 0 || px === WATER_ID || px === GLASS_ID ||
-            nx === 0 || nx === WATER_ID || nx === GLASS_ID ||
-            pz === 0 || pz === WATER_ID || pz === GLASS_ID ||
-            nz === 0 || nz === WATER_ID || nz === GLASS_ID
-          ) {
-            exposed = true;
-          }
-        }
-
-        if (exposed) buckets[id].push(wx, y, wz);
-      }
-    }
-  }
-
-  for (let id = 1; id < buckets.length; id++) {
-    const coords = buckets[id];
-    const count = coords.length / 3;
-    if (count === 0) continue;
-    const type = ID_TO_BLOCK[id];
-    const im = new THREE.InstancedMesh(blockGeo, blockMaterials.get(type), count);
-    for (let i = 0; i < count; i++) {
-      dummyObj.position.set(coords[i * 3], coords[i * 3 + 1], coords[i * 3 + 2]);
-      dummyObj.updateMatrix();
-      im.setMatrixAt(i, dummyObj.matrix);
-    }
-    im.instanceMatrix.needsUpdate = true;
-    im.frustumCulled = false;
-    scene.add(im);
-    chunk.meshes.push(im);
-  }
-  chunk.dirty = false;
+  const geomData = buildChunkGeometryArrays(chunk.data, chunk.cx, chunk.cz, getBlockId);
+  attachChunkGeometry(chunk, geomData);
 }
 
 function unloadChunk(key) {
   const c = chunks.get(key);
   if (!c) return;
-  for (const im of c.meshes) {
-    scene.remove(im);
-    im.dispose();
+  for (const m of c.meshes) {
+    scene.remove(m);
+    m.geometry.dispose();
   }
   chunks.delete(key);
 }
@@ -631,7 +603,21 @@ function markChunkAndNeighborsDirty(x, z) {
   if (lz === CHUNK_SIZE - 1) { const n = chunks.get(chunkKeyOf(cx, cz + 1)); if (n) n.dirty = true; }
 }
 
-function streamChunksAround(px, pz, maxBuildPerFrame = 2, forceSyncCenter = false) {
+function collectChunkEdits(cx, cz) {
+  if (worldEdits.size === 0) return [];
+  const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+  const out = [];
+  for (const [k, t] of worldEdits.entries()) {
+    const parts = k.split(',');
+    const ex = Number(parts[0]), ey = Number(parts[1]), ez = Number(parts[2]);
+    if (ey >= 0 && ey < MAX_Y && chunkCoord(ex) === cx && chunkCoord(ez) === cz) {
+      out.push([ex - x0, ey, ez - z0, t ? (BLOCK_ID[t] || 0) : 0]);
+    }
+  }
+  return out;
+}
+
+function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = false) {
   const pcx = chunkCoord(Math.round(px));
   const pcz = chunkCoord(Math.round(pz));
   const centerKey = `${pcx},${pcz},${renderRadius}`;
@@ -655,9 +641,15 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 2, forceSyncCenter = fals
         let c = chunks.get(k);
         if (!c) {
           if (chunkWorker && !(forceSyncCenter && r === 0)) {
-            if (!pendingWorkerChunks.has(k)) {
+            if (!pendingWorkerChunks.has(k) && pendingWorkerChunks.size < 6) {
               pendingWorkerChunks.add(k);
-              chunkWorker.postMessage({ cx, cz, seed: worldSeed, blockIds: BLOCK_ID });
+              chunkWorker.postMessage({
+                cx, cz,
+                seed: worldSeed,
+                blockIds: BLOCK_ID,
+                idToTiles: ID_TO_TILES,
+                edits: collectChunkEdits(cx, cz),
+              });
             }
             continue;
           }
@@ -1843,22 +1835,22 @@ function updateDayNight(dt) {
   const isNight = worldTime >= 0.55 && worldTime < 0.92;
   if (worldTime < 0.45) {
     curSky.copy(daySky);
-    sunLight.intensity = 1.1;
-    hemiLight.intensity = 0.85;
+    sunLight.intensity = 1.05;
+    hemiLight.intensity = 0.9;
   } else if (worldTime < 0.55) {
     const t = (worldTime - 0.45) / 0.1;
     curSky.copy(daySky).lerp(sunsetSky, t);
-    sunLight.intensity = 1.1 - t * 0.7;
-    hemiLight.intensity = 0.85 - t * 0.4;
+    sunLight.intensity = 1.05 - t * 0.65;
+    hemiLight.intensity = 0.9 - t * 0.42;
   } else if (worldTime < 0.92) {
     curSky.copy(nightSky);
     sunLight.intensity = 0.25;
-    hemiLight.intensity = 0.35;
+    hemiLight.intensity = 0.38;
   } else {
     const t = (worldTime - 0.92) / 0.08;
     curSky.copy(nightSky).lerp(daySky, t);
-    sunLight.intensity = 0.25 + t * 0.85;
-    hemiLight.intensity = 0.35 + t * 0.5;
+    sunLight.intensity = 0.25 + t * 0.8;
+    hemiLight.intensity = 0.38 + t * 0.52;
   }
 
   scene.background.copy(curSky);
@@ -2679,7 +2671,7 @@ function animate() {
 
   const cxTarget = inMainMenu ? 0 : player.pos.x;
   const czTarget = inMainMenu ? 0 : player.pos.z;
-  streamChunksAround(cxTarget, czTarget, 2);
+  streamChunksAround(cxTarget, czTarget, 3);
 
   for (let i = fallingBlocks.length - 1; i >= 0; i--) {
     const fb = fallingBlocks[i];
