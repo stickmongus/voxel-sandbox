@@ -1,6 +1,29 @@
-// PeerJS P2P Multiplayer Manager (Seed + Edits delta sync)
+// PeerJS P2P Multiplayer Manager (v5: Seed + Edits + Time + Mobs + Held Tool + Chest sync)
 const ROOM_PREFIX = 'stick-voxel-surv-';
 const AVATAR_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf'];
+
+const HELD_COLORS = {
+  wood_pick: '#a67c52',
+  stone_pick: '#94a3b8',
+  iron_pick: '#e2e8f0',
+  diamond_pick: '#38bdf8',
+  wood_sword: '#a67c52',
+  stone_sword: '#94a3b8',
+  iron_sword: '#e2e8f0',
+  diamond_sword: '#38bdf8',
+  torch: '#facc15',
+  furnace: '#64748b',
+  chest: '#b45309',
+  bed: '#ef4444',
+  plank: '#c4935a',
+  log: '#6b4423',
+  birch_log: '#e2e8f0',
+  stone: '#7c8594',
+  dirt: '#8b5a2b',
+  sand: '#e2c779',
+  snow: '#f1f5f9',
+  glass: '#bae6fd',
+};
 
 function pickColor(seed) {
   let hash = 0;
@@ -49,8 +72,18 @@ function createPlayerAvatar(name, colorHex) {
   const armGeo = new THREE.BoxGeometry(0.18, 0.62, 0.22);
   const leftArm = new THREE.Mesh(armGeo, shirtMat);
   leftArm.position.set(-0.37, 0.98, 0);
+
+  const rightArmGroup = new THREE.Group();
+  rightArmGroup.position.set(0.37, 1.24, 0);
   const rightArm = new THREE.Mesh(armGeo, shirtMat);
-  rightArm.position.set(0.37, 0.98, 0);
+  rightArm.position.set(0, -0.26, 0);
+  rightArmGroup.add(rightArm);
+
+  const heldItemMat = new THREE.MeshLambertMaterial({ color: '#c4935a' });
+  const heldItemMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), heldItemMat);
+  heldItemMesh.position.set(0, -0.52, -0.18);
+  heldItemMesh.visible = false;
+  rightArmGroup.add(heldItemMesh);
 
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.56, 0);
@@ -65,18 +98,34 @@ function createPlayerAvatar(name, colorHex) {
   headGroup.add(leftEye, rightEye);
 
   const tag = createNameTagSprite(name);
-  root.add(leftLeg, rightLeg, body, leftArm, rightArm, headGroup, tag);
-  root.userData = { headGroup, tag };
+  root.add(leftLeg, rightLeg, body, leftArm, rightArmGroup, headGroup, tag);
+  root.userData = { headGroup, tag, rightArmGroup, heldItemMesh, heldItemMat };
   return root;
 }
 
 export class MultiplayerManager {
-  constructor({ scene, getWorldSyncData, applyWorldSyncData, onRemoteBlockAdd, onRemoteBlockRemove, onChat, onStatusChange }) {
+  constructor({
+    scene,
+    getWorldSyncData,
+    applyWorldSyncData,
+    onRemoteBlockAdd,
+    onRemoteBlockRemove,
+    onTimeSync,
+    onMobsSync,
+    onRemoteMobHit,
+    onRemoteChestSync,
+    onChat,
+    onStatusChange,
+  }) {
     this.scene = scene;
     this.getWorldSyncData = getWorldSyncData;
     this.applyWorldSyncData = applyWorldSyncData;
     this.onRemoteBlockAdd = onRemoteBlockAdd;
     this.onRemoteBlockRemove = onRemoteBlockRemove;
+    this.onTimeSync = onTimeSync;
+    this.onMobsSync = onMobsSync;
+    this.onRemoteMobHit = onRemoteMobHit;
+    this.onRemoteChestSync = onRemoteChestSync;
     this.onChat = onChat;
     this.onStatusChange = onStatusChange;
 
@@ -87,10 +136,20 @@ export class MultiplayerManager {
     this.connections = new Map();
     this.remotePlayers = new Map();
     this.lastSendTime = 0;
+    this.lastMobSyncTime = 0;
+    this.lastTimeSyncTime = 0;
   }
 
   get isConnected() {
     return Boolean(this.peer && !this.peer.destroyed && this.role);
+  }
+
+  get isHost() {
+    return this.isConnected && this.role === 'host';
+  }
+
+  get isGuest() {
+    return this.isConnected && this.role === 'guest';
   }
 
   get playerCount() {
@@ -170,6 +229,7 @@ export class MultiplayerManager {
             pos: rp.targetPos.toArray(),
             yaw: rp.targetYaw,
             pitch: rp.targetPitch,
+            held: rp.heldId || null,
           });
         }
       } else {
@@ -207,7 +267,7 @@ export class MultiplayerManager {
         this.onStatusChange?.({ connected: true, role: this.role, roomCode: this.roomCode, count: this.playerCount });
         if (this.role === 'host') {
           this._broadcast(
-            { type: 'player_join', id: msg.id, name: msg.name, color: msg.color, pos: [0, 12, 0], yaw: 0, pitch: 0 },
+            { type: 'player_join', id: msg.id, name: msg.name, color: msg.color, pos: [0, 26, 0], yaw: 0, pitch: 0 },
             conn.peer
           );
         }
@@ -215,7 +275,7 @@ export class MultiplayerManager {
       }
       case 'player_join': {
         if (msg.id === this.peer?.id) return;
-        this._upsertRemotePlayer(msg.id, msg.name, msg.color, msg.pos, msg.yaw, msg.pitch);
+        this._upsertRemotePlayer(msg.id, msg.name, msg.color, msg.pos, msg.yaw, msg.pitch, msg.held);
         this.onStatusChange?.({ connected: true, role: this.role, roomCode: this.roomCode, count: this.playerCount });
         break;
       }
@@ -237,6 +297,20 @@ export class MultiplayerManager {
         this.onRemoteBlockRemove?.(msg.x, msg.y, msg.z);
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
+      case 'time_sync':
+        this.onTimeSync?.(msg.worldTime, msg.dayCount);
+        if (this.role === 'host') this._broadcast(msg, conn.peer);
+        break;
+      case 'mobs_sync':
+        if (this.role === 'guest') this.onMobsSync?.(msg.mobs || []);
+        break;
+      case 'mob_hit':
+        if (this.role === 'host') this.onRemoteMobHit?.(msg.mobId, msg.dmg);
+        break;
+      case 'chest_sync':
+        this.onRemoteChestSync?.(msg.key, msg.slots);
+        if (this.role === 'host') this._broadcast(msg, conn.peer);
+        break;
       case 'player_state': {
         if (msg.id === this.peer?.id) return;
         const rp = this.remotePlayers.get(msg.id);
@@ -244,6 +318,10 @@ export class MultiplayerManager {
           rp.targetPos.set(msg.x, msg.y, msg.z);
           rp.targetYaw = msg.yaw;
           rp.targetPitch = msg.pitch;
+          if (msg.held !== rp.heldId) {
+            rp.heldId = msg.held || null;
+            this._updateRemoteHeld(rp);
+          }
         }
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
@@ -255,19 +333,37 @@ export class MultiplayerManager {
     }
   }
 
-  _upsertRemotePlayer(id, name, color, pos = [0, 12, 0], yaw = 0, pitch = 0) {
+  _updateRemoteHeld(rp) {
+    const { heldItemMesh, heldItemMat, rightArmGroup } = rp.mesh.userData;
+    if (!heldItemMesh) return;
+    if (!rp.heldId) {
+      heldItemMesh.visible = false;
+      if (rightArmGroup) rightArmGroup.rotation.x = 0;
+      return;
+    }
+    heldItemMesh.visible = true;
+    const isTool = rp.heldId.includes('_pick') || rp.heldId.includes('_sword');
+    heldItemMesh.scale.set(isTool ? 0.45 : 1, isTool ? 2.1 : 1, isTool ? 0.45 : 1);
+    heldItemMat.color.set(HELD_COLORS[rp.heldId] || '#facc15');
+    if (rightArmGroup) rightArmGroup.rotation.x = -0.45;
+  }
+
+  _upsertRemotePlayer(id, name, color, pos = [0, 26, 0], yaw = 0, pitch = 0, held = null) {
     if (this.remotePlayers.has(id)) return;
     const mesh = createPlayerAvatar(name || 'Player', color || pickColor(id));
     mesh.position.set(pos[0], pos[1], pos[2]);
     this.scene.add(mesh);
-    this.remotePlayers.set(id, {
+    const rp = {
       name: name || 'Player',
       color: color || pickColor(id),
       mesh,
       targetPos: new THREE.Vector3(pos[0], pos[1], pos[2]),
       targetYaw: yaw,
       targetPitch: pitch,
-    });
+      heldId: held || null,
+    };
+    this._updateRemoteHeld(rp);
+    this.remotePlayers.set(id, rp);
   }
 
   _removeRemotePlayer(id) {
@@ -292,8 +388,46 @@ export class MultiplayerManager {
   }
 
   sendWorldSync() {
-    if (this.isConnected && this.role === 'host') {
+    if (this.isHost) {
       this._broadcast({ type: 'world_sync', data: this.getWorldSyncData() });
+    }
+  }
+
+  sendTimeSync(worldTime, dayCount, nowMs = performance.now(), force = false) {
+    if (!this.isConnected) return;
+    if (!force && (!this.isHost || nowMs - this.lastTimeSyncTime < 2000)) return;
+    this.lastTimeSyncTime = nowMs;
+    this._broadcast({
+      type: 'time_sync',
+      worldTime: Number(worldTime.toFixed(4)),
+      dayCount,
+    });
+  }
+
+  sendMobsSync(mobsList, nowMs) {
+    if (!this.isHost || this.connections.size === 0 || nowMs - this.lastMobSyncTime < 125) return;
+    this.lastMobSyncTime = nowMs;
+    const compact = mobsList.map((m) => ({
+      id: m.id,
+      kind: m.kind,
+      x: Number(m.pos.x.toFixed(2)),
+      y: Number(m.pos.y.toFixed(2)),
+      z: Number(m.pos.z.toFixed(2)),
+      yaw: Number((m.mesh?.rotation.y || 0).toFixed(2)),
+      hp: m.hp,
+    }));
+    this._broadcast({ type: 'mobs_sync', mobs: compact });
+  }
+
+  sendMobHit(mobId, dmg) {
+    if (this.isGuest) {
+      this._broadcast({ type: 'mob_hit', mobId, dmg });
+    }
+  }
+
+  sendChestSync(key, slots) {
+    if (this.isConnected) {
+      this._broadcast({ type: 'chest_sync', key, slots });
     }
   }
 
@@ -304,7 +438,7 @@ export class MultiplayerManager {
     if (this.isConnected) this._broadcast({ type: 'chat', name: this.nickname, text: clean });
   }
 
-  sendLocalPlayerState(pos, yaw, pitch, nowMs) {
+  sendLocalPlayerState(pos, yaw, pitch, heldId, nowMs) {
     if (!this.isConnected || nowMs - this.lastSendTime < 50) return;
     this.lastSendTime = nowMs;
     this._broadcast({
@@ -315,6 +449,7 @@ export class MultiplayerManager {
       z: Number(pos.z.toFixed(2)),
       yaw: Number(yaw.toFixed(3)),
       pitch: Number(pitch.toFixed(3)),
+      held: heldId || null,
     });
   }
 
