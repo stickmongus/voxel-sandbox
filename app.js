@@ -3,7 +3,7 @@ import { MultiplayerManager } from './multiplayer.js?v=4';
 const STORAGE_KEY = 'voxel-survival-inf-v7';
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 const CHUNK_SIZE = 16;
-const MAX_Y = 48; // Deep underground (y=0..47)
+const MAX_Y = 48;
 const SEA_LEVEL = 24;
 
 // --- Block & Item Definitions ---
@@ -49,24 +49,28 @@ const ITEM_DEFS = {
   stick:   { name: '막대기', kind: 'mat', emoji: '🥢' },
   wood_pick:    { name: '나무 곡괭이', kind: 'tool', emoji: '⛏️', mineSpeed: 2.6, damage: 3 },
   stone_pick:   { name: '돌 곡괭이', kind: 'tool', emoji: '⛏️', mineSpeed: 4.2, damage: 4 },
+  iron_pick:    { name: '철 곡괭이', kind: 'tool', emoji: '⚒️', mineSpeed: 5.4, damage: 5 },
   diamond_pick: { name: '다이아 곡괭이', kind: 'tool', emoji: '💎', mineSpeed: 6.5, damage: 6 },
   wood_sword:   { name: '나무 검', kind: 'tool', emoji: '🗡️', mineSpeed: 1.2, damage: 6 },
   stone_sword:  { name: '돌 검', kind: 'tool', emoji: '⚔️', mineSpeed: 1.2, damage: 9 },
+  iron_sword:   { name: '철 검', kind: 'tool', emoji: '🗡️', mineSpeed: 1.3, damage: 11 },
   diamond_sword:{ name: '다이아 검', kind: 'tool', emoji: '⚔️', mineSpeed: 1.5, damage: 14 },
   apple:   { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
   meat:    { name: '고기', kind: 'food', emoji: '🍖', hunger: 6, heal: 4 },
 };
 
 const RECIPES = [
-  { out: 'plank', count: 4, cost: { log: 1 }, desc: '원목 1 → 판자 4' },
-  { out: 'stick', count: 4, cost: { plank: 2 }, desc: '판자 2 → 막대기 4' },
-  { out: 'torch', count: 4, cost: { coal: 1, stick: 1 }, desc: '석탄 1 + 막대기 1 → 횃불 블록 4' },
-  { out: 'wood_pick', count: 1, cost: { plank: 3, stick: 2 }, desc: '판자 3 + 막대기 2 → 돌 채굴 2.6배' },
-  { out: 'stone_pick', count: 1, cost: { stone: 3, stick: 2 }, desc: '돌 3 + 막대기 2 → 광석 채굴 4.2배' },
-  { out: 'diamond_pick', count: 1, cost: { diamond: 3, stick: 2 }, desc: '다이아 3 + 막대기 2 → 초고속 채굴 6.5배' },
-  { out: 'wood_sword', count: 1, cost: { plank: 2, stick: 1 }, desc: '판자 2 + 막대기 1 → 공격력 6' },
-  { out: 'stone_sword', count: 1, cost: { stone: 2, stick: 1 }, desc: '돌 2 + 막대기 1 → 공격력 9' },
-  { out: 'diamond_sword', count: 1, cost: { diamond: 2, stick: 1 }, desc: '다이아 2 + 막대기 1 → 공격력 14' },
+  { out: 'plank', count: 4, cost: { log: 1 }, note: '건축 기본 블록' },
+  { out: 'stick', count: 4, cost: { plank: 2 }, note: '도구·횃불 재료' },
+  { out: 'torch', count: 4, cost: { coal: 1, stick: 1 }, note: '어두운 동굴·밤 조명' },
+  { out: 'wood_pick', count: 1, cost: { plank: 3, stick: 2 }, note: '돌 채굴 2.6배' },
+  { out: 'stone_pick', count: 1, cost: { stone: 3, stick: 2 }, note: '광석 채굴 4.2배' },
+  { out: 'iron_pick', count: 1, cost: { iron: 3, stick: 2 }, note: '고속 채굴 5.4배' },
+  { out: 'diamond_pick', count: 1, cost: { diamond: 3, stick: 2 }, note: '초고속 채굴 6.5배' },
+  { out: 'wood_sword', count: 1, cost: { plank: 2, stick: 1 }, note: '공격력 6' },
+  { out: 'stone_sword', count: 1, cost: { stone: 2, stick: 1 }, note: '공격력 9' },
+  { out: 'iron_sword', count: 1, cost: { iron: 2, stick: 1 }, note: '공격력 11' },
+  { out: 'diamond_sword', count: 1, cost: { diamond: 2, stick: 1 }, note: '공격력 14' },
 ];
 
 // --- Seed Parsing & Infinite Procedural Noise ---
@@ -787,7 +791,7 @@ function applyWorldSyncData(data) {
   if (inMainMenu) enterGameFromMenu();
 }
 
-// --- Survival Player State & Inventory ---
+// --- Survival Player State & 36-Slot Inventory ---
 const player = {
   pos: new THREE.Vector3(0, SEA_LEVEL + 8, 0),
   vel: new THREE.Vector3(0, 0, 0),
@@ -807,8 +811,11 @@ const player = {
   hurtCooldown: 0,
 };
 
-const inventory = Array(9).fill(null);
+const INV_SIZE = 36;
+const MAX_STACK = 64;
+const inventory = Array(INV_SIZE).fill(null);
 let selectedSlot = 0;
+let invSelectedIdx = null;
 
 function resetStarterInventory() {
   inventory.fill(null);
@@ -819,25 +826,33 @@ function resetStarterInventory() {
 
 function addItem(id, count = 1) {
   if (!ITEM_DEFS[id] || count <= 0) return false;
-  const isTool = ITEM_DEFS[id].kind === 'tool';
-  if (!isTool) {
-    for (let i = 0; i < inventory.length; i++) {
-      if (inventory[i]?.id === id) {
-        inventory[i].count += count;
-        renderHotbar();
-        return true;
+  const maxStack = ITEM_DEFS[id].kind === 'tool' ? 1 : MAX_STACK;
+  let rem = count;
+
+  if (maxStack > 1) {
+    for (let i = 0; i < INV_SIZE && rem > 0; i++) {
+      if (inventory[i]?.id === id && inventory[i].count < maxStack) {
+        const space = maxStack - inventory[i].count;
+        const add = Math.min(space, rem);
+        inventory[i].count += add;
+        rem -= add;
       }
     }
   }
-  for (let i = 0; i < inventory.length; i++) {
+  for (let i = 0; i < INV_SIZE && rem > 0; i++) {
     if (!inventory[i]) {
-      inventory[i] = { id, count };
-      renderHotbar();
-      return true;
+      const add = Math.min(maxStack, rem);
+      inventory[i] = { id, count: add };
+      rem -= add;
     }
   }
-  showToast('인벤토리가 가득 찼습니다!');
-  return false;
+  renderHotbar();
+  if (!craftModal.classList.contains('hidden')) renderInventoryModal();
+  if (rem > 0) {
+    showToast('인벤토리가 가득 찼습니다!');
+    return false;
+  }
+  return true;
 }
 
 function countItem(id) {
@@ -1059,7 +1074,7 @@ btnContinue.addEventListener('click', () => {
     if (saved?.sync?.seed) {
       loadInfiniteWorld(saved.sync.seed, saved.sync.edits || [], saved.pos || null);
       if (Array.isArray(saved.inventory)) {
-        for (let i = 0; i < 9; i++) inventory[i] = saved.inventory[i] || null;
+        for (let i = 0; i < INV_SIZE; i++) inventory[i] = saved.inventory[i] || null;
       } else {
         resetStarterInventory();
       }
@@ -1078,21 +1093,186 @@ document.getElementById('btn-menu-mp').addEventListener('click', () => {
 
 document.getElementById('btn-to-menu').addEventListener('click', returnToMainMenu);
 
-// --- Crafting UI ---
+// --- Unified Inventory (36 slots) & Crafting UI ---
 const craftModal = document.getElementById('craft-modal');
 const craftListEl = document.getElementById('craft-list');
+const invBackpackEl = document.getElementById('inv-backpack');
+const invHotbarEl = document.getElementById('inv-hotbar');
+const invDetailEl = document.getElementById('inv-detail');
+const btnInvSplit = document.getElementById('btn-inv-split');
+const btnInvDrop = document.getElementById('btn-inv-drop');
+const btnInvSort = document.getElementById('btn-inv-sort');
+const tabInvBtn = document.getElementById('tab-inv');
+const tabCraftBtn = document.getElementById('tab-craft');
+const panelInvEl = document.getElementById('panel-inv');
+const panelCraftEl = document.getElementById('panel-craft');
+
+function setInvTab(tab) {
+  const isInv = tab === 'inv';
+  tabInvBtn.classList.toggle('active', isInv);
+  tabCraftBtn.classList.toggle('active', !isInv);
+  panelInvEl.classList.toggle('hidden', !isInv);
+  panelCraftEl.classList.toggle('hidden', isInv);
+}
+
+tabInvBtn.addEventListener('click', () => setInvTab('inv'));
+tabCraftBtn.addEventListener('click', () => setInvTab('craft'));
+
+function describeItem(slot) {
+  if (!slot) return '슬롯을 눌러 아이템을 이동하거나 맞바꿀 수 있습니다.';
+  const def = ITEM_DEFS[slot.id];
+  if (def.kind === 'tool') return `${def.name} — 채굴 속도 ${def.mineSpeed}x · 공격력 ${def.damage}`;
+  if (def.kind === 'food') return `${def.name} (×${slot.count}) — 우클릭/설치 버튼으로 섭취 (허기 +${def.hunger}, 체력 +${def.heal})`;
+  if (def.kind === 'block') return `${def.name} (×${slot.count}) — 건축 블록`;
+  return `${def.name} (×${slot.count}) — 제작 재료`;
+}
+
+function handleInvSlotClick(idx) {
+  if (invSelectedIdx === null) {
+    if (!inventory[idx]) return;
+    invSelectedIdx = idx;
+    renderInventoryModal();
+    return;
+  }
+  if (invSelectedIdx === idx) {
+    invSelectedIdx = null;
+    renderInventoryModal();
+    return;
+  }
+
+  const src = inventory[invSelectedIdx];
+  const dst = inventory[idx];
+  if (src && dst && src.id === dst.id && ITEM_DEFS[src.id].kind !== 'tool') {
+    const space = MAX_STACK - dst.count;
+    const moved = Math.min(space, src.count);
+    dst.count += moved;
+    src.count -= moved;
+    if (src.count <= 0) inventory[invSelectedIdx] = null;
+  } else {
+    inventory[idx] = src;
+    inventory[invSelectedIdx] = dst;
+  }
+  invSelectedIdx = null;
+  playSfx('place');
+  renderHotbar();
+  renderInventoryModal();
+}
+
+function splitSelectedInvSlot() {
+  if (invSelectedIdx === null) return;
+  const src = inventory[invSelectedIdx];
+  if (!src || src.count < 2 || ITEM_DEFS[src.id].kind === 'tool') return;
+  const emptyIdx = inventory.findIndex((s) => !s);
+  if (emptyIdx === -1) {
+    showToast('빈 슬롯이 없습니다.');
+    return;
+  }
+  const half = Math.floor(src.count / 2);
+  src.count -= half;
+  inventory[emptyIdx] = { id: src.id, count: half };
+  invSelectedIdx = emptyIdx;
+  playSfx('place');
+  renderHotbar();
+  renderInventoryModal();
+}
+
+function dropSelectedInvSlot() {
+  if (invSelectedIdx === null || !inventory[invSelectedIdx]) return;
+  const name = ITEM_DEFS[inventory[invSelectedIdx].id].name;
+  inventory[invSelectedIdx] = null;
+  invSelectedIdx = null;
+  playSfx('break');
+  renderHotbar();
+  renderInventoryModal();
+  showToast(`${name} 버림`);
+}
+
+function sortBackpack() {
+  const order = { tool: 0, food: 1, block: 2, mat: 3 };
+  const merged = new Map();
+  const tools = [];
+  for (let i = 9; i < INV_SIZE; i++) {
+    const s = inventory[i];
+    if (!s) continue;
+    if (ITEM_DEFS[s.id].kind === 'tool') tools.push(s);
+    else merged.set(s.id, (merged.get(s.id) || 0) + s.count);
+    inventory[i] = null;
+  }
+  const stacks = [...tools];
+  for (const [id, total] of merged.entries()) {
+    let rem = total;
+    while (rem > 0) {
+      const c = Math.min(MAX_STACK, rem);
+      stacks.push({ id, count: c });
+      rem -= c;
+    }
+  }
+  stacks.sort((a, b) => {
+    const ka = order[ITEM_DEFS[a.id].kind] ?? 9;
+    const kb = order[ITEM_DEFS[b.id].kind] ?? 9;
+    if (ka !== kb) return ka - kb;
+    return a.id.localeCompare(b.id);
+  });
+  for (let i = 0; i < stacks.length && 9 + i < INV_SIZE; i++) {
+    inventory[9 + i] = stacks[i];
+  }
+  invSelectedIdx = null;
+  playSfx('place');
+  renderInventoryModal();
+  showToast('가방을 자동 정렬했습니다.');
+}
+
+btnInvSplit.addEventListener('click', splitSelectedInvSlot);
+btnInvDrop.addEventListener('click', dropSelectedInvSlot);
+btnInvSort.addEventListener('click', sortBackpack);
+
+function makeInvSlotEl(idx, isHotbar) {
+  const slot = inventory[idx];
+  const div = document.createElement('div');
+  div.className = `slot inv-slot${invSelectedIdx === idx ? ' inv-picked' : ''}${isHotbar && idx === selectedSlot ? ' active' : ''}`;
+  let inner = isHotbar ? `<span class="slot-key">${idx + 1}</span>` : '';
+  if (slot) {
+    const def = ITEM_DEFS[slot.id];
+    if (def.kind === 'block') {
+      inner += `<img class="slot-swatch" src="${blockSwatches.get(def.block)}" alt="${def.name}" />`;
+    } else {
+      inner += `<span class="slot-emoji">${def.emoji}</span>`;
+    }
+    if (slot.count > 1) inner += `<span class="slot-count">${slot.count}</span>`;
+  }
+  div.innerHTML = inner;
+  div.addEventListener('click', () => handleInvSlotClick(idx));
+  div.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    invSelectedIdx = idx;
+    splitSelectedInvSlot();
+  });
+  return div;
+}
 
 function renderCrafting() {
   craftListEl.innerHTML = '';
-  for (const r of RECIPES) {
+  const sorted = [...RECIPES].sort((a, b) => {
+    const ca = Object.entries(a.cost).every(([id, need]) => countItem(id) >= need) ? 0 : 1;
+    const cb = Object.entries(b.cost).every(([id, need]) => countItem(id) >= need) ? 0 : 1;
+    return ca - cb;
+  });
+
+  for (const r of sorted) {
     const outDef = ITEM_DEFS[r.out];
     const canCraft = Object.entries(r.cost).every(([id, need]) => countItem(id) >= need);
+    const costHtml = Object.entries(r.cost).map(([id, need]) => {
+      const have = countItem(id);
+      const ok = have >= need;
+      return `<span class="cost-chip ${ok ? 'ok' : 'lack'}">${ITEM_DEFS[id].name} ${have}/${need}</span>`;
+    }).join(' ');
+
     const row = document.createElement('div');
-    row.className = 'craft-row';
+    row.className = `craft-row${canCraft ? ' craftable' : ''}`;
     row.innerHTML = `
       <div class="craft-info">
-        <strong>${outDef.emoji ? `${outDef.emoji} ` : ''}${outDef.name} ×${r.count}</strong>
-        <span>${r.desc}</span>
+        <strong>${outDef.emoji ? `${outDef.emoji} ` : ''}${outDef.name} ×${r.count} <small>${r.note}</small></strong>
+        <div class="cost-row">${costHtml}</div>
       </div>
       <button class="${canCraft ? 'primary' : ''}" ${canCraft ? '' : 'disabled'}>제작</button>
     `;
@@ -1101,25 +1281,43 @@ function renderCrafting() {
       for (const [id, need] of Object.entries(r.cost)) consumeItem(id, need);
       addItem(r.out, r.count);
       playSfx('place');
-      renderCrafting();
+      renderInventoryModal();
     });
     craftListEl.appendChild(row);
   }
 }
 
-function openCraftModal() {
+function renderInventoryModal() {
+  invBackpackEl.innerHTML = '';
+  for (let i = 9; i < INV_SIZE; i++) invBackpackEl.appendChild(makeInvSlotEl(i, false));
+
+  invHotbarEl.innerHTML = '';
+  for (let i = 0; i < 9; i++) invHotbarEl.appendChild(makeInvSlotEl(i, true));
+
+  const picked = invSelectedIdx !== null ? inventory[invSelectedIdx] : null;
+  invDetailEl.textContent = describeItem(picked);
+  btnInvSplit.disabled = !(picked && picked.count >= 2 && ITEM_DEFS[picked.id].kind !== 'tool');
+  btnInvDrop.disabled = !picked;
+
+  renderCrafting();
+}
+
+function openCraftModal(defaultTab = 'inv') {
   unlockPointer();
   pauseOverlay.classList.add('hidden');
-  renderCrafting();
+  invSelectedIdx = null;
+  setInvTab(defaultTab);
+  renderInventoryModal();
   craftModal.classList.remove('hidden');
 }
 
 function closeCraftModal() {
+  invSelectedIdx = null;
   craftModal.classList.add('hidden');
   if (isMobile && !inMainMenu && !player.dead) lockPointer();
 }
 
-document.getElementById('btn-craft').addEventListener('click', openCraftModal);
+document.getElementById('btn-craft').addEventListener('click', () => openCraftModal('inv'));
 document.getElementById('btn-craft-close').addEventListener('click', closeCraftModal);
 
 // --- Zombies ---
@@ -1661,7 +1859,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !mpModal.classList.contains('hidden')) return;
   if (e.code === 'KeyE' && !player.dead) {
     e.preventDefault();
-    if (craftModal.classList.contains('hidden')) openCraftModal();
+    if (craftModal.classList.contains('hidden')) openCraftModal('inv');
     else { closeCraftModal(); lockPointer(); }
     return;
   }
@@ -1672,6 +1870,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyT' && isActivePlay()) {
     e.preventDefault();
     openChat();
+    return;
+  }
+  if (e.code === 'KeyQ' && isActivePlay() && inventory[selectedSlot]) {
+    consumeSelectedSlot(1);
+    playSfx('break');
+    showToast('들고 있던 아이템 1개 버림');
     return;
   }
   if (e.key >= '1' && e.key <= '9') selectSlot(Number(e.key) - 1);
