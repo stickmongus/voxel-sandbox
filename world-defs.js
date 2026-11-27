@@ -4,38 +4,42 @@ export const SEA_LEVEL = 24;
 
 // --- Block & Item Definitions ---
 export const BLOCK_DEFS = {
-  grass:       { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt' },
-  dirt:        { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true, mat: 'dirt' },
-  stone:       { name: '돌', base: '#7c8594', accent: '#606978', hardness: 1.5, pickaxe: true, drop: 'stone', solid: true, mat: 'stone' },
-  deepslate:   { name: '심층암', base: '#475569', accent: '#334155', hardness: 2.2, pickaxe: true, drop: 'stone', solid: true, mat: 'stone' },
-  coal:        { name: '석탄 광석', base: '#7c8594', accent: '#1e293b', ore: true, hardness: 1.8, pickaxe: true, drop: 'coal', solid: true, mat: 'stone' },
-  iron:        { name: '철 광석', base: '#7c8594', accent: '#e2a378', ore: true, hardness: 2.1, pickaxe: true, drop: 'iron', solid: true, mat: 'stone' },
-  diamond:     { name: '다이아몬드 광석', base: '#475569', accent: '#38bdf8', ore: true, hardness: 2.8, pickaxe: true, drop: 'diamond', solid: true, mat: 'stone' },
-  log:         { name: '참나무 원목', base: '#6b4423', accent: '#4a2e16', hardness: 0.9, drop: 'log', solid: true, mat: 'wood' },
-  birch_log:   { name: '자작나무 원목', base: '#e2e8f0', accent: '#334155', hardness: 0.9, drop: 'birch_log', solid: true, mat: 'wood' },
-  leaves:      { name: '나뭇잎', base: '#2e7d32', accent: '#1b5e20', hardness: 0.25, drop: 'leaves', solid: true, mat: 'dirt' },
-  snow_leaves: { name: '눈 덮인 잎', base: '#94c5b8', accent: '#e2e8f0', hardness: 0.25, drop: 'leaves', solid: true, mat: 'dirt' },
-  plank:       { name: '판자', base: '#c4935a', accent: '#9e703c', hardness: 0.7, drop: 'plank', solid: true, mat: 'wood' },
-  sand:        { name: '모래', base: '#e2c779', accent: '#c9ae60', hardness: 0.4, gravity: true, drop: 'sand', solid: true, mat: 'dirt' },
-  snow:        { name: '눈', base: '#f1f5f9', accent: '#cbd5e1', hardness: 0.35, drop: 'snow', solid: true, mat: 'dirt' },
-  cactus:      { name: '선인장', base: '#2f855a', accent: '#1c4532', hardness: 0.4, drop: 'cactus', solid: true, mat: 'dirt' },
-  torch:       { name: '횃불 블록', base: '#fde047', accent: '#f59e0b', emissive: '#f59e0b', hardness: 0.2, drop: 'torch', solid: true, mat: 'wood' },
-  furnace:     { name: '화로', base: '#64748b', accent: '#f97316', hardness: 1.8, pickaxe: true, drop: 'furnace', solid: true, mat: 'stone' },
-  chest:       { name: '상자', base: '#b45309', accent: '#facc15', hardness: 0.85, drop: 'chest', solid: true, mat: 'wood' },
-  bed:         { name: '침대', base: '#dc2626', accent: '#f8fafc', hardness: 0.45, drop: 'bed', solid: true, mat: 'wood' },
-  glass:       { name: '유리', base: '#bae6fd', accent: '#ffffff', transparent: true, opacity: 0.48, hardness: 0.3, drop: 'glass', solid: true, mat: 'glass' },
-  water:       { name: '물', base: '#2563eb', accent: '#3b82f6', transparent: true, opacity: 0.62, hardness: Infinity, drop: null, solid: false, mat: 'dirt' },
-  bedrock:     { name: '기반암', base: '#1e293b', accent: '#090d16', hardness: Infinity, drop: null, solid: true, mat: 'stone' },
+  grass:       { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [0, 2, 1, 1] },
+  dirt:        { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true, mat: 'dirt', tiles: [2, 2, 2, 2] },
+  stone:       { name: '돌', base: '#7c8594', accent: '#606978', hardness: 1.5, pickaxe: true, drop: 'stone', solid: true, mat: 'stone', tiles: [3, 3, 3, 3] },
+  deepslate:   { name: '심층암', base: '#475569', accent: '#334155', hardness: 2.2, pickaxe: true, drop: 'stone', solid: true, mat: 'stone', tiles: [4, 4, 4, 4] },
+  coal:        { name: '석탄 광석', base: '#7c8594', accent: '#1e293b', ore: true, hardness: 1.8, pickaxe: true, drop: 'coal', solid: true, mat: 'stone', tiles: [5, 5, 5, 5] },
+  iron:        { name: '철 광석', base: '#7c8594', accent: '#e2a378', ore: true, hardness: 2.1, pickaxe: true, drop: 'iron', solid: true, mat: 'stone', tiles: [6, 6, 6, 6] },
+  diamond:     { name: '다이아몬드 광석', base: '#475569', accent: '#38bdf8', ore: true, hardness: 2.8, pickaxe: true, drop: 'diamond', solid: true, mat: 'stone', tiles: [7, 7, 7, 7] },
+  log:         { name: '참나무 원목', base: '#6b4423', accent: '#4a2e16', hardness: 0.9, drop: 'log', solid: true, mat: 'wood', tiles: [9, 9, 8, 8] },
+  birch_log:   { name: '자작나무 원목', base: '#e2e8f0', accent: '#334155', hardness: 0.9, drop: 'birch_log', solid: true, mat: 'wood', tiles: [11, 11, 10, 10] },
+  leaves:      { name: '나뭇잎', base: '#2e7d32', accent: '#1b5e20', hardness: 0.25, drop: 'leaves', solid: true, mat: 'dirt', tiles: [12, 12, 12, 12] },
+  snow_leaves: { name: '눈 덮인 잎', base: '#94c5b8', accent: '#e2e8f0', hardness: 0.25, drop: 'leaves', solid: true, mat: 'dirt', tiles: [13, 12, 13, 13] },
+  plank:       { name: '판자', base: '#c4935a', accent: '#9e703c', hardness: 0.7, drop: 'plank', solid: true, mat: 'wood', tiles: [14, 14, 14, 14] },
+  sand:        { name: '모래', base: '#e2c779', accent: '#c9ae60', hardness: 0.4, gravity: true, drop: 'sand', solid: true, mat: 'dirt', tiles: [15, 15, 15, 15] },
+  snow:        { name: '눈', base: '#f1f5f9', accent: '#cbd5e1', hardness: 0.35, drop: 'snow', solid: true, mat: 'dirt', tiles: [16, 2, 29, 29] },
+  cactus:      { name: '선인장', base: '#2f855a', accent: '#1c4532', hardness: 0.4, drop: 'cactus', solid: true, mat: 'dirt', tiles: [18, 18, 17, 17] },
+  torch:       { name: '횃불 블록', base: '#fde047', accent: '#f59e0b', emissive: '#f59e0b', hardness: 0.2, drop: 'torch', solid: true, mat: 'wood', tiles: [19, 19, 19, 19] },
+  furnace:     { name: '화로', base: '#64748b', accent: '#f97316', hardness: 1.8, pickaxe: true, drop: 'furnace', solid: true, mat: 'stone', tiles: [21, 21, 21, 20] },
+  chest:       { name: '상자', base: '#b45309', accent: '#facc15', hardness: 0.85, drop: 'chest', solid: true, mat: 'wood', tiles: [23, 23, 23, 22] },
+  bed:         { name: '침대', base: '#dc2626', accent: '#f8fafc', hardness: 0.45, drop: 'bed', solid: true, mat: 'wood', tiles: [24, 25, 25, 25] },
+  glass:       { name: '유리', base: '#bae6fd', accent: '#ffffff', transparent: true, opacity: 0.48, hardness: 0.3, drop: 'glass', solid: true, mat: 'glass', tiles: [26, 26, 26, 26] },
+  water:       { name: '물', base: '#2563eb', accent: '#3b82f6', transparent: true, opacity: 0.62, hardness: Infinity, drop: null, solid: false, mat: 'dirt', tiles: [27, 27, 27, 27] },
+  bedrock:     { name: '기반암', base: '#1e293b', accent: '#090d16', hardness: Infinity, drop: null, solid: true, mat: 'stone', tiles: [28, 28, 28, 28] },
 };
 
 export const BLOCK_KEYS = Object.keys(BLOCK_DEFS);
 export const BLOCK_ID = {};
 export const ID_TO_BLOCK = [null];
+export const ID_TO_TILES = [null];
 BLOCK_KEYS.forEach((k, idx) => {
   BLOCK_ID[k] = idx + 1;
   ID_TO_BLOCK[idx + 1] = k;
+  ID_TO_TILES[idx + 1] = BLOCK_DEFS[k].tiles;
 });
 export const WATER_ID = BLOCK_ID.water;
+export const GLASS_ID = BLOCK_ID.glass;
+export const TORCH_ID = BLOCK_ID.torch;
 
 export const ITEM_DEFS = {
   dirt:        { name: '흙', kind: 'block', block: 'dirt' },
@@ -104,7 +108,7 @@ export const BIOME_LABELS = {
   mountain: '⛰️ 고산',
 };
 
-// --- Continuous Multi-Noise Terrain Engine (v11: smooth biome blending, rivers, ridge mountains, organic caves) ---
+// --- Continuous Multi-Noise Terrain Engine ---
 export function parseSeedInput(raw) {
   const s = String(raw || '').trim();
   if (!s) return Math.floor(10000 + Math.random() * 899999);
@@ -157,7 +161,6 @@ export function smoothstep(e0, e1, x) {
 
 export function isCaveAt(wx, wy, wz, seed) {
   if (wy < 3 || wy > SEA_LEVEL - 3) return false;
-  // Two-layer winding spaghetti cave tunnels using smooth 2D+Y warped fields
   const warpX = wx * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1701) * 2.2;
   const warpZ = wz * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1801) * 2.2;
   const a = valueNoise2D(warpX + wy * 0.09, warpZ - wy * 0.07, seed + 2101) - 0.5;
@@ -166,29 +169,24 @@ export function isCaveAt(wx, wy, wz, seed) {
 }
 
 export function getColumnInfo(wx, wz, seed) {
-  // Continuous macro-scale climate, continent, ridge, and river fields (zero hard biome cliffs!)
   const temp = valueNoise2D(wx * 0.0055, wz * 0.0055, seed + 777);
   const moist = valueNoise2D(wx * 0.0062, wz * 0.0062, seed + 1999);
   const cont = valueNoise2D(wx * 0.0075, wz * 0.0075, seed + 303);
   const detail = fbm2D(wx, wz, seed);
   const ridge = ridge2D(wx, wz, seed);
 
-  // Smooth biome weights
   const desertW = smoothstep(0.60, 0.74, temp) * (1 - smoothstep(0.46, 0.62, moist));
   const snowW = 1 - smoothstep(0.24, 0.38, temp);
   const mtnMask = smoothstep(0.48, 0.72, cont) * smoothstep(0.40, 0.76, ridge) * (1 - desertW * 0.75);
   const oceanW = 1 - smoothstep(0.20, 0.38, cont);
 
-  // Gentle river carving
   const riverField = Math.abs(valueNoise2D(wx * 0.0085, wz * 0.0085, seed + 1313) - 0.5);
   const riverW = (1 - smoothstep(0.016, 0.052, riverField)) * (1 - mtnMask * 0.85) * (1 - oceanW);
 
-  // Continuous height blend across all biomes
   const baseLand = SEA_LEVEL + 1.5 + (cont - 0.35) * 6.5 + (detail - 0.45) * 6.0;
   const desertFlat = SEA_LEVEL + 1.2 + (detail - 0.45) * 3.8;
   let hFloat = baseLand * (1 - desertW) + desertFlat * desertW;
 
-  // Smooth mountain ridges + ocean & river carving
   hFloat += mtnMask * (7.5 + ridge * 9.5);
   hFloat = hFloat * (1 - oceanW) + (SEA_LEVEL - 4.5 + detail * 2.5) * oceanW;
   hFloat -= riverW * 4.6;
@@ -202,6 +200,200 @@ export function getColumnInfo(wx, wz, seed) {
   else if (moist > 0.50) biome = 'forest';
 
   return { h, biome, mtnMask, riverW };
+}
+
+// --- Face-Culled Chunk Mesher with Baked Vertex AO & Directional Shading (v12) ---
+const MESH_FACES = [
+  { // +Y (top)
+    dir: [0, 1, 0], shade: 1.0, slot: 0,
+    corners: [
+      { pos: [-0.5,  0.5,  0.5], uv: [0, 0] },
+      { pos: [ 0.5,  0.5,  0.5], uv: [1, 0] },
+      { pos: [ 0.5,  0.5, -0.5], uv: [1, 1] },
+      { pos: [-0.5,  0.5, -0.5], uv: [0, 1] },
+    ],
+  },
+  { // -Y (bottom)
+    dir: [0, -1, 0], shade: 0.58, slot: 1,
+    corners: [
+      { pos: [-0.5, -0.5, -0.5], uv: [0, 0] },
+      { pos: [ 0.5, -0.5, -0.5], uv: [1, 0] },
+      { pos: [ 0.5, -0.5,  0.5], uv: [1, 1] },
+      { pos: [-0.5, -0.5,  0.5], uv: [0, 1] },
+    ],
+  },
+  { // +X (east)
+    dir: [1, 0, 0], shade: 0.78, slot: 2,
+    corners: [
+      { pos: [ 0.5, -0.5,  0.5], uv: [0, 0] },
+      { pos: [ 0.5, -0.5, -0.5], uv: [1, 0] },
+      { pos: [ 0.5,  0.5, -0.5], uv: [1, 1] },
+      { pos: [ 0.5,  0.5,  0.5], uv: [0, 1] },
+    ],
+  },
+  { // -X (west)
+    dir: [-1, 0, 0], shade: 0.78, slot: 2,
+    corners: [
+      { pos: [-0.5, -0.5, -0.5], uv: [0, 0] },
+      { pos: [-0.5, -0.5,  0.5], uv: [1, 0] },
+      { pos: [-0.5,  0.5,  0.5], uv: [1, 1] },
+      { pos: [-0.5,  0.5, -0.5], uv: [0, 1] },
+    ],
+  },
+  { // +Z (south / front)
+    dir: [0, 0, 1], shade: 0.86, slot: 3,
+    corners: [
+      { pos: [-0.5, -0.5,  0.5], uv: [0, 0] },
+      { pos: [ 0.5, -0.5,  0.5], uv: [1, 0] },
+      { pos: [ 0.5,  0.5,  0.5], uv: [1, 1] },
+      { pos: [-0.5,  0.5,  0.5], uv: [0, 1] },
+    ],
+  },
+  { // -Z (north)
+    dir: [0, 0, -1], shade: 0.86, slot: 2,
+    corners: [
+      { pos: [ 0.5, -0.5, -0.5], uv: [0, 0] },
+      { pos: [-0.5, -0.5, -0.5], uv: [1, 0] },
+      { pos: [-0.5,  0.5, -0.5], uv: [1, 1] },
+      { pos: [ 0.5,  0.5, -0.5], uv: [0, 1] },
+    ],
+  },
+];
+
+function vertexAO(s1, s2, c) {
+  if (s1 && s2) return 0.62;
+  const occ = (s1 ? 1 : 0) + (s2 ? 1 : 0) + (c ? 1 : 0);
+  return occ === 0 ? 1.0 : occ === 1 ? 0.87 : occ === 2 ? 0.74 : 0.62;
+}
+
+export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
+  const x0 = cx * CHUNK_SIZE;
+  const z0 = cz * CHUNK_SIZE;
+  const localIdx = (lx, y, lz) => (y << 8) | (lz << 4) | lx;
+
+  const sampleId = (wx, wy, wz) => {
+    if (wy < 0) return BLOCK_ID.bedrock;
+    if (wy >= MAX_Y) return 0;
+    const lx = wx - x0, lz = wz - z0;
+    if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16) return data[localIdx(lx, wy, lz)];
+    return getWorldIdAt(wx, wy, wz);
+  };
+  const isOpaqueAt = (wx, wy, wz) => {
+    const id = sampleId(wx, wy, wz);
+    return id !== 0 && id !== WATER_ID && id !== GLASS_ID;
+  };
+
+  const opPos = [], opNor = [], opUv = [], opCol = [], opIdx = [];
+  const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
+
+  const eps = 0.001;
+  const invCols = 1 / 8;
+  const invRows = 1 / 4;
+
+  for (let y = 0; y < MAX_Y; y++) {
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = z0 + lz;
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const id = data[localIdx(lx, y, lz)];
+        if (id === 0) continue;
+        const wx = x0 + lx;
+        const isWater = id === WATER_ID;
+        const isGlass = id === GLASS_ID;
+        const isTrans = isWater || isGlass;
+        const isTorch = id === TORCH_ID;
+        const tiles = ID_TO_TILES[id];
+
+        for (let fi = 0; fi < 6; fi++) {
+          const f = MESH_FACES[fi];
+          const nx = f.dir[0], ny = f.dir[1], nz = f.dir[2];
+          if (isWater && fi !== 0) continue; // Water renders top surface only for crisp look & speed
+
+          const nid = sampleId(wx + nx, y + ny, wz + nz);
+          if (isWater) {
+            if (nid !== 0) continue;
+          } else if (isGlass) {
+            if (nid !== 0 && nid !== WATER_ID) continue;
+          } else {
+            if (nid !== 0 && nid !== WATER_ID && nid !== GLASS_ID) continue;
+          }
+
+          const tile = tiles[f.slot];
+          const col = tile & 7;
+          const row = tile >> 3;
+          const u0 = col * invCols + eps;
+          const u1 = (col + 1) * invCols - eps;
+          const vTop = 1 - row * invRows - eps;
+          const vBot = 1 - (row + 1) * invRows + eps;
+
+          const posArr = isTrans ? trPos : opPos;
+          const norArr = isTrans ? trNor : opNor;
+          const uvArr = isTrans ? trUv : opUv;
+          const colArr = isTrans ? trCol : opCol;
+          const idxArr = isTrans ? trIdx : opIdx;
+          const baseV = posArr.length / 3;
+          const aos = [1, 1, 1, 1];
+
+          for (let ci = 0; ci < 4; ci++) {
+            const c = f.corners[ci];
+            const cy = isWater ? (c.pos[1] - 0.12) : c.pos[1];
+            posArr.push(wx + c.pos[0], y + cy, wz + c.pos[2]);
+            norArr.push(nx, ny, nz);
+            uvArr.push(c.uv[0] ? u1 : u0, c.uv[1] ? vTop : vBot);
+
+            let light = f.shade;
+            if (!isTrans && !isTorch) {
+              const sx = c.pos[0] > 0 ? 1 : -1;
+              const sy = c.pos[1] > 0 ? 1 : -1;
+              const sz = c.pos[2] > 0 ? 1 : -1;
+              let s1, s2, cr;
+              if (ny !== 0) {
+                s1 = isOpaqueAt(wx + sx, y + ny, wz);
+                s2 = isOpaqueAt(wx, y + ny, wz + sz);
+                cr = isOpaqueAt(wx + sx, y + ny, wz + sz);
+              } else if (nx !== 0) {
+                s1 = isOpaqueAt(wx + nx, y + sy, wz);
+                s2 = isOpaqueAt(wx + nx, y, wz + sz);
+                cr = isOpaqueAt(wx + nx, y + sy, wz + sz);
+              } else {
+                s1 = isOpaqueAt(wx + sx, y, wz + nz);
+                s2 = isOpaqueAt(wx, y + sy, wz + nz);
+                cr = isOpaqueAt(wx + sx, y + sy, wz + nz);
+              }
+              const ao = vertexAO(s1, s2, cr);
+              aos[ci] = ao;
+              light *= ao;
+            } else if (isTorch) {
+              light = 1.15;
+            }
+            colArr.push(light, light, light);
+          }
+
+          if (aos[0] + aos[2] > aos[1] + aos[3]) {
+            idxArr.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+          } else {
+            idxArr.push(baseV + 1, baseV + 2, baseV + 3, baseV + 1, baseV + 3, baseV);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    opaque: {
+      pos: new Float32Array(opPos),
+      nor: new Float32Array(opNor),
+      uv: new Float32Array(opUv),
+      col: new Float32Array(opCol),
+      idx: new Uint32Array(opIdx),
+    },
+    trans: {
+      pos: new Float32Array(trPos),
+      nor: new Float32Array(trNor),
+      uv: new Float32Array(trUv),
+      col: new Float32Array(trCol),
+      idx: new Uint32Array(trIdx),
+    },
+  };
 }
 
 // --- Material-Aware Web Audio API SFX ---

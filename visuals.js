@@ -1,123 +1,255 @@
-// --- Procedural 16x16 Pixel Art Textures ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v12: Multi-face Minecraft-style tiles) ---
+export const ATLAS_COLS = 8;
+export const ATLAS_ROWS = 4;
+
+// Tile indices in 8x4 atlas (32 tiles, 16x16 each = 128x64)
+export const TILE_NAMES = [
+  'grass_top', 'grass_side', 'dirt', 'stone', 'deepslate', 'coal', 'iron', 'diamond',
+  'log_side', 'log_top', 'birch_side', 'birch_top', 'leaves', 'snow_leaves', 'plank', 'sand',
+  'snow', 'cactus_side', 'cactus_top', 'torch', 'furnace_front', 'furnace_side', 'chest_front', 'chest_side',
+  'bed_top', 'bed_side', 'glass', 'water', 'bedrock', 'snow_side', 'grass_top', 'grass_top',
+];
+
+function drawTile16(ctx, ox, oy, tileName) {
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(ox + x, oy + y, w, h);
+  };
+  const noiseDots = (base, dark, light, mod = 7) => {
+    px(0, 0, 16, 16, base);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const n = ((x * 37 + y * 17) ^ (x * 13 + y * 7)) % mod;
+        if (n === 0 || n === 3) px(x, y, 1, 1, dark);
+        else if (n === 5) px(x, y, 1, 1, light);
+      }
+    }
+  };
+
+  switch (tileName) {
+    case 'grass_top':
+      noiseDots('#54b236', '#3d8e25', '#6bc949', 7);
+      break;
+    case 'grass_side':
+      noiseDots('#8b5a2b', '#6e4520', '#9e6b3b', 7);
+      // Green grass cap with organic overhang pixels
+      px(0, 0, 16, 3, '#4ea832');
+      for (let x = 0; x < 16; x++) {
+        const drop = ((x * 13 + 5) % 4 === 0) ? 2 : ((x * 7) % 3 === 0 ? 1 : 0);
+        if (drop > 0) px(x, 3, 1, drop, '#3c8924');
+        if (x % 3 === 0) px(x, 1, 1, 1, '#65c445');
+      }
+      break;
+    case 'snow_side':
+      noiseDots('#8b5a2b', '#6e4520', '#9e6b3b', 7);
+      px(0, 0, 16, 4, '#f1f5f9');
+      for (let x = 0; x < 16; x++) {
+        if (x % 3 === 0) px(x, 4, 1, 2, '#e2e8f0');
+      }
+      break;
+    case 'dirt':
+      noiseDots('#8b5a2b', '#6e4520', '#9f6d3d', 7);
+      break;
+    case 'stone':
+      noiseDots('#7c8594', '#636c7a', '#929ba8', 8);
+      for (let y = 3; y < 16; y += 5) px((y * 3) % 10, y, 5, 1, '#5d6673');
+      break;
+    case 'deepslate':
+      noiseDots('#475569', '#334155', '#58677c', 7);
+      for (let y = 2; y < 16; y += 4) px(0, y, 16, 1, '#334155');
+      break;
+    case 'coal':
+    case 'iron':
+    case 'diamond': {
+      const isDeep = tileName === 'diamond';
+      noiseDots(isDeep ? '#475569' : '#7c8594', isDeep ? '#334155' : '#636c7a', isDeep ? '#58677c' : '#929ba8', 8);
+      const oreCol = tileName === 'coal' ? '#1e293b' : tileName === 'iron' ? '#e2a378' : '#38bdf8';
+      const oreHi = tileName === 'coal' ? '#334155' : tileName === 'iron' ? '#f5cba7' : '#bae6fd';
+      for (const [cx, cy] of [[3, 3], [10, 4], [6, 9], [11, 11], [2, 11]]) {
+        px(cx, cy, 2, 2, oreCol);
+        px(cx, cy, 1, 1, oreHi);
+      }
+      break;
+    }
+    case 'log_side':
+      px(0, 0, 16, 16, '#6b4423');
+      for (let x = 0; x < 16; x++) {
+        if (x % 3 === 0) px(x, 0, 1, 16, '#4a2e16');
+        else if (x % 5 === 1) px(x, 2, 1, 12, '#7d522d');
+      }
+      break;
+    case 'log_top':
+      px(0, 0, 16, 16, '#4a2e16');
+      px(2, 2, 12, 12, '#c4935a');
+      px(4, 4, 8, 8, '#a67642');
+      px(6, 6, 4, 4, '#c4935a');
+      px(7, 7, 2, 2, '#784c24');
+      break;
+    case 'birch_side':
+      px(0, 0, 16, 16, '#e8edf2');
+      for (const [bx, by, bw] of [[2, 2, 4], [9, 4, 5], [1, 8, 3], [7, 10, 6], [3, 13, 4]]) {
+        px(bx, by, bw, 1, '#334155');
+        px(bx + 1, by + 1, Math.max(1, bw - 2), 1, '#64748b');
+      }
+      break;
+    case 'birch_top':
+      px(0, 0, 16, 16, '#cbd5e1');
+      px(2, 2, 12, 12, '#e2c799');
+      px(4, 4, 8, 8, '#cbb082');
+      px(6, 6, 4, 4, '#e2c799');
+      break;
+    case 'leaves':
+      noiseDots('#2e7d32', '#1b5e20', '#43a047', 6);
+      break;
+    case 'snow_leaves':
+      noiseDots('#94c5b8', '#6da89a', '#f1f5f9', 5);
+      px(0, 0, 16, 3, '#f1f5f9');
+      break;
+    case 'plank':
+      noiseDots('#c4935a', '#b38047', '#d1a36b', 9);
+      for (let y = 0; y < 16; y += 4) px(0, y, 16, 1, '#8c5f30');
+      px(8, 0, 1, 4, '#8c5f30'); px(3, 4, 1, 4, '#8c5f30');
+      px(11, 8, 1, 4, '#8c5f30'); px(6, 12, 1, 4, '#8c5f30');
+      break;
+    case 'sand':
+      noiseDots('#e2c779', '#cbb062', '#f0da96', 7);
+      break;
+    case 'snow':
+      noiseDots('#f1f5f9', '#dbe4ee', '#ffffff', 7);
+      break;
+    case 'cactus_side':
+      px(0, 0, 16, 16, '#2f855a');
+      for (let x = 0; x < 16; x += 4) px(x, 0, 1, 16, '#1c4532');
+      for (let y = 2; y < 15; y += 4) {
+        px(2, y, 1, 1, '#0f291e');
+        px(10, y + 1, 1, 1, '#0f291e');
+      }
+      break;
+    case 'cactus_top':
+      px(0, 0, 16, 16, '#2f855a');
+      px(2, 2, 12, 12, '#38a169');
+      px(5, 5, 6, 6, '#276749');
+      break;
+    case 'torch':
+      px(0, 0, 16, 16, '#78350f');
+      px(2, 2, 12, 12, '#f59e0b');
+      px(4, 4, 8, 8, '#fef08a');
+      px(6, 6, 4, 4, '#ffffff');
+      break;
+    case 'furnace_front':
+      noiseDots('#64748b', '#475569', '#7b8ba1', 8);
+      px(0, 0, 16, 2, '#475569'); px(0, 14, 16, 2, '#475569');
+      px(3, 3, 10, 4, '#1e293b');
+      px(4, 9, 8, 5, '#1e293b');
+      px(5, 10, 6, 3, '#f97316');
+      px(6, 11, 4, 2, '#fde047');
+      break;
+    case 'furnace_side':
+      noiseDots('#64748b', '#475569', '#7b8ba1', 8);
+      px(0, 0, 16, 2, '#475569'); px(0, 8, 16, 1, '#475569'); px(0, 14, 16, 2, '#475569');
+      break;
+    case 'chest_front':
+      px(0, 0, 16, 16, '#b45309');
+      px(0, 0, 16, 2, '#78350f'); px(0, 14, 16, 2, '#78350f');
+      px(0, 0, 2, 16, '#78350f'); px(14, 0, 2, 16, '#78350f');
+      px(0, 6, 16, 2, '#334155');
+      px(6, 5, 4, 4, '#facc15');
+      break;
+    case 'chest_side':
+      px(0, 0, 16, 16, '#b45309');
+      px(0, 0, 16, 2, '#78350f'); px(0, 14, 16, 2, '#78350f');
+      px(0, 0, 2, 16, '#78350f'); px(14, 0, 2, 16, '#78350f');
+      px(0, 6, 16, 2, '#334155');
+      break;
+    case 'bed_top':
+      px(0, 0, 16, 5, '#f8fafc');
+      px(1, 4, 14, 1, '#cbd5e1');
+      px(0, 5, 16, 9, '#dc2626');
+      px(0, 12, 16, 2, '#991b1b');
+      px(0, 14, 16, 2, '#78350f');
+      break;
+    case 'bed_side':
+      px(0, 0, 16, 6, '#dc2626');
+      px(0, 6, 16, 4, '#991b1b');
+      px(0, 10, 16, 6, '#78350f');
+      break;
+    case 'glass':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(1, 1, 14, 14, 'rgba(186, 230, 253, 0.34)');
+      px(0, 0, 16, 1, '#e0f2fe'); px(0, 15, 16, 1, '#e0f2fe');
+      px(0, 0, 1, 16, '#e0f2fe'); px(15, 0, 1, 16, '#e0f2fe');
+      px(3, 3, 3, 1, '#ffffff'); px(3, 4, 1, 2, '#ffffff');
+      px(10, 10, 3, 1, '#ffffff'); px(12, 8, 1, 2, '#ffffff');
+      break;
+    case 'water':
+      px(0, 0, 16, 16, 'rgba(37, 99, 235, 0.72)');
+      for (let y = 0; y < 16; y += 3) {
+        px((y * 2) % 12, y, 4, 1, 'rgba(147, 197, 253, 0.65)');
+      }
+      break;
+    case 'bedrock':
+      noiseDots('#1e293b', '#090d16', '#334155', 5);
+      break;
+    default:
+      noiseDots('#94a3b8', '#64748b', '#cbd5e1', 7);
+  }
+}
+
+export function createTextureAtlas() {
+  const c = document.createElement('canvas');
+  c.width = ATLAS_COLS * 16;
+  c.height = ATLAS_ROWS * 16;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  for (let i = 0; i < TILE_NAMES.length; i++) {
+    const col = i % ATLAS_COLS;
+    const row = Math.floor(i / ATLAS_COLS);
+    drawTile16(ctx, col * 16, row * 16, TILE_NAMES[i]);
+  }
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
+
+const SWATCH_TILE_MAP = {
+  grass: 'grass_side',
+  dirt: 'dirt',
+  stone: 'stone',
+  deepslate: 'deepslate',
+  coal: 'coal',
+  iron: 'iron',
+  diamond: 'diamond',
+  log: 'log_side',
+  birch_log: 'birch_side',
+  leaves: 'leaves',
+  snow_leaves: 'snow_leaves',
+  plank: 'plank',
+  sand: 'sand',
+  snow: 'snow',
+  cactus: 'cactus_side',
+  torch: 'torch',
+  furnace: 'furnace_front',
+  chest: 'chest_front',
+  bed: 'bed_top',
+  glass: 'glass',
+  water: 'water',
+  bedrock: 'bedrock',
+};
+
 export function createBlockTexture(id, def) {
   const c = document.createElement('canvas');
   c.width = 16;
   c.height = 16;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = def.base;
-  ctx.fillRect(0, 0, 16, 16);
-
-  if (id === 'furnace') {
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(0, 0, 16, 2); ctx.fillRect(0, 14, 16, 2);
-    ctx.fillRect(0, 0, 2, 16); ctx.fillRect(14, 0, 2, 16);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(3, 3, 10, 4);
-    ctx.fillRect(4, 9, 8, 5);
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(5, 10, 6, 3);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(6, 11, 4, 2);
-  } else if (id === 'chest') {
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(0, 0, 16, 2); ctx.fillRect(0, 14, 16, 2);
-    ctx.fillRect(0, 0, 2, 16); ctx.fillRect(14, 0, 2, 16);
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(0, 6, 16, 2);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(6, 5, 4, 4);
-  } else if (id === 'bed') {
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 0, 16, 5);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(1, 4, 14, 1);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(0, 5, 16, 9);
-    ctx.fillStyle = '#991b1b';
-    ctx.fillRect(0, 12, 16, 2);
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(0, 14, 16, 2);
-  } else if (id === 'glass') {
-    ctx.clearRect(0, 0, 16, 16);
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
-    ctx.fillRect(1, 1, 14, 14);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(0, 0, 16, 1); ctx.fillRect(0, 15, 16, 1);
-    ctx.fillRect(0, 0, 1, 16); ctx.fillRect(15, 0, 1, 16);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(3, 3, 3, 1); ctx.fillRect(3, 4, 1, 2);
-    ctx.fillRect(10, 10, 3, 1); ctx.fillRect(12, 8, 1, 2);
-  } else if (id === 'torch') {
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(0, 0, 16, 2); ctx.fillRect(0, 14, 16, 2);
-    ctx.fillRect(0, 0, 2, 16); ctx.fillRect(14, 0, 2, 16);
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(2, 2, 12, 12);
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(4, 4, 8, 8);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(6, 6, 4, 4);
-  } else if (id === 'birch_log') {
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        if ((y % 4 === 1 && x > 1 && x < 7) || (y % 5 === 3 && x > 8 && x < 14)) {
-          ctx.fillStyle = def.accent;
-          ctx.fillRect(x, y, 2, 1);
-        }
-      }
-    }
-  } else if (id === 'cactus') {
-    for (let x = 0; x < 16; x += 4) {
-      ctx.fillStyle = def.accent;
-      ctx.fillRect(x, 0, 1, 16);
-    }
-    ctx.fillStyle = '#0f291e';
-    for (let y = 2; y < 15; y += 4) {
-      ctx.fillRect(2, y, 1, 1);
-      ctx.fillRect(10, y + 1, 1, 1);
-    }
-  } else {
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        if (def.ore) {
-          const spot = ((x * 19 + y * 31) ^ (x * 7)) % 11;
-          if (spot === 0 || (spot === 1 && x > 2 && x < 13 && y > 2 && y < 13)) {
-            ctx.fillStyle = def.accent;
-            ctx.fillRect(x, y, 2, 2);
-          }
-        } else if (id === 'plank') {
-          if (y % 4 === 0 || (x === 8 && y % 8 < 4) || (x === 3 && y % 8 >= 4)) {
-            ctx.fillStyle = def.accent;
-            ctx.fillRect(x, y, 1, 1);
-          }
-        } else if (id === 'log') {
-          if (x % 3 === 0 || (x % 5 === 1 && y % 4 === 0)) {
-            ctx.fillStyle = def.accent;
-            ctx.fillRect(x, y, 1, 1);
-          }
-        } else if (id === 'water') {
-          if ((x + y * 2) % 6 === 0) {
-            ctx.fillStyle = def.accent;
-            ctx.fillRect(x, y, 2, 1);
-          }
-        } else {
-          const n = ((x * 37 + y * 17) ^ (x * 13)) % 7;
-          if (n === 0 || n === 3) {
-            ctx.fillStyle = def.accent;
-            ctx.fillRect(x, y, 1, 1);
-          }
-        }
-      }
-    }
-    if (id === 'grass') {
-      ctx.fillStyle = '#65c445';
-      for (let x = 0; x < 16; x += 3) ctx.fillRect(x, (x * 5) % 14, 1, 2);
-    }
-  }
-
+  drawTile16(ctx, 0, 0, SWATCH_TILE_MAP[id] || id);
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   return { texture: tex, dataUrl: c.toDataURL() };
 }
 
