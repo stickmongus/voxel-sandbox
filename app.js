@@ -10,7 +10,7 @@ import {
   ensureAudio, playSfx, toggleSoundEnabled,
 } from './world-defs.js?v=13';
 import { createTextureAtlas, createBlockTexture, createMobMesh } from './visuals.js?v=13';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=13';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=14';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -171,7 +171,7 @@ chunkOpaqueMat.onBeforeCompile = (shader) => {
   shader.fragmentShader = 'varying vec4 vTile;\n' + shader.fragmentShader.replace(
     '#include <map_fragment>',
     `#ifdef USE_MAP
-      vec2 tiledUv = vTile.xy + fract(vUv) * vTile.zw;
+      vec2 tiledUv = vTile.xy + clamp(fract(vUv), 0.002, 0.998) * vTile.zw;
       vec4 texelColor = texture2D( map, tiledUv );
       texelColor = mapTexelToLinear( texelColor );
       diffuseColor *= texelColor;
@@ -251,8 +251,13 @@ scene.add(crackMesh);
 // Break & Hit Particle Pool
 const particles = [];
 const particleGeo = new THREE.BoxGeometry(0.13, 0.13, 0.13);
+const particleMatCache = new Map();
 function spawnParticles(x, y, z, colorHex, count = 9) {
-  const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+  let mat = particleMatCache.get(colorHex);
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial({ color: colorHex });
+    particleMatCache.set(colorHex, mat);
+  }
   for (let i = 0; i < count; i++) {
     const m = new THREE.Mesh(particleGeo, mat);
     m.position.set(
@@ -423,9 +428,9 @@ const WORKER_COUNT = isMobile ? 2 : 3;
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=13');
+    const w = new Worker('./chunk-worker.js?v=14');
     w.onmessage = (e) => {
-      const { cx, cz, seed, structureChests, buffer, opaque, trans, cross } = e.data;
+      const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
       pendingWorkerChunks.delete(k);
       if (seed !== worldSeed || chunks.has(k)) return;
@@ -443,6 +448,9 @@ for (let wi = 0; wi < WORKER_COUNT; wi++) {
             chestData.set(sc.key, slots);
           }
         }
+      }
+      if (Array.isArray(structureTorches)) {
+        for (const tk of structureTorches) torchCoords.add(tk);
       }
     };
     w.onerror = () => {
