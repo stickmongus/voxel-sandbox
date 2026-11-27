@@ -2,7 +2,7 @@ export const CHUNK_SIZE = 16;
 export const MAX_Y = 48;
 export const SEA_LEVEL = 24;
 
-// --- Block & Item Definitions ---
+// --- Block & Item Definitions (v13: Vegetation, Armor, Gunpowder) ---
 export const BLOCK_DEFS = {
   grass:       { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [0, 2, 1, 1] },
   dirt:        { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true, mat: 'dirt', tiles: [2, 2, 2, 2] },
@@ -26,6 +26,8 @@ export const BLOCK_DEFS = {
   glass:       { name: '유리', base: '#bae6fd', accent: '#ffffff', transparent: true, opacity: 0.48, hardness: 0.3, drop: 'glass', solid: true, mat: 'glass', tiles: [26, 26, 26, 26] },
   water:       { name: '물', base: '#2563eb', accent: '#3b82f6', transparent: true, opacity: 0.62, hardness: Infinity, drop: null, solid: false, mat: 'dirt', tiles: [27, 27, 27, 27] },
   bedrock:     { name: '기반암', base: '#1e293b', accent: '#090d16', hardness: Infinity, drop: null, solid: true, mat: 'stone', tiles: [28, 28, 28, 28] },
+  tall_grass:  { name: '키 큰 풀', base: '#4ea832', accent: '#3c8924', hardness: 0.08, drop: null, solid: false, cross: true, mat: 'dirt', tiles: [30, 30, 30, 30] },
+  flower:      { name: '붉은 꽃', base: '#ef4444', accent: '#fde047', hardness: 0.08, drop: 'flower', solid: false, cross: true, mat: 'dirt', tiles: [31, 31, 31, 31] },
 };
 
 export const BLOCK_KEYS = Object.keys(BLOCK_DEFS);
@@ -40,6 +42,8 @@ BLOCK_KEYS.forEach((k, idx) => {
 export const WATER_ID = BLOCK_ID.water;
 export const GLASS_ID = BLOCK_ID.glass;
 export const TORCH_ID = BLOCK_ID.torch;
+export const TALL_GRASS_ID = BLOCK_ID.tall_grass;
+export const FLOWER_ID = BLOCK_ID.flower;
 
 export const ITEM_DEFS = {
   dirt:        { name: '흙', kind: 'block', block: 'dirt' },
@@ -56,12 +60,14 @@ export const ITEM_DEFS = {
   chest:       { name: '상자', kind: 'block', block: 'chest' },
   bed:         { name: '침대', kind: 'block', block: 'bed' },
   glass:       { name: '유리', kind: 'block', block: 'glass' },
+  flower:      { name: '붉은 꽃', kind: 'block', block: 'flower' },
   coal:        { name: '석탄', kind: 'mat', emoji: '🪨' },
   iron:        { name: '철 원석', kind: 'mat', emoji: '⚙️' },
   iron_ingot:  { name: '철 주괴', kind: 'mat', emoji: '🔩' },
   diamond:     { name: '다이아몬드', kind: 'mat', emoji: '💎' },
   stick:       { name: '막대기', kind: 'mat', emoji: '🥢' },
   bone:        { name: '뼈', kind: 'mat', emoji: '🦴' },
+  gunpowder:   { name: '화약', kind: 'mat', emoji: '💥' },
   wood_pick:    { name: '나무 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#b08968', emoji: '⛏️', mineSpeed: 2.6, damage: 3 },
   stone_pick:   { name: '돌 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#94a3b8', emoji: '⛏️', mineSpeed: 4.2, damage: 4 },
   iron_pick:    { name: '철 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#e2e8f0', emoji: '⚒️', mineSpeed: 5.4, damage: 5 },
@@ -70,6 +76,8 @@ export const ITEM_DEFS = {
   stone_sword:  { name: '돌 검', kind: 'tool', toolType: 'sword', tierColor: '#94a3b8', emoji: '⚔️', mineSpeed: 1.2, damage: 9 },
   iron_sword:   { name: '철 검', kind: 'tool', toolType: 'sword', tierColor: '#e2e8f0', emoji: '🗡️', mineSpeed: 1.3, damage: 11 },
   diamond_sword:{ name: '다이아 검', kind: 'tool', toolType: 'sword', tierColor: '#38bdf8', emoji: '⚔️', mineSpeed: 1.5, damage: 14 },
+  iron_armor:   { name: '철 갑옷', kind: 'armor', defense: 0.40, tier: 'iron', emoji: '🛡️' },
+  diamond_armor:{ name: '다이아 갑옷', kind: 'armor', defense: 0.65, tier: 'diamond', emoji: '💠' },
   apple:       { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
   raw_meat:    { name: '생고기', kind: 'food', emoji: '🥩', hunger: 3, heal: 1 },
   cooked_meat: { name: '구운 고기', kind: 'food', emoji: '🍖', hunger: 8, heal: 6 },
@@ -92,10 +100,12 @@ export const RECIPES = [
   { out: 'stone_sword', count: 1, cost: { stone: 2, stick: 1 }, note: '공격력 9' },
   { out: 'iron_sword', count: 1, cost: { iron_ingot: 2, stick: 1 }, note: '공격력 11' },
   { out: 'diamond_sword', count: 1, cost: { diamond: 2, stick: 1 }, note: '공격력 14' },
+  { out: 'iron_armor', count: 1, cost: { iron_ingot: 5 }, note: '받는 피해 40% 감소 (우클릭 장착)' },
+  { out: 'diamond_armor', count: 1, cost: { diamond: 5 }, note: '받는 피해 65% 감소 (우클릭 장착)' },
 ];
 
 export const SMELT_RECIPES = [
-  { inId: 'iron', inCount: 1, outId: 'iron_ingot', outCount: 1, note: '철 도구 제작 재료' },
+  { inId: 'iron', inCount: 1, outId: 'iron_ingot', outCount: 1, note: '철 도구·갑옷 제작 재료' },
   { inId: 'raw_meat', inCount: 1, outId: 'cooked_meat', outCount: 1, note: '허기 +8 · 체력 +6' },
   { inId: 'sand', inCount: 1, outId: 'glass', outCount: 1, note: '투명 유리 블록' },
 ];
@@ -202,64 +212,7 @@ export function getColumnInfo(wx, wz, seed) {
   return { h, biome, mtnMask, riverW };
 }
 
-// --- Face-Culled Chunk Mesher with Baked Vertex AO & Directional Shading (v12) ---
-const MESH_FACES = [
-  { // +Y (top)
-    dir: [0, 1, 0], shade: 1.0, slot: 0,
-    corners: [
-      { pos: [-0.5,  0.5,  0.5], uv: [0, 0] },
-      { pos: [ 0.5,  0.5,  0.5], uv: [1, 0] },
-      { pos: [ 0.5,  0.5, -0.5], uv: [1, 1] },
-      { pos: [-0.5,  0.5, -0.5], uv: [0, 1] },
-    ],
-  },
-  { // -Y (bottom)
-    dir: [0, -1, 0], shade: 0.58, slot: 1,
-    corners: [
-      { pos: [-0.5, -0.5, -0.5], uv: [0, 0] },
-      { pos: [ 0.5, -0.5, -0.5], uv: [1, 0] },
-      { pos: [ 0.5, -0.5,  0.5], uv: [1, 1] },
-      { pos: [-0.5, -0.5,  0.5], uv: [0, 1] },
-    ],
-  },
-  { // +X (east)
-    dir: [1, 0, 0], shade: 0.78, slot: 2,
-    corners: [
-      { pos: [ 0.5, -0.5,  0.5], uv: [0, 0] },
-      { pos: [ 0.5, -0.5, -0.5], uv: [1, 0] },
-      { pos: [ 0.5,  0.5, -0.5], uv: [1, 1] },
-      { pos: [ 0.5,  0.5,  0.5], uv: [0, 1] },
-    ],
-  },
-  { // -X (west)
-    dir: [-1, 0, 0], shade: 0.78, slot: 2,
-    corners: [
-      { pos: [-0.5, -0.5, -0.5], uv: [0, 0] },
-      { pos: [-0.5, -0.5,  0.5], uv: [1, 0] },
-      { pos: [-0.5,  0.5,  0.5], uv: [1, 1] },
-      { pos: [-0.5,  0.5, -0.5], uv: [0, 1] },
-    ],
-  },
-  { // +Z (south / front)
-    dir: [0, 0, 1], shade: 0.86, slot: 3,
-    corners: [
-      { pos: [-0.5, -0.5,  0.5], uv: [0, 0] },
-      { pos: [ 0.5, -0.5,  0.5], uv: [1, 0] },
-      { pos: [ 0.5,  0.5,  0.5], uv: [1, 1] },
-      { pos: [-0.5,  0.5,  0.5], uv: [0, 1] },
-    ],
-  },
-  { // -Z (north)
-    dir: [0, 0, -1], shade: 0.86, slot: 2,
-    corners: [
-      { pos: [ 0.5, -0.5, -0.5], uv: [0, 0] },
-      { pos: [-0.5, -0.5, -0.5], uv: [1, 0] },
-      { pos: [-0.5,  0.5, -0.5], uv: [1, 1] },
-      { pos: [ 0.5,  0.5, -0.5], uv: [0, 1] },
-    ],
-  },
-];
-
+// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v13) ---
 function vertexAO(s1, s2, c) {
   if (s1 && s2) return 0.62;
   const occ = (s1 ? 1 : 0) + (s2 ? 1 : 0) + (c ? 1 : 0);
@@ -278,101 +231,212 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16) return data[localIdx(lx, wy, lz)];
     return getWorldIdAt(wx, wy, wz);
   };
-  const isOpaqueAt = (wx, wy, wz) => {
-    const id = sampleId(wx, wy, wz);
-    return id !== 0 && id !== WATER_ID && id !== GLASS_ID;
-  };
+  const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
+  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id);
+  const isOpaqueAt = (wx, wy, wz) => isOpaqueId(sampleId(wx, wy, wz));
 
-  const opPos = [], opNor = [], opUv = [], opCol = [], opIdx = [];
+  const opPos = [], opNor = [], opUv = [], opTile = [], opCol = [], opIdx = [];
   const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
+  const crPos = [], crNor = [], crUv = [], crCol = [], crIdx = [];
 
-  const eps = 0.001;
+  const eps = 0.0012;
   const invCols = 1 / 8;
   const invRows = 1 / 4;
+  const tileDu = invCols - eps * 2;
+  const tileDv = invRows - eps * 2;
+
+  const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch) => {
+    const col = tile & 7;
+    const row = tile >> 3;
+    const u0 = col * invCols + eps;
+    const vBot = 1 - (row + 1) * invRows + eps;
+    const baseV = opPos.length / 3;
+    const pts = [p0, p1, p2, p3];
+    const uvs = [[0, 0], [rw, 0], [rw, rh], [0, rh]];
+    for (let i = 0; i < 4; i++) {
+      opPos.push(pts[i][0], pts[i][1], pts[i][2]);
+      opNor.push(nx, ny, nz);
+      opUv.push(uvs[i][0], uvs[i][1]);
+      opTile.push(u0, vBot, tileDu, tileDv);
+      const l = isTorch ? 1.15 : shade * aos[i];
+      opCol.push(l, l, l);
+    }
+    if (aos[0] + aos[2] > aos[1] + aos[3]) {
+      opIdx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+    } else {
+      opIdx.push(baseV + 1, baseV + 2, baseV + 3, baseV + 1, baseV + 3, baseV);
+    }
+  };
+
+  // Sweep 6 directions with Greedy Merging for uniform-AO opaque faces
+  const sweepSpecs = [
+    { fi: 0, dir: [0, 1, 0], shade: 1.0, slot: 0, slices: MAX_Y, w: 16, h: 16 },
+    { fi: 1, dir: [0, -1, 0], shade: 0.58, slot: 1, slices: MAX_Y, w: 16, h: 16 },
+    { fi: 2, dir: [1, 0, 0], shade: 0.78, slot: 2, slices: 16, w: 16, h: MAX_Y },
+    { fi: 3, dir: [-1, 0, 0], shade: 0.78, slot: 2, slices: 16, w: 16, h: MAX_Y },
+    { fi: 4, dir: [0, 0, 1], shade: 0.86, slot: 3, slices: 16, w: 16, h: MAX_Y },
+    { fi: 5, dir: [0, 0, -1], shade: 0.86, slot: 2, slices: 16, w: 16, h: MAX_Y },
+  ];
+
+  for (const sp of sweepSpecs) {
+    const [nx, ny, nz] = sp.dir;
+    const maskKey = new Array(sp.w * sp.h);
+    const maskAos = new Array(sp.w * sp.h);
+    const maskId = new Uint8Array(sp.w * sp.h);
+
+    for (let s = 0; s < sp.slices; s++) {
+      maskKey.fill(null);
+      for (let j = 0; j < sp.h; j++) {
+        for (let i = 0; i < sp.w; i++) {
+          let lx, y, lz;
+          if (ny !== 0) { lx = i; y = s; lz = j; }
+          else if (nx !== 0) { lx = s; y = j; lz = i; }
+          else { lx = i; y = j; lz = s; }
+
+          const id = data[localIdx(lx, y, lz)];
+          if (!isOpaqueId(id)) continue;
+          const wx = x0 + lx, wz = z0 + lz;
+          const nid = sampleId(wx + nx, y + ny, wz + nz);
+          if (isOpaqueId(nid)) continue;
+
+          const idx2 = j * sp.w + i;
+          maskId[idx2] = id;
+          let a0 = 1, a1 = 1, a2 = 1, a3 = 1;
+          if (id !== TORCH_ID) {
+            if (ny > 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx - 1, y + 1, wz - 1));
+            } else if (ny < 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx - 1, y - 1, wz - 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx + 1, y - 1, wz - 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx + 1, y - 1, wz + 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx - 1, y - 1, wz + 1));
+            } else if (nx > 0) {
+              a0 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx + 1, y - 1, wz + 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx + 1, y - 1, wz - 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
+              a3 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
+            } else if (nx < 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx - 1, y - 1, wz - 1));
+              a1 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx - 1, y - 1, wz + 1));
+              a2 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx - 1, y + 1, wz - 1));
+            } else if (nz > 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx - 1, y - 1, wz + 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx + 1, y - 1, wz + 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
+            } else {
+              a0 = vertexAO(isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx + 1, y - 1, wz - 1));
+              a1 = vertexAO(isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx - 1, y - 1, wz - 1));
+              a2 = vertexAO(isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx - 1, y + 1, wz - 1));
+              a3 = vertexAO(isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
+            }
+          }
+          const uniformAO = a0 === a1 && a0 === a2 && a0 === a3;
+          maskAos[idx2] = [a0, a1, a2, a3];
+          maskKey[idx2] = uniformAO ? (id * 100 + Math.round(a0 * 100)) : -(idx2 + 1);
+        }
+      }
+
+      const used = new Uint8Array(sp.w * sp.h);
+      for (let j = 0; j < sp.h; j++) {
+        for (let i = 0; i < sp.w; i++) {
+          const idx2 = j * sp.w + i;
+          const k = maskKey[idx2];
+          if (k === null || used[idx2]) continue;
+          let rw = 1, rh = 1;
+          if (k > 0) {
+            while (i + rw < sp.w && !used[j * sp.w + i + rw] && maskKey[j * sp.w + i + rw] === k) rw++;
+            outer: while (j + rh < sp.h) {
+              for (let m = 0; m < rw; m++) {
+                if (used[(j + rh) * sp.w + i + m] || maskKey[(j + rh) * sp.w + i + m] !== k) break outer;
+              }
+              rh++;
+            }
+          }
+          for (let dj = 0; dj < rh; dj++) {
+            for (let di = 0; di < rw; di++) used[(j + dj) * sp.w + i + di] = 1;
+          }
+
+          const id = maskId[idx2];
+          const tile = ID_TO_TILES[id][sp.slot];
+          const aos = maskAos[idx2];
+          const isTorch = id === TORCH_ID;
+
+          if (ny > 0) {
+            const wx = x0 + i, wz = z0 + j, py = s + 0.5;
+            pushGreedyQuad([wx - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx - 0.5, py, wz - 0.5], 0, 1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (ny < 0) {
+            const wx = x0 + i, wz = z0 + j, py = s - 0.5;
+            pushGreedyQuad([wx - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx - 0.5, py, wz + rh - 0.5], 0, -1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (nx > 0) {
+            const px = x0 + s + 0.5, wz = z0 + i, py = j;
+            pushGreedyQuad([px, py - 0.5, wz + rw - 0.5], [px, py - 0.5, wz - 0.5], [px, py + rh - 0.5, wz - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], 1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (nx < 0) {
+            const px = x0 + s - 0.5, wz = z0 + i, py = j;
+            pushGreedyQuad([px, py - 0.5, wz - 0.5], [px, py - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz - 0.5], -1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (nz > 0) {
+            const wx = x0 + i, py = j, pz = z0 + s + 0.5;
+            pushGreedyQuad([wx - 0.5, py - 0.5, pz], [wx + rw - 0.5, py - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], 0, 0, 1, rw, rh, tile, aos, sp.shade, isTorch);
+          } else {
+            const wx = x0 + i, py = j, pz = z0 + s - 0.5;
+            pushGreedyQuad([wx + rw - 0.5, py - 0.5, pz], [wx - 0.5, py - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], 0, 0, -1, rw, rh, tile, aos, sp.shade, isTorch);
+          }
+        }
+      }
+    }
+  }
+
+  // Emit water, glass, and cross-quad vegetation (tall_grass, flower)
+  const pushSimpleQuad = (arrs, p0, p1, p2, p3, nx, ny, nz, tile, light) => {
+    const [posA, norA, uvA, colA, idxA] = arrs;
+    const col = tile & 7, row = tile >> 3;
+    const u0 = col * invCols + eps, u1 = (col + 1) * invCols - eps;
+    const vTop = 1 - row * invRows - eps, vBot = 1 - (row + 1) * invRows + eps;
+    const bv = posA.length / 3;
+    const pts = [p0, p1, p2, p3];
+    const uvs = [[u0, vBot], [u1, vBot], [u1, vTop], [u0, vTop]];
+    for (let i = 0; i < 4; i++) {
+      posA.push(pts[i][0], pts[i][1], pts[i][2]);
+      norA.push(nx, ny, nz);
+      uvA.push(uvs[i][0], uvs[i][1]);
+      colA.push(light, light, light);
+    }
+    idxA.push(bv, bv + 1, bv + 2, bv, bv + 2, bv + 3);
+  };
+
+  const trArrs = [trPos, trNor, trUv, trCol, trIdx];
+  const crArrs = [crPos, crNor, crUv, crCol, crIdx];
 
   for (let y = 0; y < MAX_Y; y++) {
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = z0 + lz;
       for (let lx = 0; lx < CHUNK_SIZE; lx++) {
         const id = data[localIdx(lx, y, lz)];
-        if (id === 0) continue;
+        if (id === 0 || isOpaqueId(id)) continue;
         const wx = x0 + lx;
-        const isWater = id === WATER_ID;
-        const isGlass = id === GLASS_ID;
-        const isTrans = isWater || isGlass;
-        const isTorch = id === TORCH_ID;
-        const tiles = ID_TO_TILES[id];
+        const tile = ID_TO_TILES[id][0];
 
-        for (let fi = 0; fi < 6; fi++) {
-          const f = MESH_FACES[fi];
-          const nx = f.dir[0], ny = f.dir[1], nz = f.dir[2];
-          if (isWater && fi !== 0) continue; // Water renders top surface only for crisp look & speed
-
-          const nid = sampleId(wx + nx, y + ny, wz + nz);
-          if (isWater) {
-            if (nid !== 0) continue;
-          } else if (isGlass) {
-            if (nid !== 0 && nid !== WATER_ID) continue;
-          } else {
-            if (nid !== 0 && nid !== WATER_ID && nid !== GLASS_ID) continue;
+        if (id === WATER_ID) {
+          if (sampleId(wx, y + 1, wz) === 0) {
+            const wy = y + 0.38;
+            pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.95);
           }
-
-          const tile = tiles[f.slot];
-          const col = tile & 7;
-          const row = tile >> 3;
-          const u0 = col * invCols + eps;
-          const u1 = (col + 1) * invCols - eps;
-          const vTop = 1 - row * invRows - eps;
-          const vBot = 1 - (row + 1) * invRows + eps;
-
-          const posArr = isTrans ? trPos : opPos;
-          const norArr = isTrans ? trNor : opNor;
-          const uvArr = isTrans ? trUv : opUv;
-          const colArr = isTrans ? trCol : opCol;
-          const idxArr = isTrans ? trIdx : opIdx;
-          const baseV = posArr.length / 3;
-          const aos = [1, 1, 1, 1];
-
-          for (let ci = 0; ci < 4; ci++) {
-            const c = f.corners[ci];
-            const cy = isWater ? (c.pos[1] - 0.12) : c.pos[1];
-            posArr.push(wx + c.pos[0], y + cy, wz + c.pos[2]);
-            norArr.push(nx, ny, nz);
-            uvArr.push(c.uv[0] ? u1 : u0, c.uv[1] ? vTop : vBot);
-
-            let light = f.shade;
-            if (!isTrans && !isTorch) {
-              const sx = c.pos[0] > 0 ? 1 : -1;
-              const sy = c.pos[1] > 0 ? 1 : -1;
-              const sz = c.pos[2] > 0 ? 1 : -1;
-              let s1, s2, cr;
-              if (ny !== 0) {
-                s1 = isOpaqueAt(wx + sx, y + ny, wz);
-                s2 = isOpaqueAt(wx, y + ny, wz + sz);
-                cr = isOpaqueAt(wx + sx, y + ny, wz + sz);
-              } else if (nx !== 0) {
-                s1 = isOpaqueAt(wx + nx, y + sy, wz);
-                s2 = isOpaqueAt(wx + nx, y, wz + sz);
-                cr = isOpaqueAt(wx + nx, y + sy, wz + sz);
-              } else {
-                s1 = isOpaqueAt(wx + sx, y, wz + nz);
-                s2 = isOpaqueAt(wx, y + sy, wz + nz);
-                cr = isOpaqueAt(wx + sx, y + sy, wz + nz);
-              }
-              const ao = vertexAO(s1, s2, cr);
-              aos[ci] = ao;
-              light *= ao;
-            } else if (isTorch) {
-              light = 1.15;
-            }
-            colArr.push(light, light, light);
-          }
-
-          if (aos[0] + aos[2] > aos[1] + aos[3]) {
-            idxArr.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
-          } else {
-            idxArr.push(baseV + 1, baseV + 2, baseV + 3, baseV + 1, baseV + 3, baseV);
-          }
+        } else if (id === GLASS_ID) {
+          const check = (dx, dy, dz) => { const n = sampleId(wx + dx, y + dy, wz + dz); return n === 0 || n === WATER_ID || isCrossId(n); };
+          if (check(0, 1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz - 0.5], [wx - 0.5, y + 0.5, wz - 0.5], 0, 1, 0, tile, 1.0);
+          if (check(0, -1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx - 0.5, y - 0.5, wz + 0.5], 0, -1, 0, tile, 0.7);
+          if (check(1, 0, 0)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, y + 0.5, wz - 0.5], [wx + 0.5, y + 0.5, wz + 0.5], 1, 0, 0, tile, 0.85);
+          if (check(-1, 0, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, y + 0.5, wz + 0.5], [wx - 0.5, y + 0.5, wz - 0.5], -1, 0, 0, tile, 0.85);
+          if (check(0, 0, 1)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz + 0.5], [wx - 0.5, y + 0.5, wz + 0.5], 0, 0, 1, tile, 0.9);
+          if (check(0, 0, -1)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y + 0.5, wz - 0.5], [wx + 0.5, y + 0.5, wz - 0.5], 0, 0, -1, tile, 0.9);
+        } else if (isCrossId(id)) {
+          const d = 0.36;
+          pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz - d], [wx + d, y - 0.5, wz + d], [wx + d, y + 0.45, wz + d], [wx - d, y + 0.45, wz - d], 0, 1, 0, tile, 0.96);
+          pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz + d], [wx + d, y - 0.5, wz - d], [wx + d, y + 0.45, wz - d], [wx - d, y + 0.45, wz + d], 0, 1, 0, tile, 0.96);
         }
       }
     }
@@ -380,18 +444,16 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
 
   return {
     opaque: {
-      pos: new Float32Array(opPos),
-      nor: new Float32Array(opNor),
-      uv: new Float32Array(opUv),
-      col: new Float32Array(opCol),
-      idx: new Uint32Array(opIdx),
+      pos: new Float32Array(opPos), nor: new Float32Array(opNor), uv: new Float32Array(opUv),
+      tile: new Float32Array(opTile), col: new Float32Array(opCol), idx: new Uint32Array(opIdx),
     },
     trans: {
-      pos: new Float32Array(trPos),
-      nor: new Float32Array(trNor),
-      uv: new Float32Array(trUv),
-      col: new Float32Array(trCol),
-      idx: new Uint32Array(trIdx),
+      pos: new Float32Array(trPos), nor: new Float32Array(trNor), uv: new Float32Array(trUv),
+      col: new Float32Array(trCol), idx: new Uint32Array(trIdx),
+    },
+    cross: {
+      pos: new Float32Array(crPos), nor: new Float32Array(crNor), uv: new Float32Array(crUv),
+      col: new Float32Array(crCol), idx: new Uint32Array(crIdx),
     },
   };
 }
@@ -445,6 +507,13 @@ export function playSfx(kind, mat = 'dirt') {
     gain.gain.setValueAtTime(0.038, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     osc.start(now); osc.stop(now + 0.06);
+  } else if (kind === 'pickup') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(580 * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.07);
+    gain.gain.setValueAtTime(0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.start(now); osc.stop(now + 0.08);
   } else if (kind === 'hit') {
     osc.type = 'square';
     osc.frequency.setValueAtTime(260 * jitter, now);
@@ -459,6 +528,20 @@ export function playSfx(kind, mat = 'dirt') {
     gain.gain.setValueAtTime(0.14, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.start(now); osc.stop(now + 0.18);
+  } else if (kind === 'fuse') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(1150, now + 0.35);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.start(now); osc.stop(now + 0.38);
+  } else if (kind === 'explode') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(26, now + 0.42);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.start(now); osc.stop(now + 0.45);
   } else if (kind === 'eat') {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(420, now);

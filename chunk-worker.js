@@ -1,4 +1,4 @@
-// Web Worker v12: Off-main-thread Terrain Generation + Face-Culled BufferGeometry Meshing with Baked AO
+// Web Worker v13: Greedy Meshing + Cross-Quad Vegetation + Wooden Cabin & Desert Ruin Structures w/ Treasure Chests
 const CHUNK_SIZE = 16;
 const MAX_Y = 48;
 const SEA_LEVEL = 24;
@@ -84,15 +84,6 @@ function getColumnInfo(wx, wz, seed) {
   return { h, biome };
 }
 
-const MESH_FACES = [
-  { dir: [0, 1, 0], shade: 1.0, slot: 0, corners: [{ pos: [-0.5, 0.5, 0.5], uv: [0, 0] }, { pos: [0.5, 0.5, 0.5], uv: [1, 0] }, { pos: [0.5, 0.5, -0.5], uv: [1, 1] }, { pos: [-0.5, 0.5, -0.5], uv: [0, 1] }] },
-  { dir: [0, -1, 0], shade: 0.58, slot: 1, corners: [{ pos: [-0.5, -0.5, -0.5], uv: [0, 0] }, { pos: [0.5, -0.5, -0.5], uv: [1, 0] }, { pos: [0.5, -0.5, 0.5], uv: [1, 1] }, { pos: [-0.5, -0.5, 0.5], uv: [0, 1] }] },
-  { dir: [1, 0, 0], shade: 0.78, slot: 2, corners: [{ pos: [0.5, -0.5, 0.5], uv: [0, 0] }, { pos: [0.5, -0.5, -0.5], uv: [1, 0] }, { pos: [0.5, 0.5, -0.5], uv: [1, 1] }, { pos: [0.5, 0.5, 0.5], uv: [0, 1] }] },
-  { dir: [-1, 0, 0], shade: 0.78, slot: 2, corners: [{ pos: [-0.5, -0.5, -0.5], uv: [0, 0] }, { pos: [-0.5, -0.5, 0.5], uv: [1, 0] }, { pos: [-0.5, 0.5, 0.5], uv: [1, 1] }, { pos: [-0.5, 0.5, -0.5], uv: [0, 1] }] },
-  { dir: [0, 0, 1], shade: 0.86, slot: 3, corners: [{ pos: [-0.5, -0.5, 0.5], uv: [0, 0] }, { pos: [0.5, -0.5, 0.5], uv: [1, 0] }, { pos: [0.5, 0.5, 0.5], uv: [1, 1] }, { pos: [-0.5, 0.5, 0.5], uv: [0, 1] }] },
-  { dir: [0, 0, -1], shade: 0.86, slot: 2, corners: [{ pos: [0.5, -0.5, -0.5], uv: [0, 0] }, { pos: [-0.5, -0.5, -0.5], uv: [1, 0] }, { pos: [-0.5, 0.5, -0.5], uv: [1, 1] }, { pos: [0.5, 0.5, -0.5], uv: [0, 1] }] },
-];
-
 function vertexAO(s1, s2, c) {
   if (s1 && s2) return 0.62;
   const occ = (s1 ? 1 : 0) + (s2 ? 1 : 0) + (c ? 1 : 0);
@@ -107,6 +98,7 @@ self.onmessage = (e) => {
   const x0 = cx * CHUNK_SIZE;
   const z0 = cz * CHUNK_SIZE;
   const ID = blockIds;
+  const structureChests = [];
 
   const heights = new Int16Array(18 * 18);
   const biomes = new Array(16 * 16);
@@ -160,57 +152,130 @@ self.onmessage = (e) => {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = ID.water;
       }
 
-      if (
-        lx >= 2 && lx <= CHUNK_SIZE - 3 &&
-        lz >= 2 && lz <= CHUNK_SIZE - 3 &&
-        h > SEA_LEVEL + 1 &&
-        slope <= 1 &&
-        !rockySurface &&
-        (Math.abs(wx) > 2 || Math.abs(wz) > 2)
-      ) {
+      // Surface vegetation (trees, cacti, tall grass, flowers)
+      if (h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, seed + 999);
-        if (biome === 'desert' && topId === ID.sand) {
-          if (r < 0.012) {
+        let placedTree = false;
+        if (lx >= 2 && lx <= CHUNK_SIZE - 3 && lz >= 2 && lz <= CHUNK_SIZE - 3 && slope <= 1 && (Math.abs(wx) > 3 || Math.abs(wz) > 3)) {
+          if (biome === 'desert' && topId === ID.sand && r < 0.012) {
             const cH = 2 + (r < 0.005 ? 1 : 0);
             for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = ID.cactus;
-          }
-        } else if (topId === ID.grass || topId === ID.snow) {
-          const treeChance = biome === 'forest' ? 0.034 : (biome === 'snow' ? 0.015 : 0.009);
-          if (r < treeChance) {
-            const isBirch = biome === 'forest' && hash2(wx + 7, wz - 13, seed + 333) < 0.45;
-            const logType = isBirch ? ID.birch_log : ID.log;
-            const leafType = topId === ID.snow ? ID.snow_leaves : ID.leaves;
-            const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
-            for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = logType;
-            for (let dx = -2; dx <= 2; dx++) {
-              for (let dz = -2; dz <= 2; dz++) {
-                for (let ly = trunkH; ly <= trunkH + 1; ly++) {
-                  if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
-                  if (dx === 0 && dz === 0 && ly === trunkH) continue;
-                  const ty = h + ly;
-                  if (ty < MAX_Y) {
-                    const idx = localIdx(lx + dx, ty, lz + dz);
+            placedTree = true;
+          } else if (topId === ID.grass || topId === ID.snow) {
+            const treeChance = biome === 'forest' ? 0.032 : (biome === 'snow' ? 0.015 : 0.008);
+            if (r < treeChance) {
+              const isBirch = biome === 'forest' && hash2(wx + 7, wz - 13, seed + 333) < 0.45;
+              const logType = isBirch ? ID.birch_log : ID.log;
+              const leafType = topId === ID.snow ? ID.snow_leaves : ID.leaves;
+              const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
+              for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = logType;
+              for (let dx = -2; dx <= 2; dx++) {
+                for (let dz = -2; dz <= 2; dz++) {
+                  for (let ly = trunkH; ly <= trunkH + 1; ly++) {
+                    if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                    if (dx === 0 && dz === 0 && ly === trunkH) continue;
+                    const ty = h + ly;
+                    if (ty < MAX_Y) {
+                      const idx = localIdx(lx + dx, ty, lz + dz);
+                      if (data[idx] === 0) data[idx] = leafType;
+                    }
+                  }
+                }
+              }
+              const topY = h + trunkH + 2;
+              if (topY < MAX_Y) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  for (let dz = -1; dz <= 1; dz++) {
+                    const idx = localIdx(lx + dx, topY, lz + dz);
                     if (data[idx] === 0) data[idx] = leafType;
                   }
                 }
               }
-            }
-            const topY = h + trunkH + 2;
-            if (topY < MAX_Y) {
-              for (let dx = -1; dx <= 1; dx++) {
-                for (let dz = -1; dz <= 1; dz++) {
-                  const idx = localIdx(lx + dx, topY, lz + dz);
-                  if (data[idx] === 0) data[idx] = leafType;
-                }
-              }
+              placedTree = true;
             }
           }
+        }
+        // Scatter tall grass & flowers on grass
+        if (!placedTree && topId === ID.grass && data[localIdx(lx, h + 1, lz)] === 0) {
+          const v = hash2(wx * 5 + 3, wz * 7 - 11, seed + 2222);
+          if (v < 0.025) data[localIdx(lx, h + 1, lz)] = ID.flower;
+          else if (v < 0.14) data[localIdx(lx, h + 1, lz)] = ID.tall_grass;
         }
       }
     }
   }
 
-  // Apply any player edits belonging to this chunk before meshing
+  // Procedural Mini Structures (Wooden Cabin in plains/forest, Desert Ruin in desert) ~1 in 16 chunks
+  const structRoll = hash2(cx, cz, seed + 4444);
+  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && structRoll < 0.065) {
+    const scx = 8, scz = 8;
+    const baseH = heights[(scx + 1) * 18 + (scz + 1)];
+    const centerBiome = biomes[scx * 16 + scz];
+    if (baseH > SEA_LEVEL + 1 && baseH < MAX_Y - 8) {
+      if (centerBiome === 'plains' || centerBiome === 'forest') {
+        // 5x4x5 Wooden Cabin with glass windows, torch, and treasure chest
+        for (let dx = -2; dx <= 2; dx++) {
+          for (let dz = -2; dz <= 2; dz++) {
+            const lx = scx + dx, lz = scz + dz;
+            // Level foundation
+            for (let y = baseH - 2; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.plank;
+            for (let dy = 1; dy <= 3; dy++) {
+              const isEdge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+              const isCorner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
+              const isDoor = dz === 2 && dx === 0 && dy <= 2;
+              const isWindow = dy === 2 && ((Math.abs(dx) === 2 && dz === 0) || (dz === -2 && dx === 0));
+              let bid = 0;
+              if (isDoor) bid = 0;
+              else if (isWindow) bid = ID.glass;
+              else if (isCorner) bid = ID.log;
+              else if (isEdge) bid = ID.plank;
+              data[localIdx(lx, baseH + dy, lz)] = bid;
+            }
+            data[localIdx(lx, baseH + 4, lz)] = ID.log;
+          }
+        }
+        data[localIdx(scx, baseH + 1, scz - 1)] = ID.chest;
+        data[localIdx(scx + 1, baseH + 1, scz - 1)] = ID.furnace;
+        data[localIdx(scx - 1, baseH + 2, scz - 1)] = ID.torch;
+        structureChests.push({
+          key: `${x0 + scx},${baseH + 1},${z0 + scz - 1}`,
+          loot: [
+            { id: 'apple', count: 4 },
+            { id: 'iron_ingot', count: 3 },
+            { id: 'coal', count: 6 },
+            { id: 'torch', count: 8 },
+          ],
+        });
+      } else if (centerBiome === 'desert') {
+        // 7x4x7 Desert Stone/Sand Ruin with treasure chest
+        for (let dx = -3; dx <= 3; dx++) {
+          for (let dz = -3; dz <= 3; dz++) {
+            const lx = scx + dx, lz = scz + dz;
+            for (let y = baseH - 2; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.stone;
+            const ring = Math.max(Math.abs(dx), Math.abs(dz));
+            for (let dy = 1; dy <= 4; dy++) {
+              let bid = 0;
+              if (dy === 1 && ring === 3 && !(dz === 3 && dx === 0)) bid = ID.sand;
+              else if (dy === 2 && ring === 2 && !(dz === 2 && dx === 0)) bid = ID.stone;
+              else if (dy === 3 && ring === 1) bid = ID.sand;
+              else if (dy === 4 && ring === 0) bid = ID.torch;
+              data[localIdx(lx, baseH + dy, lz)] = bid;
+            }
+          }
+        }
+        data[localIdx(scx, baseH + 1, scz)] = ID.chest;
+        structureChests.push({
+          key: `${x0 + scx},${baseH + 1},${z0 + scz}`,
+          loot: [
+            { id: 'diamond', count: 2 },
+            { id: 'iron_ingot', count: 4 },
+            { id: 'cooked_meat', count: 3 },
+          ],
+        });
+      }
+    }
+  }
+
   if (Array.isArray(edits)) {
     for (let i = 0; i < edits.length; i++) {
       const [lx, ey, lz, bid] = edits[i];
@@ -218,14 +283,17 @@ self.onmessage = (e) => {
     }
   }
 
-  // Build face-culled BufferGeometry arrays off the main thread!
+  // Greedy Meshing + Cross-Quad Vegetation off the main thread
   const WATER_ID = ID.water, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
+  const TALL_GRASS_ID = ID.tall_grass, FLOWER_ID = ID.flower;
+  const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
+  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id);
+
   const sampleId = (wx, wy, wz) => {
     if (wy < 0) return ID.bedrock;
     if (wy >= MAX_Y) return 0;
     const lx = wx - x0, lz = wz - z0;
     if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16) return data[localIdx(lx, wy, lz)];
-    // Fast border lookup using precomputed 18x18 heights
     if (lx >= -1 && lx <= 16 && lz >= -1 && lz <= 16) {
       const bh = heights[(lx + 1) * 18 + (lz + 1)];
       if (wy === 0) return ID.bedrock;
@@ -235,117 +303,225 @@ self.onmessage = (e) => {
     }
     return 0;
   };
-  const isOpaqueAt = (wx, wy, wz) => {
-    const id = sampleId(wx, wy, wz);
-    return id !== 0 && id !== WATER_ID && id !== GLASS_ID;
+  const isOpaqueAt = (wx, wy, wz) => isOpaqueId(sampleId(wx, wy, wz));
+
+  const opPos = [], opNor = [], opUv = [], opTile = [], opCol = [], opIdx = [];
+  const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
+  const crPos = [], crNor = [], crUv = [], crCol = [], crIdx = [];
+
+  const eps = 0.0012, invCols = 1 / 8, invRows = 1 / 4;
+  const tileDu = invCols - eps * 2, tileDv = invRows - eps * 2;
+
+  const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch) => {
+    const col = tile & 7, row = tile >> 3;
+    const u0 = col * invCols + eps, vBot = 1 - (row + 1) * invRows + eps;
+    const baseV = opPos.length / 3;
+    const pts = [p0, p1, p2, p3];
+    const uvs = [[0, 0], [rw, 0], [rw, rh], [0, rh]];
+    for (let i = 0; i < 4; i++) {
+      opPos.push(pts[i][0], pts[i][1], pts[i][2]);
+      opNor.push(nx, ny, nz);
+      opUv.push(uvs[i][0], uvs[i][1]);
+      opTile.push(u0, vBot, tileDu, tileDv);
+      const l = isTorch ? 1.15 : shade * aos[i];
+      opCol.push(l, l, l);
+    }
+    if (aos[0] + aos[2] > aos[1] + aos[3]) {
+      opIdx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+    } else {
+      opIdx.push(baseV + 1, baseV + 2, baseV + 3, baseV + 1, baseV + 3, baseV);
+    }
   };
 
-  const opPos = [], opNor = [], opUv = [], opCol = [], opIdx = [];
-  const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
-  const eps = 0.001, invCols = 1 / 8, invRows = 1 / 4;
+  const sweepSpecs = [
+    { dir: [0, 1, 0], shade: 1.0, slot: 0, slices: MAX_Y, w: 16, h: 16 },
+    { dir: [0, -1, 0], shade: 0.58, slot: 1, slices: MAX_Y, w: 16, h: 16 },
+    { dir: [1, 0, 0], shade: 0.78, slot: 2, slices: 16, w: 16, h: MAX_Y },
+    { dir: [-1, 0, 0], shade: 0.78, slot: 2, slices: 16, w: 16, h: MAX_Y },
+    { dir: [0, 0, 1], shade: 0.86, slot: 3, slices: 16, w: 16, h: MAX_Y },
+    { dir: [0, 0, -1], shade: 0.86, slot: 2, slices: 16, w: 16, h: MAX_Y },
+  ];
 
-  for (let y = 0; y < MAX_Y; y++) {
-    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-      const wz = z0 + lz;
-      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-        const id = data[localIdx(lx, y, lz)];
-        if (id === 0) continue;
-        const wx = x0 + lx;
-        const isWater = id === WATER_ID;
-        const isGlass = id === GLASS_ID;
-        const isTrans = isWater || isGlass;
-        const isTorch = id === TORCH_ID;
-        const tiles = idToTiles[id];
+  for (const sp of sweepSpecs) {
+    const [nx, ny, nz] = sp.dir;
+    const maskKey = new Array(sp.w * sp.h);
+    const maskAos = new Array(sp.w * sp.h);
+    const maskId = new Uint8Array(sp.w * sp.h);
 
-        for (let fi = 0; fi < 6; fi++) {
-          const f = MESH_FACES[fi];
-          const nx = f.dir[0], ny = f.dir[1], nz = f.dir[2];
-          if (isWater && fi !== 0) continue;
+    for (let s = 0; s < sp.slices; s++) {
+      maskKey.fill(null);
+      for (let j = 0; j < sp.h; j++) {
+        for (let i = 0; i < sp.w; i++) {
+          let lx, y, lz;
+          if (ny !== 0) { lx = i; y = s; lz = j; }
+          else if (nx !== 0) { lx = s; y = j; lz = i; }
+          else { lx = i; y = j; lz = s; }
 
+          const id = data[localIdx(lx, y, lz)];
+          if (!isOpaqueId(id)) continue;
+          const wx = x0 + lx, wz = z0 + lz;
           const nid = sampleId(wx + nx, y + ny, wz + nz);
-          if (isWater) {
-            if (nid !== 0) continue;
-          } else if (isGlass) {
-            if (nid !== 0 && nid !== WATER_ID) continue;
-          } else {
-            if (nid !== 0 && nid !== WATER_ID && nid !== GLASS_ID) continue;
-          }
+          if (isOpaqueId(nid)) continue;
 
-          const tile = tiles[f.slot];
-          const col = tile & 7;
-          const row = tile >> 3;
-          const u0 = col * invCols + eps;
-          const u1 = (col + 1) * invCols - eps;
-          const vTop = 1 - row * invRows - eps;
-          const vBot = 1 - (row + 1) * invRows + eps;
-
-          const posArr = isTrans ? trPos : opPos;
-          const norArr = isTrans ? trNor : opNor;
-          const uvArr = isTrans ? trUv : opUv;
-          const colArr = isTrans ? trCol : opCol;
-          const idxArr = isTrans ? trIdx : opIdx;
-          const baseV = posArr.length / 3;
-          const aos = [1, 1, 1, 1];
-
-          for (let ci = 0; ci < 4; ci++) {
-            const c = f.corners[ci];
-            const cy = isWater ? (c.pos[1] - 0.12) : c.pos[1];
-            posArr.push(wx + c.pos[0], y + cy, wz + c.pos[2]);
-            norArr.push(nx, ny, nz);
-            uvArr.push(c.uv[0] ? u1 : u0, c.uv[1] ? vTop : vBot);
-
-            let light = f.shade;
-            if (!isTrans && !isTorch) {
-              const sx = c.pos[0] > 0 ? 1 : -1;
-              const sy = c.pos[1] > 0 ? 1 : -1;
-              const sz = c.pos[2] > 0 ? 1 : -1;
-              let s1, s2, cr;
-              if (ny !== 0) {
-                s1 = isOpaqueAt(wx + sx, y + ny, wz);
-                s2 = isOpaqueAt(wx, y + ny, wz + sz);
-                cr = isOpaqueAt(wx + sx, y + ny, wz + sz);
-              } else if (nx !== 0) {
-                s1 = isOpaqueAt(wx + nx, y + sy, wz);
-                s2 = isOpaqueAt(wx + nx, y, wz + sz);
-                cr = isOpaqueAt(wx + nx, y + sy, wz + sz);
-              } else {
-                s1 = isOpaqueAt(wx + sx, y, wz + nz);
-                s2 = isOpaqueAt(wx, y + sy, wz + nz);
-                cr = isOpaqueAt(wx + sx, y + sy, wz + nz);
-              }
-              const ao = vertexAO(s1, s2, cr);
-              aos[ci] = ao;
-              light *= ao;
-            } else if (isTorch) {
-              light = 1.15;
+          const idx2 = j * sp.w + i;
+          maskId[idx2] = id;
+          let a0 = 1, a1 = 1, a2 = 1, a3 = 1;
+          if (id !== TORCH_ID) {
+            if (ny > 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx - 1, y + 1, wz - 1));
+            } else if (ny < 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx - 1, y - 1, wz - 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx + 1, y - 1, wz - 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx + 1, y - 1, wz + 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx - 1, y - 1, wz + 1));
+            } else if (nx > 0) {
+              a0 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx + 1, y - 1, wz + 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y - 1, wz), isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx + 1, y - 1, wz - 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
+              a3 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
+            } else if (nx < 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx - 1, y - 1, wz - 1));
+              a1 = vertexAO(isOpaqueAt(wx - 1, y - 1, wz), isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx - 1, y - 1, wz + 1));
+              a2 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx - 1, y + 1, wz - 1));
+            } else if (nz > 0) {
+              a0 = vertexAO(isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx - 1, y - 1, wz + 1));
+              a1 = vertexAO(isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx, y - 1, wz + 1), isOpaqueAt(wx + 1, y - 1, wz + 1));
+              a2 = vertexAO(isOpaqueAt(wx + 1, y, wz + 1), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
+              a3 = vertexAO(isOpaqueAt(wx - 1, y, wz + 1), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
+            } else {
+              a0 = vertexAO(isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx + 1, y - 1, wz - 1));
+              a1 = vertexAO(isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx, y - 1, wz - 1), isOpaqueAt(wx - 1, y - 1, wz - 1));
+              a2 = vertexAO(isOpaqueAt(wx - 1, y, wz - 1), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx - 1, y + 1, wz - 1));
+              a3 = vertexAO(isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
             }
-            colArr.push(light, light, light);
+          }
+          const uniformAO = a0 === a1 && a0 === a2 && a0 === a3;
+          maskAos[idx2] = [a0, a1, a2, a3];
+          maskKey[idx2] = uniformAO ? (id * 100 + Math.round(a0 * 100)) : -(idx2 + 1);
+        }
+      }
+
+      const used = new Uint8Array(sp.w * sp.h);
+      for (let j = 0; j < sp.h; j++) {
+        for (let i = 0; i < sp.w; i++) {
+          const idx2 = j * sp.w + i;
+          const k = maskKey[idx2];
+          if (k === null || used[idx2]) continue;
+          let rw = 1, rh = 1;
+          if (k > 0) {
+            while (i + rw < sp.w && !used[j * sp.w + i + rw] && maskKey[j * sp.w + i + rw] === k) rw++;
+            outer: while (j + rh < sp.h) {
+              for (let m = 0; m < rw; m++) {
+                if (used[(j + rh) * sp.w + i + m] || maskKey[(j + rh) * sp.w + i + m] !== k) break outer;
+              }
+              rh++;
+            }
+          }
+          for (let dj = 0; dj < rh; dj++) {
+            for (let di = 0; di < rw; di++) used[(j + dj) * sp.w + i + di] = 1;
           }
 
-          if (aos[0] + aos[2] > aos[1] + aos[3]) {
-            idxArr.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+          const id = maskId[idx2];
+          const tile = idToTiles[id][sp.slot];
+          const aos = maskAos[idx2];
+          const isTorch = id === TORCH_ID;
+
+          if (ny > 0) {
+            const wx = x0 + i, wz = z0 + j, py = s + 0.5;
+            pushGreedyQuad([wx - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx - 0.5, py, wz - 0.5], 0, 1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (ny < 0) {
+            const wx = x0 + i, wz = z0 + j, py = s - 0.5;
+            pushGreedyQuad([wx - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx - 0.5, py, wz + rh - 0.5], 0, -1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (nx > 0) {
+            const px = x0 + s + 0.5, wz = z0 + i, py = j;
+            pushGreedyQuad([px, py - 0.5, wz + rw - 0.5], [px, py - 0.5, wz - 0.5], [px, py + rh - 0.5, wz - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], 1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (nx < 0) {
+            const px = x0 + s - 0.5, wz = z0 + i, py = j;
+            pushGreedyQuad([px, py - 0.5, wz - 0.5], [px, py - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz - 0.5], -1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+          } else if (nz > 0) {
+            const wx = x0 + i, py = j, pz = z0 + s + 0.5;
+            pushGreedyQuad([wx - 0.5, py - 0.5, pz], [wx + rw - 0.5, py - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], 0, 0, 1, rw, rh, tile, aos, sp.shade, isTorch);
           } else {
-            idxArr.push(baseV + 1, baseV + 2, baseV + 3, baseV + 1, baseV + 3, baseV);
+            const wx = x0 + i, py = j, pz = z0 + s - 0.5;
+            pushGreedyQuad([wx + rw - 0.5, py - 0.5, pz], [wx - 0.5, py - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], 0, 0, -1, rw, rh, tile, aos, sp.shade, isTorch);
           }
         }
       }
     }
   }
 
-  const opP = new Float32Array(opPos), opN = new Float32Array(opNor), opU = new Float32Array(opUv), opC = new Float32Array(opCol), opI = new Uint32Array(opIdx);
+  const pushSimpleQuad = (arrs, p0, p1, p2, p3, nx, ny, nz, tile, light) => {
+    const [posA, norA, uvA, colA, idxA] = arrs;
+    const col = tile & 7, row = tile >> 3;
+    const u0 = col * invCols + eps, u1 = (col + 1) * invCols - eps;
+    const vTop = 1 - row * invRows - eps, vBot = 1 - (row + 1) * invRows + eps;
+    const bv = posA.length / 3;
+    const pts = [p0, p1, p2, p3];
+    const uvs = [[u0, vBot], [u1, vBot], [u1, vTop], [u0, vTop]];
+    for (let i = 0; i < 4; i++) {
+      posA.push(pts[i][0], pts[i][1], pts[i][2]);
+      norA.push(nx, ny, nz);
+      uvA.push(uvs[i][0], uvs[i][1]);
+      colA.push(light, light, light);
+    }
+    idxA.push(bv, bv + 1, bv + 2, bv, bv + 2, bv + 3);
+  };
+
+  const trArrs = [trPos, trNor, trUv, trCol, trIdx];
+  const crArrs = [crPos, crNor, crUv, crCol, crIdx];
+
+  for (let y = 0; y < MAX_Y; y++) {
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = z0 + lz;
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const id = data[localIdx(lx, y, lz)];
+        if (id === 0 || isOpaqueId(id)) continue;
+        const wx = x0 + lx;
+        const tile = idToTiles[id][0];
+
+        if (id === WATER_ID) {
+          if (sampleId(wx, y + 1, wz) === 0) {
+            const wy = y + 0.38;
+            pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.95);
+          }
+        } else if (id === GLASS_ID) {
+          const check = (dx, dy, dz) => { const n = sampleId(wx + dx, y + dy, wz + dz); return n === 0 || n === WATER_ID || isCrossId(n); };
+          if (check(0, 1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz - 0.5], [wx - 0.5, y + 0.5, wz - 0.5], 0, 1, 0, tile, 1.0);
+          if (check(0, -1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx - 0.5, y - 0.5, wz + 0.5], 0, -1, 0, tile, 0.7);
+          if (check(1, 0, 0)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, y + 0.5, wz - 0.5], [wx + 0.5, y + 0.5, wz + 0.5], 1, 0, 0, tile, 0.85);
+          if (check(-1, 0, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, y + 0.5, wz + 0.5], [wx - 0.5, y + 0.5, wz - 0.5], -1, 0, 0, tile, 0.85);
+          if (check(0, 0, 1)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz + 0.5], [wx - 0.5, y + 0.5, wz + 0.5], 0, 0, 1, tile, 0.9);
+          if (check(0, 0, -1)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y + 0.5, wz - 0.5], [wx + 0.5, y + 0.5, wz - 0.5], 0, 0, -1, tile, 0.9);
+        } else if (isCrossId(id)) {
+          const d = 0.36;
+          pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz - d], [wx + d, y - 0.5, wz + d], [wx + d, y + 0.45, wz + d], [wx - d, y + 0.45, wz - d], 0, 1, 0, tile, 0.96);
+          pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz + d], [wx + d, y - 0.5, wz - d], [wx + d, y + 0.45, wz - d], [wx - d, y + 0.45, wz + d], 0, 1, 0, tile, 0.96);
+        }
+      }
+    }
+  }
+
+  const opP = new Float32Array(opPos), opN = new Float32Array(opNor), opU = new Float32Array(opUv), opT = new Float32Array(opTile), opC = new Float32Array(opCol), opI = new Uint32Array(opIdx);
   const trP = new Float32Array(trPos), trN = new Float32Array(trNor), trU = new Float32Array(trUv), trC = new Float32Array(trCol), trI = new Uint32Array(trIdx);
+  const crP = new Float32Array(crPos), crN = new Float32Array(crNor), crU = new Float32Array(crUv), crC = new Float32Array(crCol), crI = new Uint32Array(crIdx);
 
   self.postMessage(
     {
-      cx, cz, seed,
+      cx, cz, seed, structureChests,
       buffer: data.buffer,
-      opaque: { pos: opP, nor: opN, uv: opU, col: opC, idx: opI },
+      opaque: { pos: opP, nor: opN, uv: opU, tile: opT, col: opC, idx: opI },
       trans: { pos: trP, nor: trN, uv: trU, col: trC, idx: trI },
+      cross: { pos: crP, nor: crN, uv: crU, col: crC, idx: crI },
     },
     [
       data.buffer,
-      opP.buffer, opN.buffer, opU.buffer, opC.buffer, opI.buffer,
+      opP.buffer, opN.buffer, opU.buffer, opT.buffer, opC.buffer, opI.buffer,
       trP.buffer, trN.buffer, trU.buffer, trC.buffer, trI.buffer,
+      crP.buffer, crN.buffer, crU.buffer, crC.buffer, crI.buffer,
     ]
   );
 };

@@ -1,13 +1,13 @@
-// --- Procedural 16x16 Pixel Art Texture Atlas (v12: Multi-face Minecraft-style tiles) ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v13: Multi-face + Vegetation + Creeper) ---
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 4;
 
-// Tile indices in 8x4 atlas (32 tiles, 16x16 each = 128x64)
+// 32 tiles (128x64 power-of-two atlas)
 export const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'deepslate', 'coal', 'iron', 'diamond',
   'log_side', 'log_top', 'birch_side', 'birch_top', 'leaves', 'snow_leaves', 'plank', 'sand',
   'snow', 'cactus_side', 'cactus_top', 'torch', 'furnace_front', 'furnace_side', 'chest_front', 'chest_side',
-  'bed_top', 'bed_side', 'glass', 'water', 'bedrock', 'snow_side', 'grass_top', 'grass_top',
+  'bed_top', 'bed_side', 'glass', 'water', 'bedrock', 'snow_side', 'tall_grass', 'flower',
 ];
 
 function drawTile16(ctx, ox, oy, tileName) {
@@ -32,7 +32,6 @@ function drawTile16(ctx, ox, oy, tileName) {
       break;
     case 'grass_side':
       noiseDots('#8b5a2b', '#6e4520', '#9e6b3b', 7);
-      // Green grass cap with organic overhang pixels
       px(0, 0, 16, 3, '#4ea832');
       for (let x = 0; x < 16; x++) {
         const drop = ((x * 13 + 5) % 4 === 0) ? 2 : ((x * 7) % 3 === 0 ? 1 : 0);
@@ -183,12 +182,25 @@ function drawTile16(ctx, ox, oy, tileName) {
       break;
     case 'water':
       px(0, 0, 16, 16, 'rgba(37, 99, 235, 0.72)');
-      for (let y = 0; y < 16; y += 3) {
-        px((y * 2) % 12, y, 4, 1, 'rgba(147, 197, 253, 0.65)');
-      }
+      for (let y = 0; y < 16; y += 3) px((y * 2) % 12, y, 4, 1, 'rgba(147, 197, 253, 0.65)');
       break;
     case 'bedrock':
       noiseDots('#1e293b', '#090d16', '#334155', 5);
+      break;
+    case 'tall_grass':
+      ctx.clearRect(ox, oy, 16, 16);
+      for (const [bx, h, col] of [[2, 9, '#3c8924'], [5, 12, '#4ea832'], [8, 10, '#65c445'], [11, 11, '#3c8924'], [13, 8, '#4ea832']]) {
+        px(bx, 16 - h, 2, h, col);
+      }
+      break;
+    case 'flower':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(7, 8, 2, 8, '#2e7d32');
+      px(5, 11, 2, 2, '#4ea832');
+      px(9, 10, 2, 2, '#4ea832');
+      px(5, 3, 6, 5, '#ef4444');
+      px(6, 2, 4, 7, '#f87171');
+      px(7, 4, 2, 2, '#fde047');
       break;
     default:
       noiseDots('#94a3b8', '#64748b', '#cbd5e1', 7);
@@ -216,31 +228,16 @@ export function createTextureAtlas() {
 }
 
 const SWATCH_TILE_MAP = {
-  grass: 'grass_side',
-  dirt: 'dirt',
-  stone: 'stone',
-  deepslate: 'deepslate',
-  coal: 'coal',
-  iron: 'iron',
-  diamond: 'diamond',
-  log: 'log_side',
-  birch_log: 'birch_side',
-  leaves: 'leaves',
-  snow_leaves: 'snow_leaves',
-  plank: 'plank',
-  sand: 'sand',
-  snow: 'snow',
-  cactus: 'cactus_side',
-  torch: 'torch',
-  furnace: 'furnace_front',
-  chest: 'chest_front',
-  bed: 'bed_top',
-  glass: 'glass',
-  water: 'water',
-  bedrock: 'bedrock',
+  grass: 'grass_side', dirt: 'dirt', stone: 'stone', deepslate: 'deepslate',
+  coal: 'coal', iron: 'iron', diamond: 'diamond', log: 'log_side',
+  birch_log: 'birch_side', leaves: 'leaves', snow_leaves: 'snow_leaves',
+  plank: 'plank', sand: 'sand', snow: 'snow', cactus: 'cactus_side',
+  torch: 'torch', furnace: 'furnace_front', chest: 'chest_front',
+  bed: 'bed_top', glass: 'glass', water: 'water', bedrock: 'bedrock',
+  tall_grass: 'tall_grass', flower: 'flower',
 };
 
-export function createBlockTexture(id, def) {
+export function createBlockTexture(id) {
   const c = document.createElement('canvas');
   c.width = 16;
   c.height = 16;
@@ -287,6 +284,19 @@ export function createMobMesh(kind) {
     const rArm = new THREE.Mesh(armGeo, bone); rArm.position.set(0.32, 1.15, -0.22);
     const bow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.08), bowMat); bow.position.set(0.34, 1.18, -0.52);
     g.add(lLeg, rLeg, body, head, lEye, rEye, lArm, rArm, bow);
+  } else if (kind === 'creeper') {
+    const green = new THREE.MeshLambertMaterial({ color: '#22c55e' });
+    const legGeo = new THREE.BoxGeometry(0.22, 0.42, 0.22);
+    for (const [lx, lz] of [[-0.14, -0.16], [0.14, -0.16], [-0.14, 0.16], [0.14, 0.16]]) {
+      const leg = new THREE.Mesh(legGeo, green); leg.position.set(lx, 0.21, lz); g.add(leg);
+    }
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.28), green); body.position.set(0, 0.81, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), green); head.position.set(0, 1.45, 0);
+    const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.02), eyeMat); lEye.position.set(-0.12, 1.5, -0.26);
+    const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.02), eyeMat); rEye.position.set(0.12, 1.5, -0.26);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.02), eyeMat); mouth.position.set(0, 1.34, -0.26);
+    g.add(body, head, lEye, rEye, mouth);
+    g.userData.creeperMat = green;
   } else if (kind === 'pig') {
     const pink = new THREE.MeshLambertMaterial({ color: '#f9a8d4' });
     const snoutMat = new THREE.MeshLambertMaterial({ color: '#f472b6' });
