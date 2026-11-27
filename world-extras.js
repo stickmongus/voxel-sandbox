@@ -1,6 +1,5 @@
-// --- v13 Extras: Voxel Sky (Sun/Moon/Stars/Clouds), 3D Dropped Items, Minimap/Compass, Multi-World Store ---
+// --- v13.1 Extras: Voxel Sky, 3D Dropped Items (cached materials), Minimap/Compass, Multi-World Store ---
 
-// 1. Voxel Sky System (Sun, Moon, Twinkling Stars, Drifting 3D Clouds)
 export function createSkySystem(scene) {
   const skyGroup = new THREE.Group();
   scene.add(skyGroup);
@@ -15,7 +14,6 @@ export function createSkySystem(scene) {
   );
   skyGroup.add(sunMesh, moonMesh);
 
-  // Night Starfield
   const starCount = 220;
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
@@ -32,7 +30,6 @@ export function createSkySystem(scene) {
   const stars = new THREE.Points(starGeo, starMat);
   skyGroup.add(stars);
 
-  // Drifting 3D Voxel Clouds
   const cloudGroup = new THREE.Group();
   const cloudMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.78, fog: true });
   const clouds = [];
@@ -73,10 +70,10 @@ export function createSkySystem(scene) {
   };
 }
 
-// 2. 3D Rotating Dropped Items System
 export function createDropSystem(scene) {
   const drops = [];
   const dropGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+  const cachedMats = new Map();
   const itemColorMap = {
     apple: '#ef4444', raw_meat: '#f87171', cooked_meat: '#92400e', meat: '#b45309',
     coal: '#1e293b', iron: '#e2a378', iron_ingot: '#cbd5e1', diamond: '#38bdf8',
@@ -84,13 +81,19 @@ export function createDropSystem(scene) {
     iron_armor: '#cbd5e1', diamond_armor: '#38bdf8',
   };
 
+  function getDropMat(id, def, blockMaterials) {
+    if (def.kind === 'block' && blockMaterials.get(def.block)) return blockMaterials.get(def.block);
+    if (!cachedMats.has(id)) {
+      cachedMats.set(id, new THREE.MeshLambertMaterial({ color: itemColorMap[id] || '#facc15' }));
+    }
+    return cachedMats.get(id);
+  }
+
   return {
     spawn(x, y, z, id, count, blockMaterials, itemDefs) {
       if (!itemDefs[id] || count <= 0) return;
       const def = itemDefs[id];
-      const mat = (def.kind === 'block' && blockMaterials.get(def.block))
-        ? blockMaterials.get(def.block)
-        : new THREE.MeshLambertMaterial({ color: itemColorMap[id] || '#facc15' });
+      const mat = getDropMat(id, def, blockMaterials);
       const mesh = new THREE.Mesh(dropGeo, mat);
       mesh.position.set(x, y + 0.35, z);
       scene.add(mesh);
@@ -129,7 +132,6 @@ export function createDropSystem(scene) {
           d.vy = 0;
         }
 
-        // Magnetic pull toward player after brief spawn delay
         const dx = playerPos.x - d.pos.x;
         const dy = (playerPos.y + 0.8) - d.pos.y;
         const dz = playerPos.z - d.pos.z;
@@ -155,7 +157,6 @@ export function createDropSystem(scene) {
   };
 }
 
-// 3. Lightweight Minimap & Bed-Home Compass HUD
 const BIOME_MAP_COLORS = {
   plains: '#4ea832',
   forest: '#256b2a',
@@ -177,7 +178,7 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
       if (timer < 0.22) return;
       timer = 0;
 
-      const step = 2; // 2 blocks per 2px cell -> 56x56 blocks radius
+      const step = 2;
       const cells = size / 2;
       for (let gy = 0; gy < cells; gy++) {
         for (let gx = 0; gx < cells; gx++) {
@@ -189,7 +190,6 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
         }
       }
 
-      // Draw nearby mobs
       for (const m of mobs) {
         const mx = half + (m.pos.x - px) / step * 2;
         const mz = half + (m.pos.z - pz) / step * 2;
@@ -198,7 +198,6 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
         ctx.fillRect(mx - 1.5, mz - 1.5, 3, 3);
       }
 
-      // Draw bed/home marker (clamped to rim if far away)
       if (bedSpawn) {
         let bx = (bedSpawn[0] - px) / step * 2;
         let bz = (bedSpawn[2] - pz) / step * 2;
@@ -216,7 +215,6 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
         ctx.stroke();
       }
 
-      // Player facing arrow at center
       ctx.save();
       ctx.translate(half, half);
       ctx.rotate(-yaw);
@@ -230,7 +228,6 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
       ctx.fill();
       ctx.restore();
 
-      // North label
       ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
       ctx.fillRect(half - 7, 2, 14, 12);
       ctx.fillStyle = '#f8fafc';
@@ -241,7 +238,6 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
   };
 }
 
-// 4. Multi-World Save Slot Manager (auto-migrates legacy v7 save)
 const WORLDS_KEY = 'voxel-survival-worlds-v13';
 const LEGACY_KEY = 'voxel-survival-inf-v7';
 
@@ -254,7 +250,6 @@ export const WorldStore = {
     } catch {}
     if (!Array.isArray(list)) list = [];
 
-    // Migrate legacy single save once if present
     try {
       const legacyRaw = localStorage.getItem(LEGACY_KEY);
       if (legacyRaw && !list.some((w) => w.id === 'legacy-v7')) {

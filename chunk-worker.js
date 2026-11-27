@@ -1,4 +1,4 @@
-// Web Worker v13: Greedy Meshing + Cross-Quad Vegetation + Wooden Cabin & Desert Ruin Structures w/ Treasure Chests
+// Web Worker v13.1: Greedy Meshing + Vegetation + Cabin/Ruin Structures (with treasure chests & glowing torches)
 const CHUNK_SIZE = 16;
 const MAX_Y = 48;
 const SEA_LEVEL = 24;
@@ -99,6 +99,7 @@ self.onmessage = (e) => {
   const z0 = cz * CHUNK_SIZE;
   const ID = blockIds;
   const structureChests = [];
+  const structureTorches = [];
 
   const heights = new Int16Array(18 * 18);
   const biomes = new Array(16 * 16);
@@ -152,7 +153,6 @@ self.onmessage = (e) => {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = ID.water;
       }
 
-      // Surface vegetation (trees, cacti, tall grass, flowers)
       if (h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, seed + 999);
         let placedTree = false;
@@ -195,7 +195,6 @@ self.onmessage = (e) => {
             }
           }
         }
-        // Scatter tall grass & flowers on grass
         if (!placedTree && topId === ID.grass && data[localIdx(lx, h + 1, lz)] === 0) {
           const v = hash2(wx * 5 + 3, wz * 7 - 11, seed + 2222);
           if (v < 0.025) data[localIdx(lx, h + 1, lz)] = ID.flower;
@@ -205,7 +204,6 @@ self.onmessage = (e) => {
     }
   }
 
-  // Procedural Mini Structures (Wooden Cabin in plains/forest, Desert Ruin in desert) ~1 in 16 chunks
   const structRoll = hash2(cx, cz, seed + 4444);
   if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && structRoll < 0.065) {
     const scx = 8, scz = 8;
@@ -213,11 +211,9 @@ self.onmessage = (e) => {
     const centerBiome = biomes[scx * 16 + scz];
     if (baseH > SEA_LEVEL + 1 && baseH < MAX_Y - 8) {
       if (centerBiome === 'plains' || centerBiome === 'forest') {
-        // 5x4x5 Wooden Cabin with glass windows, torch, and treasure chest
         for (let dx = -2; dx <= 2; dx++) {
           for (let dz = -2; dz <= 2; dz++) {
             const lx = scx + dx, lz = scz + dz;
-            // Level foundation
             for (let y = baseH - 2; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.plank;
             for (let dy = 1; dy <= 3; dy++) {
               const isEdge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
@@ -237,6 +233,7 @@ self.onmessage = (e) => {
         data[localIdx(scx, baseH + 1, scz - 1)] = ID.chest;
         data[localIdx(scx + 1, baseH + 1, scz - 1)] = ID.furnace;
         data[localIdx(scx - 1, baseH + 2, scz - 1)] = ID.torch;
+        structureTorches.push(`${x0 + scx - 1},${baseH + 2},${z0 + scz - 1}`);
         structureChests.push({
           key: `${x0 + scx},${baseH + 1},${z0 + scz - 1}`,
           loot: [
@@ -247,7 +244,6 @@ self.onmessage = (e) => {
           ],
         });
       } else if (centerBiome === 'desert') {
-        // 7x4x7 Desert Stone/Sand Ruin with treasure chest
         for (let dx = -3; dx <= 3; dx++) {
           for (let dz = -3; dz <= 3; dz++) {
             const lx = scx + dx, lz = scz + dz;
@@ -264,6 +260,7 @@ self.onmessage = (e) => {
           }
         }
         data[localIdx(scx, baseH + 1, scz)] = ID.chest;
+        structureTorches.push(`${x0 + scx},${baseH + 4},${z0 + scz}`);
         structureChests.push({
           key: `${x0 + scx},${baseH + 1},${z0 + scz}`,
           loot: [
@@ -283,7 +280,6 @@ self.onmessage = (e) => {
     }
   }
 
-  // Greedy Meshing + Cross-Quad Vegetation off the main thread
   const WATER_ID = ID.water, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
   const TALL_GRASS_ID = ID.tall_grass, FLOWER_ID = ID.flower;
   const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
@@ -511,7 +507,7 @@ self.onmessage = (e) => {
 
   self.postMessage(
     {
-      cx, cz, seed, structureChests,
+      cx, cz, seed, structureChests, structureTorches,
       buffer: data.buffer,
       opaque: { pos: opP, nor: opN, uv: opU, tile: opT, col: opC, idx: opI },
       trans: { pos: trP, nor: trN, uv: trU, col: trC, idx: trI },
