@@ -3,12 +3,15 @@
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: #0f172a;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #f8fafc;
@@ -18,6 +21,7 @@ html, body {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .hidden {
@@ -98,13 +102,13 @@ html, body {
   background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 16px;
-  padding: 24px;
+  padding: 22px;
   text-align: center;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
 }
 
 .pause-card h1, .death-card h2 {
-  font-size: 24px;
+  font-size: 22px;
   margin-bottom: 6px;
 }
 
@@ -115,18 +119,18 @@ html, body {
 .pause-card .subtitle, .death-card p {
   font-size: 13px;
   color: #94a3b8;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .pause-controls {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
-  padding: 12px;
+  padding: 10px 12px;
   font-size: 12px;
-  line-height: 1.75;
+  line-height: 1.7;
   color: #cbd5e1;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .pause-buttons {
@@ -136,21 +140,21 @@ html, body {
 }
 
 .pause-buttons button, .death-card button {
-  padding: 10px 16px;
+  padding: 11px 16px;
   font-size: 14px;
 }
 
 /* Top HUD */
 #topbar {
   position: fixed;
-  top: 12px;
-  left: 12px;
-  right: 12px;
+  top: 10px;
+  left: 10px;
+  right: 10px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
   z-index: 15;
 }
@@ -159,12 +163,12 @@ html, body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: rgba(15, 23, 42, 0.76);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
-  padding: 6px 10px;
+  padding: 5px 8px;
   pointer-events: auto;
 }
 
@@ -174,7 +178,7 @@ html, body {
 
 .badge {
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: rgba(250, 204, 21, 0.18);
   border: 1px solid rgba(250, 204, 21, 0.45);
@@ -192,7 +196,7 @@ button {
   color: #f8fafc;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 7px;
-  padding: 6px 10px;
+  padding: 5px 9px;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -232,18 +236,104 @@ button.full {
   padding: 9px 12px;
 }
 
+/* Mobile Touch Controls */
+#touch-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 17;
+}
+
+#touch-joy {
+  position: fixed;
+  left: 20px;
+  bottom: 118px;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.48);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.72);
+  border: 2px solid rgba(56, 189, 248, 0.85);
+  pointer-events: none;
+}
+
+#touch-actions {
+  position: fixed;
+  right: 16px;
+  bottom: 114px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-row {
+  display: flex;
+  gap: 8px;
+}
+
+.touch-btn {
+  min-width: 68px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.68);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  color: #f8fafc;
+  touch-action: none;
+}
+
+.touch-btn.small {
+  min-width: 44px;
+  height: 40px;
+  font-size: 15px;
+}
+
+.touch-btn.mine {
+  background: rgba(239, 68, 68, 0.55);
+  border-color: rgba(252, 165, 165, 0.75);
+}
+
+.touch-btn.place {
+  background: rgba(2, 132, 199, 0.65);
+  border-color: rgba(125, 211, 252, 0.85);
+}
+
+.touch-btn.jump {
+  width: 144px;
+  height: 46px;
+  background: rgba(34, 197, 94, 0.52);
+  border-color: rgba(134, 239, 172, 0.78);
+}
+
 /* Bottom Survival HUD */
 #bottom-hud {
   position: fixed;
-  bottom: 12px;
+  bottom: 8px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  z-index: 15;
-  max-width: calc(100vw - 16px);
+  gap: 4px;
+  z-index: 16;
+  max-width: calc(100vw - 12px);
 }
 
 #status-bars {
@@ -251,14 +341,14 @@ button.full {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  padding: 0 6px;
+  gap: 12px;
+  padding: 0 4px;
 }
 
 .stat-row {
   display: flex;
-  gap: 2px;
-  font-size: 13px;
+  gap: 1px;
+  font-size: 12px;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
 }
 
@@ -268,21 +358,21 @@ button.full {
 }
 
 #held-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   color: #f8fafc;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-  min-height: 16px;
+  min-height: 15px;
 }
 
 #hotbar {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   background: rgba(15, 23, 42, 0.84);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
-  padding: 6px;
+  border-radius: 11px;
+  padding: 5px;
   max-width: 100%;
   overflow-x: auto;
 }
@@ -290,8 +380,8 @@ button.full {
 .slot {
   position: relative;
   flex: 0 0 auto;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   border-radius: 8px;
   border: 2px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.05);
@@ -328,25 +418,25 @@ button.full {
 }
 
 .slot-swatch {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 4px;
   border: 1px solid rgba(0, 0, 0, 0.45);
   image-rendering: pixelated;
 }
 
 .slot-emoji {
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1;
 }
 
 /* Chat */
 #chat-box {
   position: fixed;
-  left: 12px;
-  bottom: 126px;
-  width: 310px;
-  max-width: calc(100vw - 24px);
+  left: 10px;
+  top: 66px;
+  width: 280px;
+  max-width: calc(100vw - 20px);
   z-index: 18;
   pointer-events: none;
 }
@@ -355,7 +445,7 @@ button.full {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 150px;
+  max-height: 120px;
   overflow-y: auto;
   margin-bottom: 6px;
 }
@@ -390,9 +480,10 @@ button.full {
   border: 1px solid #38bdf8;
   border-radius: 7px;
   padding: 7px 10px;
-  font-size: 12px;
+  font-size: 13px;
   outline: none;
   user-select: text;
+  -webkit-user-select: text;
 }
 
 /* Modals */
@@ -405,7 +496,7 @@ button.full {
   align-items: center;
   justify-content: center;
   z-index: 40;
-  padding: 16px;
+  padding: 14px;
 }
 
 .modal-card {
@@ -414,7 +505,7 @@ button.full {
   background: #0f172a;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 14px;
-  padding: 20px;
+  padding: 18px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   max-height: 84vh;
   overflow-y: auto;
@@ -439,7 +530,6 @@ button.full {
   padding: 4px 8px;
 }
 
-/* Crafting List */
 .craft-list {
   display: flex;
   flex-direction: column;
@@ -468,7 +558,6 @@ button.full {
   color: #94a3b8;
 }
 
-/* MP Modal Fields */
 .field {
   margin-bottom: 14px;
 }
@@ -487,9 +576,10 @@ input[type="text"] {
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 7px;
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: 14px;
   outline: none;
   user-select: text;
+  -webkit-user-select: text;
 }
 
 input[type="text"]:focus {
@@ -566,7 +656,7 @@ input[type="text"]:focus {
 
 #toast {
   position: fixed;
-  top: 66px;
+  top: 64px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.92);
@@ -576,4 +666,44 @@ input[type="text"]:focus {
   font-size: 12px;
   z-index: 35;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .brand strong {
+    display: none;
+  }
+  .slot {
+    width: 38px;
+    height: 38px;
+  }
+  .slot-swatch {
+    width: 20px;
+    height: 20px;
+  }
+  .slot-emoji {
+    font-size: 16px;
+  }
+  .stat-row {
+    font-size: 10px;
+  }
+  #touch-joy {
+    width: 104px;
+    height: 104px;
+    left: 14px;
+    bottom: 104px;
+  }
+  #touch-actions {
+    right: 12px;
+    bottom: 102px;
+  }
+  .touch-btn {
+    min-width: 62px;
+    height: 44px;
+    font-size: 11px;
+  }
+  .touch-btn.jump {
+    width: 132px;
+    height: 42px;
+  }
 }

@@ -2,9 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Voxel Survival — 1인칭 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -24,11 +24,10 @@
   <div id="pause-overlay">
     <div class="pause-card">
       <h1>Voxel Survival</h1>
-      <p class="subtitle">마인크래프트풍 1인칭 서바이벌 & P2P 멀티플레이</p>
+      <p class="subtitle">PC & 모바일 1인칭 서바이벌 · P2P 멀티플레이</p>
       <div class="pause-controls">
-        <div><strong>WASD</strong> 이동 · <strong>Space</strong> 점프/수영 · <strong>Shift</strong> 숙이기</div>
-        <div><strong>좌클릭 길게</strong> 채굴/공격 · <strong>우클릭</strong> 설치/먹기 · <strong>1~9 / 휠</strong> 핫바</div>
-        <div><strong>E</strong> 제작(Crafting) · <strong>T</strong> 채팅 · <strong>ESC</strong> 일시정지</div>
+        <div><strong>PC</strong>: WASD 이동 · Space 점프 · 좌/우클릭 채굴/설치 · E 제작</div>
+        <div><strong>모바일</strong>: 왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 점프/채굴/설치</div>
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">서바이벌 플레이 시작</button>
@@ -54,13 +53,32 @@
       <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
     <div class="panel-group actions">
-      <button id="btn-craft" class="primary">제작 (E)</button>
-      <button id="btn-mp">멀티플레이</button>
+      <button id="btn-craft" class="primary">제작</button>
+      <button id="btn-mp">멀티</button>
+      <button id="btn-touch-toggle">터치: 꺼짐</button>
       <button id="btn-sound">소리: 켜짐</button>
       <button id="btn-save">저장</button>
       <button id="btn-reset" class="danger">새 월드</button>
     </div>
   </header>
+
+  <!-- Mobile Touch Controls -->
+  <div id="touch-controls" class="hidden">
+    <div id="touch-joy">
+      <div id="touch-knob"></div>
+    </div>
+    <div id="touch-actions">
+      <div class="touch-row">
+        <button id="btn-touch-chat" class="touch-btn small">💬</button>
+        <button id="btn-touch-pause" class="touch-btn small">⏸</button>
+      </div>
+      <div class="touch-row">
+        <button id="btn-touch-mine" class="touch-btn mine">채굴/공격</button>
+        <button id="btn-touch-place" class="touch-btn place">설치/먹기</button>
+      </div>
+      <button id="btn-touch-jump" class="touch-btn jump">점프 / 수영</button>
+    </div>
+  </div>
 
   <!-- Chat -->
   <section id="chat-box">
@@ -142,6 +160,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

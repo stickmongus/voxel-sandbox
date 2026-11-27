@@ -175,20 +175,38 @@ const sunLight = new THREE.DirectionalLight('#ffffff', 1.1);
 sunLight.position.set(28, 48, 24);
 scene.add(sunLight);
 
-// --- Built-in Pointer Lock Controller ---
+// --- Built-in Pointer Lock + Mobile Touch Controller ---
+const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+let touchMode = isTouchDevice;
 let isLocked = false;
+let touchPlaying = false;
 let yaw = 0;
 let pitch = -0.12;
 
+const isActivePlay = () => isLocked || (touchMode && touchPlaying);
+
 function lockPointer() {
+  if (touchMode) {
+    touchPlaying = true;
+    pauseOverlay.classList.add('hidden');
+    crosshairWrap.classList.remove('hidden');
+    touchControlsEl.classList.remove('hidden');
+    return;
+  }
   if (canvas.requestPointerLock) {
     try { canvas.requestPointerLock(); } catch {}
   }
 }
 
 function unlockPointer() {
+  touchPlaying = false;
+  isMining = false;
   if (document.pointerLockElement && document.exitPointerLock) {
     try { document.exitPointerLock(); } catch {}
+  }
+  if (touchMode) {
+    crosshairWrap.classList.add('hidden');
+    touchControlsEl.classList.add('hidden');
   }
 }
 
@@ -197,7 +215,7 @@ document.addEventListener('pointerlockchange', () => {
   if (isLocked) {
     pauseOverlay.classList.add('hidden');
     crosshairWrap.classList.remove('hidden');
-  } else {
+  } else if (!touchMode) {
     isMining = false;
     crosshairWrap.classList.add('hidden');
     if (!player.dead && !chatOpen && !isAnyModalOpen()) {
@@ -742,6 +760,7 @@ function openCraftModal() {
 
 function closeCraftModal() {
   craftModal.classList.add('hidden');
+  if (touchMode && !player.dead) lockPointer();
 }
 
 document.getElementById('btn-craft').addEventListener('click', openCraftModal);
@@ -1007,7 +1026,7 @@ function handleRightClick() {
 }
 
 function updateMining(dt) {
-  if (!isMining || !isLocked || player.dead) {
+  if (!isMining || !isActivePlay() || player.dead) {
     miningKey = null;
     miningProgress = 0;
     mineBarEl.classList.add('hidden');
@@ -1162,6 +1181,7 @@ function openMpModal() {
 
 function closeMpModal() {
   mpModal.classList.add('hidden');
+  if (touchMode && !player.dead) lockPointer();
 }
 
 function showMpError(msg) {
@@ -1234,6 +1254,7 @@ const keys = new Set();
 
 canvas.addEventListener('pointerdown', (e) => {
   ensureAudio();
+  if (e.pointerType === 'touch' || touchMode) return;
   if (player.dead) return;
   if (!isLocked) {
     if (!chatOpen && !isAnyModalOpen()) lockPointer();
@@ -1250,7 +1271,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
-  if (e.button === 0) isMining = false;
+  if (e.button === 0 && !touchMode) isMining = false;
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1275,7 +1296,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') { closeCraftModal(); closeMpModal(); }
     return;
   }
-  if (e.code === 'KeyT' && isLocked) {
+  if (e.code === 'KeyT' && isActivePlay()) {
     e.preventDefault();
     openChat();
     return;
@@ -1308,11 +1329,15 @@ function updatePlayer(dt) {
 
   let moveX = 0;
   let moveZ = 0;
-  if (isLocked) {
+  if (isActivePlay()) {
     if (keys.has('KeyW')) { moveX += forwardX; moveZ += forwardZ; }
     if (keys.has('KeyS')) { moveX -= forwardX; moveZ -= forwardZ; }
     if (keys.has('KeyD')) { moveX += rightX; moveZ += rightZ; }
     if (keys.has('KeyA')) { moveX -= rightX; moveZ -= rightZ; }
+    if (Math.abs(joyX) > 0.08 || Math.abs(joyY) > 0.08) {
+      moveX += forwardX * (-joyY) + rightX * joyX;
+      moveZ += forwardZ * (-joyY) + rightZ * joyX;
+    }
   }
 
   const inWater = isWaterAt(Math.round(player.pos.x), Math.round(player.pos.y + 0.3), Math.round(player.pos.z));
@@ -1326,10 +1351,10 @@ function updatePlayer(dt) {
 
   if (inWater) {
     player.fallStartY = player.pos.y;
-    if (isLocked && keys.has('Space')) player.vel.y = 4.2;
+    if (isActivePlay() && (keys.has('Space') || touchJump)) player.vel.y = 4.2;
     else player.vel.y = Math.max(-3.0, player.vel.y - 8 * dt);
   } else {
-    if (isLocked && keys.has('Space') && player.grounded) {
+    if (isActivePlay() && (keys.has('Space') || touchJump) && player.grounded) {
       player.vel.y = 8.6;
       player.grounded = false;
       player.fallStartY = player.pos.y;
@@ -1404,7 +1429,7 @@ function updatePlayer(dt) {
     heldMesh.rotation.set(0.25, 0.55, 0.08);
   }
 
-  if (isLocked) {
+  if (isActivePlay()) {
     const hit = raycastVoxel(5.5);
     if (hit) {
       highlightMesh.visible = true;
@@ -1449,6 +1474,147 @@ function animate() {
   if (meshDirty) rebuildInstancedWorld();
   renderer.render(scene, camera);
 }
+
+// --- Mobile Touch Controls (Virtual Joystick + Look Drag + Action Buttons) ---
+const touchControlsEl = document.getElementById('touch-controls');
+const touchJoyEl = document.getElementById('touch-joy');
+const touchKnobEl = document.getElementById('touch-knob');
+const btnTouchToggle = document.getElementById('btn-touch-toggle');
+
+let joyPointerId = null;
+let joyCenter = { x: 0, y: 0 };
+let joyX = 0;
+let joyY = 0;
+let lookPointerId = null;
+let lookLast = { x: 0, y: 0 };
+let touchJump = false;
+
+function updateTouchToggleUi() {
+  if (btnTouchToggle) {
+    btnTouchToggle.textContent = touchMode ? '터치: 켜짐' : '터치: 꺼짐';
+  }
+  if (!touchMode) {
+    touchControlsEl.classList.add('hidden');
+    joyX = 0; joyY = 0; touchJump = false;
+  } else if (touchPlaying) {
+    touchControlsEl.classList.remove('hidden');
+  }
+}
+
+if (btnTouchToggle) {
+  btnTouchToggle.addEventListener('click', () => {
+    touchMode = !touchMode;
+    if (touchMode) {
+      if (document.pointerLockElement) document.exitPointerLock?.();
+      touchPlaying = true;
+      pauseOverlay.classList.add('hidden');
+      crosshairWrap.classList.remove('hidden');
+    } else {
+      touchPlaying = false;
+      crosshairWrap.classList.add('hidden');
+      pauseOverlay.classList.remove('hidden');
+    }
+    updateTouchToggleUi();
+  });
+}
+
+touchJoyEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  ensureAudio();
+  joyPointerId = e.pointerId;
+  touchJoyEl.setPointerCapture(e.pointerId);
+  const rect = touchJoyEl.getBoundingClientRect();
+  joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  updateJoystick(e.clientX, e.clientY);
+});
+
+touchJoyEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joyPointerId) return;
+  e.preventDefault();
+  updateJoystick(e.clientX, e.clientY);
+});
+
+function resetJoystick(e) {
+  if (e.pointerId !== joyPointerId) return;
+  joyPointerId = null;
+  joyX = 0;
+  joyY = 0;
+  touchKnobEl.style.transform = 'translate(-50%, -50%)';
+}
+touchJoyEl.addEventListener('pointerup', resetJoystick);
+touchJoyEl.addEventListener('pointercancel', resetJoystick);
+
+function updateJoystick(cx, cy) {
+  const maxR = 42;
+  let dx = cx - joyCenter.x;
+  let dy = cy - joyCenter.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  joyX = dx / maxR;
+  joyY = dy / maxR;
+  touchKnobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!touchMode || !touchPlaying || player.dead) return;
+  if (lookPointerId !== null) return;
+  ensureAudio();
+  lookPointerId = e.pointerId;
+  lookLast = { x: e.clientX, y: e.clientY };
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!touchMode || e.pointerId !== lookPointerId) return;
+  const dx = e.clientX - lookLast.x;
+  const dy = e.clientY - lookLast.y;
+  lookLast = { x: e.clientX, y: e.clientY };
+  yaw -= dx * 0.0055;
+  pitch = Math.max(-1.48, Math.min(1.48, pitch - dy * 0.0055));
+});
+
+function endLook(e) {
+  if (e.pointerId === lookPointerId) lookPointerId = null;
+}
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+
+const btnTouchJump = document.getElementById('btn-touch-jump');
+btnTouchJump.addEventListener('pointerdown', (e) => { e.preventDefault(); ensureAudio(); touchJump = true; });
+btnTouchJump.addEventListener('pointerup', () => { touchJump = false; });
+btnTouchJump.addEventListener('pointercancel', () => { touchJump = false; });
+btnTouchJump.addEventListener('pointerleave', () => { touchJump = false; });
+
+const btnTouchMine = document.getElementById('btn-touch-mine');
+btnTouchMine.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  ensureAudio();
+  if (player.dead) return;
+  swingTimer = 0.16;
+  const mob = getCrosshairMobHit();
+  if (mob) hitMob(mob);
+  else isMining = true;
+});
+btnTouchMine.addEventListener('pointerup', () => { isMining = false; });
+btnTouchMine.addEventListener('pointercancel', () => { isMining = false; });
+btnTouchMine.addEventListener('pointerleave', () => { isMining = false; });
+
+document.getElementById('btn-touch-place').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  ensureAudio();
+  if (!player.dead) handleRightClick();
+});
+
+document.getElementById('btn-touch-chat').addEventListener('click', () => openChat());
+document.getElementById('btn-touch-pause').addEventListener('click', () => {
+  unlockPointer();
+  pauseOverlay.classList.remove('hidden');
+});
+
+updateTouchToggleUi();
 
 function init() {
   let loaded = false;
