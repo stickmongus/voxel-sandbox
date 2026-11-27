@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voxel Sandbox</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+
+  <div id="crosshair" class="hidden">+</div>
+
+  <header id="topbar">
+    <div class="brand">
+      <strong>Voxel Sandbox</strong>
+      <span id="block-count">0 blocks</span>
+    </div>
+    <div class="actions">
+      <button id="btn-mode" title="Tab 키로 전환">모드: 오빗</button>
+      <button id="btn-save">저장</button>
+      <button id="btn-load">불러오기</button>
+      <button id="btn-export">JSON 내보내기</button>
+      <button id="btn-reset" class="danger">초기화</button>
+    </div>
+  </header>
+
+  <aside id="help-panel">
+    <div id="help-orbit">
+      <div><strong>클릭</strong> 배치 · <strong>Shift+클릭</strong> 제거</div>
+      <div><strong>좌드래그</strong> 회전 · <strong>우드래그</strong> 이동 · <strong>휠</strong> 줌</div>
+    </div>
+    <div id="help-fps" class="hidden">
+      <div><strong>화면 클릭</strong> 시점 잠금 · <strong>ESC</strong> 해제</div>
+      <div><strong>WASD</strong> 이동 · <strong>Space/Shift</strong> 상하 · <strong>좌/우클릭</strong> 제거/배치</div>
+    </div>
+  </aside>
+
+  <div id="toast" class="hidden"></div>
+
+  <footer id="hotbar"></footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
