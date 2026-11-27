@@ -4,21 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=13" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
   <canvas id="viewport"></canvas>
 
-  <!-- Damage Vignette -->
+  <!-- Damage & Underwater Vignettes -->
   <div id="damage-flash"></div>
+  <div id="underwater-tint"></div>
 
-  <!-- Main Menu -->
+  <!-- Main Menu (Multi-World Save Slots) -->
   <div id="main-menu">
     <div class="menu-card">
       <div class="menu-logo">VOXEL SURVIVAL</div>
-      <p class="subtitle">무한 시드 1인칭 서바이벌 · 바이옴 · 화로/상자/침대 · P2P 멀티플레이</p>
+      <p class="subtitle">무한 시드 1인칭 서바이벌 · 구조물 · 크리퍼/갑옷 · P2P 멀티플레이</p>
+
+      <div id="saved-worlds-list" class="saved-worlds-list hidden"></div>
+
+      <div class="seed-box">
+        <label for="menu-world-name">새 월드 이름</label>
+        <input id="menu-world-name" type="text" maxlength="24" placeholder="예: 나의 서바이벌 월드" />
+      </div>
 
       <div class="seed-box">
         <label for="menu-seed">월드 시드 (숫자 또는 문자)</label>
@@ -31,13 +39,12 @@
       <div class="setting-box">
         <div class="setting-head">
           <label for="menu-render-range">렌더 거리</label>
-          <span id="menu-render-val">4 청크</span>
+          <span id="menu-render-val">5 청크</span>
         </div>
-        <input id="menu-render-range" type="range" min="2" max="8" step="1" value="4" />
+        <input id="menu-render-range" type="range" min="2" max="12" step="1" value="5" />
       </div>
 
       <div class="menu-buttons">
-        <button id="btn-menu-continue" class="success hidden">저장된 월드 이어하기</button>
         <button id="btn-menu-new" class="primary">새 서바이벌 월드 시작</button>
         <button id="btn-menu-mp">멀티플레이 (방 만들기 / 참가)</button>
       </div>
@@ -60,9 +67,9 @@
       <div class="setting-box">
         <div class="setting-head">
           <label for="pause-render-range">렌더 거리</label>
-          <span id="pause-render-val">4 청크</span>
+          <span id="pause-render-val">5 청크</span>
         </div>
-        <input id="pause-render-range" type="range" min="2" max="8" step="1" value="4" />
+        <input id="pause-render-range" type="range" min="2" max="12" step="1" value="5" />
       </div>
 
       <div class="setting-box">
@@ -79,8 +86,8 @@
       </label>
 
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD · Space 점프 · 좌클릭 채굴/공격 · 우클릭 설치/화로/상자/침대 · E 가방 · Q 버리기 · T 채팅</div>
-        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/상호작용/공격 · 길게 눌러 채굴</div>
+        <div><strong>PC</strong>: WASD · Space 점프 · 좌클릭 채굴/공격 · 우클릭 설치/장착/상호작용 · E 가방 · Q 버리기 · T 채팅</div>
+        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/장착/공격 · 길게 눌러 채굴</div>
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">게임으로 돌아가기</button>
@@ -116,7 +123,12 @@
     </div>
   </header>
 
-  <!-- Mobile Touch Controls (Auto-activated on Mobile) -->
+  <!-- Minimap & Bed-Home Compass HUD -->
+  <div id="minimap-wrap" class="hidden" title="미니맵 (노란 점: 침대 집)">
+    <canvas id="minimap-canvas" width="112" height="112"></canvas>
+  </div>
+
+  <!-- Mobile Touch Controls -->
   <div id="touch-controls" class="hidden">
     <div id="touch-joy">
       <div id="touch-knob"></div>
@@ -146,8 +158,12 @@
     </form>
   </section>
 
-  <!-- Survival Status + Hotbar -->
+  <!-- Survival Status (Armor, Oxygen, HP, Hunger) + Hotbar -->
   <footer id="bottom-hud" class="hidden">
+    <div id="extra-bars">
+      <div id="armor-bar" class="stat-row hidden" title="방어력"></div>
+      <div id="oxygen-bar" class="stat-row hidden" title="산소"></div>
+    </div>
     <div id="status-bars">
       <div id="hp-bar" class="stat-row" title="체력"></div>
       <div id="hunger-bar" class="stat-row" title="허기"></div>
@@ -267,6 +283,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>
