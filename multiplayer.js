@@ -1,4 +1,4 @@
-// PeerJS P2P Multiplayer Manager (uses global THREE & window.Peer)
+// PeerJS P2P Multiplayer Manager (Seed + Edits delta sync)
 const ROOM_PREFIX = 'stick-voxel-surv-';
 const AVATAR_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf'];
 
@@ -71,10 +71,10 @@ function createPlayerAvatar(name, colorHex) {
 }
 
 export class MultiplayerManager {
-  constructor({ scene, getWorldSnapshot, applyWorldSnapshot, onRemoteBlockAdd, onRemoteBlockRemove, onChat, onStatusChange }) {
+  constructor({ scene, getWorldSyncData, applyWorldSyncData, onRemoteBlockAdd, onRemoteBlockRemove, onChat, onStatusChange }) {
     this.scene = scene;
-    this.getWorldSnapshot = getWorldSnapshot;
-    this.applyWorldSnapshot = applyWorldSnapshot;
+    this.getWorldSyncData = getWorldSyncData;
+    this.applyWorldSyncData = applyWorldSyncData;
     this.onRemoteBlockAdd = onRemoteBlockAdd;
     this.onRemoteBlockRemove = onRemoteBlockRemove;
     this.onChat = onChat;
@@ -160,7 +160,7 @@ export class MultiplayerManager {
       });
 
       if (this.role === 'host') {
-        conn.send({ type: 'world_sync', blocks: this.getWorldSnapshot() });
+        conn.send({ type: 'world_sync', data: this.getWorldSyncData() });
         for (const [id, rp] of this.remotePlayers.entries()) {
           conn.send({
             type: 'player_join',
@@ -207,7 +207,7 @@ export class MultiplayerManager {
         this.onStatusChange?.({ connected: true, role: this.role, roomCode: this.roomCode, count: this.playerCount });
         if (this.role === 'host') {
           this._broadcast(
-            { type: 'player_join', id: msg.id, name: msg.name, color: msg.color, pos: [0, 6, 0], yaw: 0, pitch: 0 },
+            { type: 'player_join', id: msg.id, name: msg.name, color: msg.color, pos: [0, 12, 0], yaw: 0, pitch: 0 },
             conn.peer
           );
         }
@@ -227,7 +227,7 @@ export class MultiplayerManager {
         break;
       }
       case 'world_sync':
-        this.applyWorldSnapshot(msg.blocks || []);
+        if (msg.data) this.applyWorldSyncData(msg.data);
         break;
       case 'block_add':
         this.onRemoteBlockAdd?.(msg.x, msg.y, msg.z, msg.blockType);
@@ -255,7 +255,7 @@ export class MultiplayerManager {
     }
   }
 
-  _upsertRemotePlayer(id, name, color, pos = [0, 6, 0], yaw = 0, pitch = 0) {
+  _upsertRemotePlayer(id, name, color, pos = [0, 12, 0], yaw = 0, pitch = 0) {
     if (this.remotePlayers.has(id)) return;
     const mesh = createPlayerAvatar(name || 'Player', color || pickColor(id));
     mesh.position.set(pos[0], pos[1], pos[2]);
@@ -293,7 +293,7 @@ export class MultiplayerManager {
 
   sendWorldSync() {
     if (this.isConnected && this.role === 'host') {
-      this._broadcast({ type: 'world_sync', blocks: this.getWorldSnapshot() });
+      this._broadcast({ type: 'world_sync', data: this.getWorldSyncData() });
     }
   }
 
