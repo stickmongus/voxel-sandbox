@@ -1,29 +1,38 @@
 import { MultiplayerManager } from './multiplayer.js?v=4';
 
-const STORAGE_KEY = 'voxel-survival-inf-v6';
+const STORAGE_KEY = 'voxel-survival-inf-v7';
+const SETTINGS_KEY = 'voxel-survival-settings-v7';
 const CHUNK_SIZE = 16;
-const RENDER_RADIUS = 2; // 5x5 chunks = 80x80 blocks loaded around player, streaming infinitely
-const SEA_LEVEL = 5;
+const MAX_Y = 48; // Deep underground (y=0..47)
+const SEA_LEVEL = 24;
 
 // --- Block & Item Definitions ---
 const BLOCK_DEFS = {
-  grass:   { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true },
-  dirt:    { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true },
-  stone:   { name: '돌', base: '#7c8594', accent: '#606978', hardness: 1.5, pickaxe: true, drop: 'stone', solid: true },
-  coal:    { name: '석탄 광석', base: '#7c8594', accent: '#1e293b', ore: true, hardness: 1.8, pickaxe: true, drop: 'coal', solid: true },
-  iron:    { name: '철 광석', base: '#7c8594', accent: '#e2a378', ore: true, hardness: 2.1, pickaxe: true, drop: 'iron', solid: true },
-  diamond: { name: '다이아몬드 광석', base: '#7c8594', accent: '#38bdf8', ore: true, hardness: 2.8, pickaxe: true, drop: 'diamond', solid: true },
-  log:     { name: '원목', base: '#6b4423', accent: '#4a2e16', hardness: 0.9, drop: 'log', solid: true },
-  leaves:  { name: '나뭇잎', base: '#2e7d32', accent: '#1b5e20', hardness: 0.25, drop: 'leaves', solid: true },
-  plank:   { name: '판자', base: '#c4935a', accent: '#9e703c', hardness: 0.7, drop: 'plank', solid: true },
-  sand:    { name: '모래', base: '#e2c779', accent: '#c9ae60', hardness: 0.4, gravity: true, drop: 'sand', solid: true },
-  snow:    { name: '눈', base: '#f1f5f9', accent: '#cbd5e1', hardness: 0.35, drop: 'snow', solid: true },
-  torch:   { name: '횃불 블록', base: '#fde047', accent: '#f59e0b', emissive: '#f59e0b', hardness: 0.2, drop: 'torch', solid: true },
-  water:   { name: '물', base: '#2563eb', accent: '#3b82f6', transparent: true, opacity: 0.62, hardness: Infinity, drop: null, solid: false },
-  bedrock: { name: '기반암', base: '#334155', accent: '#0f172a', hardness: Infinity, drop: null, solid: true },
+  grass:     { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true },
+  dirt:      { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true },
+  stone:     { name: '돌', base: '#7c8594', accent: '#606978', hardness: 1.5, pickaxe: true, drop: 'stone', solid: true },
+  deepslate: { name: '심층암', base: '#475569', accent: '#334155', hardness: 2.2, pickaxe: true, drop: 'stone', solid: true },
+  coal:      { name: '석탄 광석', base: '#7c8594', accent: '#1e293b', ore: true, hardness: 1.8, pickaxe: true, drop: 'coal', solid: true },
+  iron:      { name: '철 광석', base: '#7c8594', accent: '#e2a378', ore: true, hardness: 2.1, pickaxe: true, drop: 'iron', solid: true },
+  diamond:   { name: '다이아몬드 광석', base: '#475569', accent: '#38bdf8', ore: true, hardness: 2.8, pickaxe: true, drop: 'diamond', solid: true },
+  log:       { name: '원목', base: '#6b4423', accent: '#4a2e16', hardness: 0.9, drop: 'log', solid: true },
+  leaves:    { name: '나뭇잎', base: '#2e7d32', accent: '#1b5e20', hardness: 0.25, drop: 'leaves', solid: true },
+  plank:     { name: '판자', base: '#c4935a', accent: '#9e703c', hardness: 0.7, drop: 'plank', solid: true },
+  sand:      { name: '모래', base: '#e2c779', accent: '#c9ae60', hardness: 0.4, gravity: true, drop: 'sand', solid: true },
+  snow:      { name: '눈', base: '#f1f5f9', accent: '#cbd5e1', hardness: 0.35, drop: 'snow', solid: true },
+  torch:     { name: '횃불 블록', base: '#fde047', accent: '#f59e0b', emissive: '#f59e0b', hardness: 0.2, drop: 'torch', solid: true },
+  water:     { name: '물', base: '#2563eb', accent: '#3b82f6', transparent: true, opacity: 0.62, hardness: Infinity, drop: null, solid: false },
+  bedrock:   { name: '기반암', base: '#1e293b', accent: '#090d16', hardness: Infinity, drop: null, solid: true },
 };
 
 const BLOCK_KEYS = Object.keys(BLOCK_DEFS);
+const BLOCK_ID = {};
+const ID_TO_BLOCK = [null];
+BLOCK_KEYS.forEach((k, idx) => {
+  BLOCK_ID[k] = idx + 1;
+  ID_TO_BLOCK[idx + 1] = k;
+});
+const WATER_ID = BLOCK_ID.water;
 
 const ITEM_DEFS = {
   dirt:    { name: '흙', kind: 'block', block: 'dirt' },
@@ -100,6 +109,15 @@ function fbm2D(x, z, seed) {
   );
 }
 
+function isCaveAt(wx, wy, wz, seed) {
+  if (wy < 3 || wy > SEA_LEVEL - 3) return false;
+  const s = (seed & 1023) * 0.013;
+  const v =
+    Math.sin(wx * 0.14 + s) * Math.cos(wz * 0.14 - s) +
+    Math.sin(wy * 0.22 + wx * 0.08) * Math.cos(wz * 0.11 + wy * 0.15);
+  return v > 1.28;
+}
+
 function getColumnInfo(wx, wz, seed) {
   const biomeVal = valueNoise2D(wx * 0.012, wz * 0.012, seed + 777);
   const n = fbm2D(wx, wz, seed);
@@ -107,15 +125,15 @@ function getColumnInfo(wx, wz, seed) {
   let biome = 'plains';
   if (biomeVal < 0.28) {
     biome = 'desert';
-    h = Math.max(3, Math.round(4 + n * 5));
+    h = Math.max(SEA_LEVEL - 1, Math.round(SEA_LEVEL - 1 + n * 5));
   } else if (biomeVal > 0.72) {
     biome = 'mountain';
-    h = Math.max(4, Math.round(4 + Math.pow(n, 1.35) * 16));
+    h = Math.max(SEA_LEVEL, Math.round(SEA_LEVEL + Math.pow(n, 1.3) * 15));
   } else {
     biome = biomeVal > 0.48 ? 'forest' : 'plains';
-    h = Math.max(2, Math.round(2.5 + n * 10));
+    h = Math.max(SEA_LEVEL - 3, Math.round(SEA_LEVEL - 3 + n * 10));
   }
-  return { h, biome };
+  return { h: Math.min(MAX_Y - 8, h), biome };
 }
 
 // --- Web Audio API SFX ---
@@ -186,6 +204,21 @@ function playSfx(kind) {
   }
 }
 
+// --- Automatic Mobile Detection & Settings ---
+let isMobile = Boolean(
+  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+  ('ontouchstart' in window && navigator.maxTouchPoints > 0)
+);
+
+let renderRadius = isMobile ? 2 : 3;
+try {
+  const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 6) {
+    renderRadius = savedSettings.renderRadius;
+  }
+} catch {}
+
 // --- Three.js Scene ---
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -195,9 +228,9 @@ renderer.shadowMap.enabled = false;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
-scene.fog = new THREE.Fog('#87ceeb', 22, 54);
+scene.fog = new THREE.Fog('#87ceeb', 24, 64);
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 72);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 120);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -205,16 +238,30 @@ const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#475569', 0.85);
 scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight('#ffffff', 1.1);
-sunLight.position.set(28, 48, 24);
+sunLight.position.set(28, 64, 24);
 scene.add(sunLight);
 
-// --- Automatic Mobile Detection & App State ---
-let isMobile = Boolean(
-  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
-  ('ontouchstart' in window && navigator.maxTouchPoints > 0)
-);
+function applyRenderDistance(newRadius) {
+  renderRadius = Math.max(2, Math.min(6, Math.round(newRadius)));
+  const viewDist = (renderRadius + 0.6) * CHUNK_SIZE;
+  scene.fog.near = Math.max(16, viewDist * 0.45);
+  scene.fog.far = viewDist;
+  camera.far = viewDist + 24;
+  camera.updateProjectionMatrix();
+  lastCenterChunkKey = '';
 
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ renderRadius }));
+  } catch {}
+
+  const label = `${renderRadius} 청크 (${(renderRadius * 2 + 1) * CHUNK_SIZE}m)`;
+  if (menuRenderRange) menuRenderRange.value = String(renderRadius);
+  if (menuRenderVal) menuRenderVal.textContent = label;
+  if (pauseRenderRange) pauseRenderRange.value = String(renderRadius);
+  if (pauseRenderVal) pauseRenderVal.textContent = label;
+}
+
+// --- App State ---
 let inMainMenu = true;
 let isLocked = false;
 let touchPlaying = false;
@@ -357,7 +404,7 @@ heldMesh.visible = false;
 camera.add(heldMesh);
 let swingTimer = 0;
 
-// --- Infinite Chunk Engine (16x16 Chunks, Streamed Around Player) ---
+// --- High-Speed Uint8Array Infinite Chunk Engine (16 x 48 x 16) ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
 const dummyObj = new THREE.Object3D();
 const chunks = new Map();
@@ -376,28 +423,42 @@ scene.add(highlightMesh);
 const keyOf = (x, y, z) => `${x},${y},${z}`;
 const chunkCoord = (v) => Math.floor(v / CHUNK_SIZE);
 const chunkKeyOf = (cx, cz) => `${cx},${cz}`;
+const localIdx = (lx, y, lz) => (y << 8) | (lz << 4) | lx;
+
+function getBlockId(x, y, z) {
+  if (y < 0) return BLOCK_ID.bedrock;
+  if (y >= MAX_Y) return 0;
+  const cx = chunkCoord(x), cz = chunkCoord(z);
+  const c = chunks.get(chunkKeyOf(cx, cz));
+  if (c) {
+    const lx = x - cx * CHUNK_SIZE;
+    const lz = z - cz * CHUNK_SIZE;
+    return c.data[localIdx(lx, y, lz)];
+  }
+  const k = keyOf(x, y, z);
+  if (worldEdits.has(k)) {
+    const t = worldEdits.get(k);
+    return t ? (BLOCK_ID[t] || 0) : 0;
+  }
+  const { h } = getColumnInfo(x, z, worldSeed);
+  if (y === 0) return BLOCK_ID.bedrock;
+  if (y <= h) return isCaveAt(x, y, z, worldSeed) ? 0 : BLOCK_ID.stone;
+  if (y <= SEA_LEVEL) return WATER_ID;
+  return 0;
+}
 
 function getBlock(x, y, z) {
-  if (y < 0) return 'bedrock';
-  const k = keyOf(x, y, z);
-  if (worldEdits.has(k)) return worldEdits.get(k);
-  const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
-  if (c) return c.blocks.get(k) || null;
-  const { h } = getColumnInfo(x, z, worldSeed);
-  if (y === 0) return 'bedrock';
-  if (y <= h) return 'stone';
-  if (y <= SEA_LEVEL) return 'water';
-  return null;
+  return ID_TO_BLOCK[getBlockId(x, y, z)] || null;
 }
 
 const isSolidBlock = (x, y, z) => {
   const t = getBlock(x, y, z);
   return Boolean(t && BLOCK_DEFS[t]?.solid);
 };
-const isWaterAt = (x, y, z) => getBlock(x, y, z) === 'water';
+const isWaterAt = (x, y, z) => getBlockId(x, y, z) === WATER_ID;
 
 function generateChunkData(cx, cz) {
-  const blocks = new Map();
+  const data = new Uint8Array(CHUNK_SIZE * MAX_Y * CHUNK_SIZE);
   const x0 = cx * CHUNK_SIZE;
   const z0 = cz * CHUNK_SIZE;
 
@@ -407,56 +468,66 @@ function generateChunkData(cx, cz) {
       const wz = z0 + lz;
       const { h, biome } = getColumnInfo(wx, wz, worldSeed);
 
-      blocks.set(keyOf(wx, 0, wz), 'bedrock');
+      data[localIdx(lx, 0, lz)] = BLOCK_ID.bedrock;
+
       for (let y = 1; y < h; y++) {
-        let type = 'stone';
-        if (y >= h - 2 && h > SEA_LEVEL) {
-          type = biome === 'desert' ? 'sand' : 'dirt';
+        if (isCaveAt(wx, y, wz, worldSeed)) continue;
+        let id = y <= 7 ? BLOCK_ID.deepslate : BLOCK_ID.stone;
+        if (y >= h - 3 && h > SEA_LEVEL) {
+          id = biome === 'desert' ? BLOCK_ID.sand : BLOCK_ID.dirt;
         } else {
           const oreH = hash2(wx * 31 + y * 17, wz * 23 + y * 11, worldSeed + 555);
-          if (y <= 2 && oreH < 0.045) type = 'diamond';
-          else if (y <= 6 && oreH < 0.11) type = 'iron';
-          else if (oreH < 0.19) type = 'coal';
+          if (y <= 7 && oreH < 0.04) id = BLOCK_ID.diamond;
+          else if (y <= 18 && oreH < 0.085) id = BLOCK_ID.iron;
+          else if (oreH < 0.145) id = BLOCK_ID.coal;
         }
-        blocks.set(keyOf(wx, y, wz), type);
+        data[localIdx(lx, y, lz)] = id;
       }
 
-      let topType = 'grass';
-      if (h <= SEA_LEVEL + 1 || biome === 'desert') topType = 'sand';
-      else if (h >= 15) topType = 'snow';
-      blocks.set(keyOf(wx, h, wz), topType);
+      let topId = BLOCK_ID.grass;
+      if (h <= SEA_LEVEL + 1 || biome === 'desert') topId = BLOCK_ID.sand;
+      else if (h >= SEA_LEVEL + 10) topId = BLOCK_ID.snow;
+      data[localIdx(lx, h, lz)] = topId;
 
       if (h < SEA_LEVEL) {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) {
-          blocks.set(keyOf(wx, wy, wz), 'water');
+          data[localIdx(lx, wy, lz)] = WATER_ID;
         }
       }
 
       if (
         lx >= 2 && lx <= CHUNK_SIZE - 3 &&
         lz >= 2 && lz <= CHUNK_SIZE - 3 &&
-        biome !== 'desert' && h > SEA_LEVEL + 1 && h < 14 &&
+        biome !== 'desert' && h > SEA_LEVEL + 1 && h < SEA_LEVEL + 10 &&
         (Math.abs(wx) > 2 || Math.abs(wz) > 2)
       ) {
         const treeChance = biome === 'forest' ? 0.032 : 0.011;
         const r = hash2(wx, wz, worldSeed + 999);
         if (r < treeChance) {
           const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
-          for (let dy = 1; dy <= trunkH; dy++) blocks.set(keyOf(wx, h + dy, wz), 'log');
+          for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) {
+            data[localIdx(lx, h + dy, lz)] = BLOCK_ID.log;
+          }
           for (let dx = -2; dx <= 2; dx++) {
             for (let dz = -2; dz <= 2; dz++) {
               for (let ly = trunkH; ly <= trunkH + 1; ly++) {
                 if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
                 if (dx === 0 && dz === 0 && ly === trunkH) continue;
-                const tk = keyOf(wx + dx, h + ly, wz + dz);
-                if (!blocks.has(tk)) blocks.set(tk, 'leaves');
+                const ty = h + ly;
+                if (ty < MAX_Y) {
+                  const idx = localIdx(lx + dx, ty, lz + dz);
+                  if (data[idx] === 0) data[idx] = BLOCK_ID.leaves;
+                }
               }
             }
           }
-          for (let dx = -1; dx <= 1; dx++) {
-            for (let dz = -1; dz <= 1; dz++) {
-              const tk = keyOf(wx + dx, h + trunkH + 2, wz + dz);
-              if (!blocks.has(tk)) blocks.set(tk, 'leaves');
+          const topY = h + trunkH + 2;
+          if (topY < MAX_Y) {
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dz = -1; dz <= 1; dz++) {
+                const idx = localIdx(lx + dx, topY, lz + dz);
+                if (data[idx] === 0) data[idx] = BLOCK_ID.leaves;
+              }
             }
           }
         }
@@ -466,34 +537,13 @@ function generateChunkData(cx, cz) {
 
   for (const [k, t] of worldEdits.entries()) {
     const parts = k.split(',');
-    const ex = Number(parts[0]), ez = Number(parts[2]);
-    if (chunkCoord(ex) === cx && chunkCoord(ez) === cz) {
-      if (t === null) blocks.delete(k);
-      else blocks.set(k, t);
+    const ex = Number(parts[0]), ey = Number(parts[1]), ez = Number(parts[2]);
+    if (ey >= 0 && ey < MAX_Y && chunkCoord(ex) === cx && chunkCoord(ez) === cz) {
+      data[localIdx(ex - x0, ey, ez - z0)] = t ? (BLOCK_ID[t] || 0) : 0;
     }
   }
 
-  return { cx, cz, blocks, meshes: [], dirty: true };
-}
-
-const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-function isExposedInChunk(chunk, x, y, z, type) {
-  if (type === 'water') {
-    const upK = keyOf(x, y + 1, z);
-    return !chunk.blocks.has(upK) && !worldEdits.get(upK);
-  }
-  for (let i = 0; i < 6; i++) {
-    const nx = x + DIRS[i][0], ny = y + DIRS[i][1], nz = z + DIRS[i][2];
-    const nk = keyOf(nx, ny, nz);
-    let nb;
-    if (chunkCoord(nx) === chunk.cx && chunkCoord(nz) === chunk.cz) {
-      nb = chunk.blocks.get(nk) || null;
-    } else {
-      nb = getBlock(nx, ny, nz);
-    }
-    if (!nb || nb === 'water') return true;
-  }
-  return false;
+  return { cx, cz, data, meshes: [], dirty: true };
 }
 
 function buildChunkMeshes(chunk) {
@@ -503,19 +553,52 @@ function buildChunkMeshes(chunk) {
   }
   chunk.meshes.length = 0;
 
-  const buckets = new Map();
-  for (const id of BLOCK_KEYS) buckets.set(id, []);
+  const buckets = Array.from({ length: BLOCK_KEYS.length + 1 }, () => []);
+  const data = chunk.data;
+  const x0 = chunk.cx * CHUNK_SIZE;
+  const z0 = chunk.cz * CHUNK_SIZE;
 
-  for (const [k, type] of chunk.blocks.entries()) {
-    const parts = k.split(',');
-    const x = Number(parts[0]), y = Number(parts[1]), z = Number(parts[2]);
-    if (!isExposedInChunk(chunk, x, y, z, type)) continue;
-    buckets.get(type)?.push(x, y, z);
+  for (let y = 0; y < MAX_Y; y++) {
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = z0 + lz;
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        const id = data[localIdx(lx, y, lz)];
+        if (id === 0) continue;
+        const wx = x0 + lx;
+
+        let exposed = false;
+        if (id === WATER_ID) {
+          exposed = y + 1 >= MAX_Y || data[localIdx(lx, y + 1, lz)] === 0;
+        } else {
+          const up = y + 1 >= MAX_Y ? 0 : data[localIdx(lx, y + 1, lz)];
+          const dn = y === 0 ? BLOCK_ID.bedrock : data[localIdx(lx, y - 1, lz)];
+          const px = lx < 15 ? data[localIdx(lx + 1, y, lz)] : getBlockId(wx + 1, y, wz);
+          const nx = lx > 0 ? data[localIdx(lx - 1, y, lz)] : getBlockId(wx - 1, y, wz);
+          const pz = lz < 15 ? data[localIdx(lx, y, lz + 1)] : getBlockId(wx, y, wz + 1);
+          const nz = lz > 0 ? data[localIdx(lx, y, lz - 1)] : getBlockId(wx, y, wz - 1);
+
+          if (
+            up === 0 || up === WATER_ID ||
+            dn === 0 || dn === WATER_ID ||
+            px === 0 || px === WATER_ID ||
+            nx === 0 || nx === WATER_ID ||
+            pz === 0 || pz === WATER_ID ||
+            nz === 0 || nz === WATER_ID
+          ) {
+            exposed = true;
+          }
+        }
+
+        if (exposed) buckets[id].push(wx, y, wz);
+      }
+    }
   }
 
-  for (const [type, coords] of buckets.entries()) {
+  for (let id = 1; id < buckets.length; id++) {
+    const coords = buckets[id];
     const count = coords.length / 3;
     if (count === 0) continue;
+    const type = ID_TO_BLOCK[id];
     const im = new THREE.InstancedMesh(blockGeo, blockMaterials.get(type), count);
     for (let i = 0; i < count; i++) {
       dummyObj.position.set(coords[i * 3], coords[i * 3 + 1], coords[i * 3 + 2]);
@@ -551,8 +634,8 @@ function markChunkAndNeighborsDirty(x, z) {
   const cx = chunkCoord(x), cz = chunkCoord(z);
   const c = chunks.get(chunkKeyOf(cx, cz));
   if (c) c.dirty = true;
-  const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
-  const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  const lx = x - cx * CHUNK_SIZE;
+  const lz = z - cz * CHUNK_SIZE;
   if (lx === 0) { const n = chunks.get(chunkKeyOf(cx - 1, cz)); if (n) n.dirty = true; }
   if (lx === CHUNK_SIZE - 1) { const n = chunks.get(chunkKeyOf(cx + 1, cz)); if (n) n.dirty = true; }
   if (lz === 0) { const n = chunks.get(chunkKeyOf(cx, cz - 1)); if (n) n.dirty = true; }
@@ -562,19 +645,19 @@ function markChunkAndNeighborsDirty(x, z) {
 function streamChunksAround(px, pz, maxBuildPerFrame = 2) {
   const pcx = chunkCoord(Math.round(px));
   const pcz = chunkCoord(Math.round(pz));
-  const centerKey = chunkKeyOf(pcx, pcz);
+  const centerKey = `${pcx},${pcz},${renderRadius}`;
 
   if (centerKey !== lastCenterChunkKey) {
     lastCenterChunkKey = centerKey;
     for (const [k, c] of chunks.entries()) {
-      if (Math.abs(c.cx - pcx) > RENDER_RADIUS + 1 || Math.abs(c.cz - pcz) > RENDER_RADIUS + 1) {
+      if (Math.abs(c.cx - pcx) > renderRadius + 1 || Math.abs(c.cz - pcz) > renderRadius + 1) {
         unloadChunk(k);
       }
     }
   }
 
   let built = 0;
-  for (let r = 0; r <= RENDER_RADIUS && built < maxBuildPerFrame; r++) {
+  for (let r = 0; r <= renderRadius && built < maxBuildPerFrame; r++) {
     for (let dx = -r; dx <= r && built < maxBuildPerFrame; dx++) {
       for (let dz = -r; dz <= r && built < maxBuildPerFrame; dz++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
@@ -606,9 +689,19 @@ function startFalling(x, y, z, type) {
   fallingBlocks.push({ mesh, type, x, z, targetY: landingY, vy: 0 });
 }
 
+function writeChunkBlock(x, y, z, type) {
+  if (y < 0 || y >= MAX_Y) return;
+  const cx = chunkCoord(x), cz = chunkCoord(z);
+  const c = chunks.get(chunkKeyOf(cx, cz));
+  if (c) {
+    c.data[localIdx(x - cx * CHUNK_SIZE, y, z - cz * CHUNK_SIZE)] = type ? (BLOCK_ID[type] || 0) : 0;
+  }
+  markChunkAndNeighborsDirty(x, z);
+}
+
 function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broadcast = false, recordEdit = true } = {}) {
   x = Math.round(x);
-  y = Math.max(1, Math.round(y));
+  y = Math.max(1, Math.min(MAX_Y - 1, Math.round(y)));
   z = Math.round(z);
   if (!BLOCK_DEFS[type]) return false;
   const existing = getBlock(x, y, z);
@@ -622,24 +715,18 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
     return true;
   }
 
-  const k = keyOf(x, y, z);
-  if (recordEdit) worldEdits.set(k, type);
-  const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
-  if (c) c.blocks.set(k, type);
-  markChunkAndNeighborsDirty(x, z);
+  if (recordEdit) worldEdits.set(keyOf(x, y, z), type);
+  writeChunkBlock(x, y, z, type);
   return true;
 }
 
 function triggerColumnGravity(x, startY, z) {
   let y = startY;
-  while (true) {
+  while (y < MAX_Y) {
     const t = getBlock(x, y, z);
     if (!t || !BLOCK_DEFS[t]?.gravity) break;
-    const k = keyOf(x, y, z);
-    worldEdits.set(k, null);
-    const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
-    if (c) c.blocks.delete(k);
-    markChunkAndNeighborsDirty(x, z);
+    worldEdits.set(keyOf(x, y, z), null);
+    writeChunkBlock(x, y, z, null);
     startFalling(x, y, z, t);
     y++;
   }
@@ -649,11 +736,8 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
   const t = getBlock(x, y, z);
   if (!t || t === 'bedrock' || t === 'water') return false;
 
-  const k = keyOf(x, y, z);
-  if (recordEdit) worldEdits.set(k, null);
-  const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
-  if (c) c.blocks.delete(k);
-  markChunkAndNeighborsDirty(x, z);
+  if (recordEdit) worldEdits.set(keyOf(x, y, z), null);
+  writeChunkBlock(x, y, z, null);
 
   if (withSound) playSfx('break');
   if (broadcast) mp.sendBlockRemove(x, y, z);
@@ -662,7 +746,7 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
 }
 
 function surfaceHeightAt(x, z) {
-  for (let y = 26; y >= 0; y--) {
+  for (let y = MAX_Y - 1; y >= 0; y--) {
     if (isSolidBlock(x, y, z)) return y + 1;
   }
   return SEA_LEVEL + 2;
@@ -705,13 +789,13 @@ function applyWorldSyncData(data) {
 
 // --- Survival Player State & Inventory ---
 const player = {
-  pos: new THREE.Vector3(0, 12, 0),
+  pos: new THREE.Vector3(0, SEA_LEVEL + 8, 0),
   vel: new THREE.Vector3(0, 0, 0),
   halfW: 0.3,
   height: 1.75,
   eyeHeight: 1.56,
   grounded: false,
-  fallStartY: 12,
+  fallStartY: SEA_LEVEL + 8,
   walkPhase: 0,
   hp: 20,
   maxHp: 20,
@@ -730,7 +814,7 @@ function resetStarterInventory() {
   inventory.fill(null);
   addItem('wood_pick', 1);
   addItem('apple', 3);
-  addItem('torch', 6);
+  addItem('torch', 8);
 }
 
 function addItem(id, count = 1) {
@@ -781,10 +865,14 @@ function consumeSelectedSlot(amount = 1) {
   renderHotbar();
 }
 
-// --- Survival HUD Elements ---
+// --- HUD & Menu DOM ---
 const mainMenuEl = document.getElementById('main-menu');
 const menuSeedInput = document.getElementById('menu-seed');
 const menuDeviceHint = document.getElementById('menu-device-hint');
+const menuRenderRange = document.getElementById('menu-render-range');
+const menuRenderVal = document.getElementById('menu-render-val');
+const pauseRenderRange = document.getElementById('pause-render-range');
+const pauseRenderVal = document.getElementById('pause-render-val');
 const btnContinue = document.getElementById('btn-menu-continue');
 const topbarEl = document.getElementById('topbar');
 const bottomHudEl = document.getElementById('bottom-hud');
@@ -799,6 +887,9 @@ const deathReasonEl = document.getElementById('death-reason');
 const timeBadgeEl = document.getElementById('time-badge');
 const coordsBadgeEl = document.getElementById('coords-badge');
 const seedBadgeEl = document.getElementById('seed-badge');
+
+menuRenderRange.addEventListener('input', (e) => applyRenderDistance(Number(e.target.value)));
+pauseRenderRange.addEventListener('input', (e) => applyRenderDistance(Number(e.target.value)));
 
 function updateDeviceHint() {
   if (!menuDeviceHint) return;
@@ -1599,9 +1690,9 @@ window.addEventListener('resize', () => {
 function updatePlayer(dt) {
   if (inMainMenu) {
     menuOrbitAngle += dt * 0.14;
-    const r = 18;
-    camera.position.set(Math.cos(menuOrbitAngle) * r, 16, Math.sin(menuOrbitAngle) * r);
-    camera.lookAt(0, 7, 0);
+    const r = 20;
+    camera.position.set(Math.cos(menuOrbitAngle) * r, SEA_LEVEL + 16, Math.sin(menuOrbitAngle) * r);
+    camera.lookAt(0, SEA_LEVEL + 5, 0);
     return;
   }
   if (player.dead) return;
@@ -1734,7 +1825,7 @@ function updatePlayer(dt) {
   mp.sendLocalPlayerState(player.pos, yaw, pitch, performance.now());
 }
 
-// --- Mobile Touch Controls (Auto-activated on Mobile) ---
+// --- Mobile Touch Controls ---
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoyEl = document.getElementById('touch-joy');
 const touchKnobEl = document.getElementById('touch-knob');
@@ -1866,11 +1957,8 @@ function animate() {
     fb.mesh.position.y -= fb.vy * dt;
     if (fb.mesh.position.y <= fb.targetY) {
       scene.remove(fb.mesh);
-      const k = keyOf(fb.x, fb.targetY, fb.z);
-      worldEdits.set(k, fb.type);
-      const c = chunks.get(chunkKeyOf(chunkCoord(fb.x), chunkCoord(fb.z)));
-      if (c) c.blocks.set(k, fb.type);
-      markChunkAndNeighborsDirty(fb.x, fb.z);
+      worldEdits.set(keyOf(fb.x, fb.targetY, fb.z), fb.type);
+      writeChunkBlock(fb.x, fb.targetY, fb.z, fb.type);
       fallingBlocks.splice(i, 1);
     }
   }
@@ -1880,6 +1968,7 @@ function animate() {
 
 // --- Init ---
 function init() {
+  applyRenderDistance(renderRadius);
   updateDeviceHint();
   refreshContinueButton();
   menuSeedInput.value = String(Math.floor(10000 + Math.random() * 899999));

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -14,7 +14,7 @@
   <!-- Damage Vignette -->
   <div id="damage-flash"></div>
 
-  <!-- Main Menu (Title Screen over live 3D world) -->
+  <!-- Main Menu -->
   <div id="main-menu">
     <div class="menu-card">
       <div class="menu-logo">VOXEL SURVIVAL</div>
@@ -26,6 +26,14 @@
           <input id="menu-seed" type="text" maxlength="24" placeholder="비워두면 랜덤 생성" />
           <button id="btn-seed-random" title="랜덤 시드">🎲 랜덤</button>
         </div>
+      </div>
+
+      <div class="setting-box">
+        <div class="setting-head">
+          <label for="menu-render-range">렌더 거리</label>
+          <span id="menu-render-val">3 청크</span>
+        </div>
+        <input id="menu-render-range" type="range" min="2" max="6" step="1" value="3" />
       </div>
 
       <div class="menu-buttons">
@@ -48,6 +56,15 @@
   <div id="pause-overlay" class="hidden">
     <div class="pause-card">
       <h1>일시정지</h1>
+
+      <div class="setting-box">
+        <div class="setting-head">
+          <label for="pause-render-range">렌더 거리</label>
+          <span id="pause-render-val">3 청크</span>
+        </div>
+        <input id="pause-render-range" type="range" min="2" max="6" step="1" value="3" />
+      </div>
+
       <div class="pause-controls">
         <div><strong>PC</strong>: WASD 이동 · Space 점프/수영 · 좌/우클릭 채굴/설치 · E 제작 · T 채팅</div>
         <div><strong>모바일</strong>: 왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 점프/채굴/설치</div>
@@ -73,7 +90,7 @@
   <header id="topbar" class="hidden">
     <div class="panel-group brand">
       <span id="time-badge" class="badge">☀️ 낮 (1일차)</span>
-      <span id="coords-badge" class="badge coords">X:0 Y:0 Z:0</span>
+      <span id="coords-badge" class="badge coords">X:0 Y:25 Z:0</span>
       <span id="seed-badge" class="badge seed">시드: 1337</span>
       <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
@@ -183,6 +200,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>
