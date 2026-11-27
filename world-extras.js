@@ -1,4 +1,4 @@
-// --- v13.1 Extras: Voxel Sky, 3D Dropped Items (cached materials), Minimap/Compass, Multi-World Store ---
+// --- v13.2 Extras: Voxel Sky, 3D Dropped Items (cached materials + cave floor), Cached Minimap/Compass, Multi-World Store ---
 
 export function createSkySystem(scene) {
   const skyGroup = new THREE.Group();
@@ -110,7 +110,7 @@ export function createDropSystem(scene) {
       for (const d of drops) scene.remove(d.mesh);
       drops.length = 0;
     },
-    update(dt, playerPos, surfaceHeightAt, onPickup) {
+    update(dt, playerPos, floorHeightBelow, onPickup) {
       for (let i = drops.length - 1; i >= 0; i--) {
         const d = drops[i];
         d.age += dt;
@@ -120,7 +120,7 @@ export function createDropSystem(scene) {
           continue;
         }
 
-        const floorY = surfaceHeightAt(Math.round(d.pos.x), Math.round(d.pos.z)) - 0.3;
+        const floorY = floorHeightBelow(Math.round(d.pos.x), d.pos.y, Math.round(d.pos.z)) - 0.3;
         d.vy -= 14 * dt;
         d.pos.x += d.vx * dt;
         d.pos.y += d.vy * dt;
@@ -170,7 +170,14 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
   const ctx = canvasEl.getContext('2d');
   const size = canvasEl.width;
   const half = size / 2;
+  const terrainCanvas = document.createElement('canvas');
+  terrainCanvas.width = size;
+  terrainCanvas.height = size;
+  const tCtx = terrainCanvas.getContext('2d');
   let timer = 0;
+  let lastPx = Infinity;
+  let lastPz = Infinity;
+  let lastSeed = null;
 
   return {
     update(dt, px, pz, yaw, worldSeed, bedSpawn, mobs) {
@@ -178,29 +185,36 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
       if (timer < 0.22) return;
       timer = 0;
 
-      const step = 2;
-      const cells = size / 2;
-      for (let gy = 0; gy < cells; gy++) {
-        for (let gx = 0; gx < cells; gx++) {
-          const wx = Math.round(px + (gx - cells / 2) * step);
-          const wz = Math.round(pz + (gy - cells / 2) * step);
-          const info = getColumnInfo(wx, wz, worldSeed);
-          ctx.fillStyle = info.h < seaLevel ? '#2563eb' : (BIOME_MAP_COLORS[info.biome] || '#4ea832');
-          ctx.fillRect(gx * 2, gy * 2, 2, 2);
+      const blockPerPx = 1;
+      const cellPx = 4;
+      const cells = size / cellPx;
+      if (worldSeed !== lastSeed || Math.hypot(px - lastPx, pz - lastPz) >= 2) {
+        lastPx = px;
+        lastPz = pz;
+        lastSeed = worldSeed;
+        for (let gy = 0; gy < cells; gy++) {
+          for (let gx = 0; gx < cells; gx++) {
+            const wx = Math.round(px + (gx - cells / 2 + 0.5) * cellPx * blockPerPx);
+            const wz = Math.round(pz + (gy - cells / 2 + 0.5) * cellPx * blockPerPx);
+            const info = getColumnInfo(wx, wz, worldSeed);
+            tCtx.fillStyle = info.h < seaLevel ? '#2563eb' : (BIOME_MAP_COLORS[info.biome] || '#4ea832');
+            tCtx.fillRect(gx * cellPx, gy * cellPx, cellPx, cellPx);
+          }
         }
       }
+      ctx.drawImage(terrainCanvas, 0, 0);
 
       for (const m of mobs) {
-        const mx = half + (m.pos.x - px) / step * 2;
-        const mz = half + (m.pos.z - pz) / step * 2;
+        const mx = half + (m.pos.x - lastPx) / blockPerPx;
+        const mz = half + (m.pos.z - lastPz) / blockPerPx;
         if (mx < 3 || mx > size - 3 || mz < 3 || mz > size - 3) continue;
         ctx.fillStyle = (m.kind === 'pig' || m.kind === 'cow') ? '#f9a8d4' : '#ef4444';
         ctx.fillRect(mx - 1.5, mz - 1.5, 3, 3);
       }
 
       if (bedSpawn) {
-        let bx = (bedSpawn[0] - px) / step * 2;
-        let bz = (bedSpawn[2] - pz) / step * 2;
+        let bx = (bedSpawn[0] - lastPx) / blockPerPx;
+        let bz = (bedSpawn[2] - lastPz) / blockPerPx;
         const d = Math.hypot(bx, bz);
         if (d > half - 7) {
           bx = (bx / d) * (half - 7);
@@ -263,6 +277,7 @@ export const WorldStore = {
             data: legacy,
           });
           localStorage.setItem(WORLDS_KEY, JSON.stringify(list));
+          localStorage.removeItem(LEGACY_KEY);
         }
       }
     } catch {}
@@ -293,6 +308,9 @@ export const WorldStore = {
   },
   remove(worldId) {
     const list = this.list().filter((w) => w.id !== worldId);
-    try { localStorage.setItem(WORLDS_KEY, JSON.stringify(list)); } catch {}
+    try {
+      localStorage.setItem(WORLDS_KEY, JSON.stringify(list));
+      if (worldId === 'legacy-v7') localStorage.removeItem(LEGACY_KEY);
+    } catch {}
   },
 };

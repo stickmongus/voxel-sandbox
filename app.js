@@ -10,7 +10,7 @@ import {
   ensureAudio, playSfx, toggleSoundEnabled,
 } from './world-defs.js?v=13';
 import { createTextureAtlas, createBlockTexture, createMobMesh } from './visuals.js?v=13';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=14';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=15';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -775,7 +775,17 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
   const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, null);
   if (t === 'torch') torchCoords.delete(k);
-  if (t === 'chest') chestData.delete(k);
+  if (t === 'chest') {
+    const savedSlots = chestData.get(k);
+    if (Array.isArray(savedSlots)) {
+      for (const s of savedSlots) {
+        if (s && s.id && s.count > 0) {
+          dropSystem.spawn(x, y + 0.2, z, s.id, s.count, blockMaterials, ITEM_DEFS);
+        }
+      }
+    }
+    chestData.delete(k);
+  }
   writeChunkBlock(x, y, z, null);
   spawnParticles(x, y, z, BLOCK_DEFS[t]?.base || '#94a3b8', 9);
   if (withSound) playSfx('break', BLOCK_DEFS[t]?.mat || 'dirt');
@@ -789,6 +799,14 @@ function surfaceHeightAt(x, z) {
     if (isSolidBlock(x, y, z)) return y + 1;
   }
   return SEA_LEVEL + 2;
+}
+
+function floorHeightBelow(x, startY, z) {
+  const top = Math.min(MAX_Y - 1, Math.floor(startY + 0.6));
+  for (let y = top; y >= 0; y--) {
+    if (isSolidBlock(x, y, z)) return y + 1;
+  }
+  return 1;
 }
 
 function loadInfiniteWorld(seed, editsList = [], spawnPos = null, savedChests = null, savedBed = null, savedArmor = null) {
@@ -1151,14 +1169,16 @@ function renderSavedWorldsList() {
     row.className = 'world-slot-row';
     row.innerHTML = `
       <div class="world-slot-info">
-        <strong>${w.name}</strong>
-        <span>시드: ${w.seed}</span>
+        <strong class="world-slot-name"></strong>
+        <span class="world-slot-seed"></span>
       </div>
       <div class="world-slot-actions">
         <button class="success btn-w-play">플레이</button>
         <button class="danger btn-w-del" title="삭제">✕</button>
       </div>
     `;
+    row.querySelector('.world-slot-name').textContent = String(w.name || '');
+    row.querySelector('.world-slot-seed').textContent = `시드: ${w.seed}`;
     row.querySelector('.btn-w-play').addEventListener('click', () => {
       ensureAudio();
       const saved = w.data;
@@ -1905,7 +1925,7 @@ function updateMobs(dt, isNight) {
           if (dist > 1.2 && dist < 24) {
             const nx = m.pos.x + (dx / dist) * 2.2 * dt;
             const nz = m.pos.z + (dz / dist) * 2.2 * dt;
-            if (surfaceHeightAt(Math.round(nx), Math.round(nz)) <= m.pos.y + 1.2) {
+            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
               m.pos.x = nx; m.pos.z = nz;
             }
             m.mesh.rotation.y = Math.atan2(-dx, -dz);
@@ -1917,7 +1937,7 @@ function updateMobs(dt, isNight) {
           if (dist > 9.5) {
             const nx = m.pos.x + (dx / dist) * 2.1 * dt;
             const nz = m.pos.z + (dz / dist) * 2.1 * dt;
-            if (surfaceHeightAt(Math.round(nx), Math.round(nz)) <= m.pos.y + 1.2) {
+            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
               m.pos.x = nx; m.pos.z = nz;
             }
           } else if (dist < 14 && m.attackCd <= 0 && !player.dead) {
@@ -1930,7 +1950,7 @@ function updateMobs(dt, isNight) {
           const speed = isNight ? 2.5 : 1.7;
           const nx = m.pos.x + (dx / dist) * speed * dt;
           const nz = m.pos.z + (dz / dist) * speed * dt;
-          if (surfaceHeightAt(Math.round(nx), Math.round(nz)) <= m.pos.y + 1.2) {
+          if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
             m.pos.x = nx; m.pos.z = nz;
           }
           m.mesh.rotation.y = Math.atan2(-dx, -dz);
@@ -1947,7 +1967,7 @@ function updateMobs(dt, isNight) {
         const speed = 3.2;
         const nx = m.pos.x - (dx / Math.max(0.1, dist)) * speed * dt;
         const nz = m.pos.z - (dz / Math.max(0.1, dist)) * speed * dt;
-        if (surfaceHeightAt(Math.round(nx), Math.round(nz)) <= m.pos.y + 1.2) {
+        if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
           m.pos.x = nx; m.pos.z = nz;
         }
         m.mesh.rotation.y = Math.atan2(dx, dz);
@@ -1960,7 +1980,7 @@ function updateMobs(dt, isNight) {
         const vz = Math.sin(m.wanderAngle) * 1.1;
         const nx = m.pos.x + vx * dt;
         const nz = m.pos.z + vz * dt;
-        const ty = surfaceHeightAt(Math.round(nx), Math.round(nz));
+        const ty = floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz));
         if (ty > SEA_LEVEL && ty <= m.pos.y + 1.1) {
           m.pos.x = nx; m.pos.z = nz;
         }
@@ -1968,7 +1988,7 @@ function updateMobs(dt, isNight) {
       }
     }
 
-    const floorY = surfaceHeightAt(Math.round(m.pos.x), Math.round(m.pos.z));
+    const floorY = floorHeightBelow(Math.round(m.pos.x), m.pos.y + 0.5, Math.round(m.pos.z));
     m.vy -= 22 * dt;
     m.pos.y += m.vy * dt;
     if (m.pos.y <= floorY) {
@@ -2872,7 +2892,7 @@ function animate() {
   const czTarget = inMainMenu ? 0 : player.pos.z;
   skySystem.update(dt, worldTime, cxTarget, czTarget);
   if (!inMainMenu) {
-    dropSystem.update(dt, player.pos, surfaceHeightAt, (id, count) => {
+    dropSystem.update(dt, player.pos, floorHeightBelow, (id, count) => {
       const ok = addItem(id, count);
       if (ok) playSfx('pickup');
       return ok;
