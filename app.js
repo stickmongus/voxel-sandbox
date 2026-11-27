@@ -1,9 +1,7 @@
-import * as THREE from 'three';
-import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-import { MultiplayerManager } from './multiplayer.js';
+import { MultiplayerManager } from './multiplayer.js?v=3';
 
-const STORAGE_KEY = 'voxel-survival-world-v1';
-const WORLD_RADIUS = 10; // 21x21 island
+const STORAGE_KEY = 'voxel-survival-world-v2';
+const WORLD_RADIUS = 10;
 
 // --- Item & Block Definitions ---
 const BLOCK_DEFS = {
@@ -21,7 +19,6 @@ const BLOCK_DEFS = {
 };
 
 const ITEM_DEFS = {
-  // Placeable blocks
   dirt:    { name: '흙', kind: 'block', block: 'dirt' },
   stone:   { name: '돌', kind: 'block', block: 'stone' },
   log:     { name: '원목', kind: 'block', block: 'log' },
@@ -29,16 +26,13 @@ const ITEM_DEFS = {
   sand:    { name: '모래', kind: 'block', block: 'sand' },
   torch:   { name: '횃불 블록', kind: 'block', block: 'torch' },
   leaves:  { name: '나뭇잎', kind: 'block', block: 'leaves' },
-  // Materials
   coal:    { name: '석탄', kind: 'mat', emoji: '🪨' },
   iron:    { name: '철 원석', kind: 'mat', emoji: '⚙️' },
   stick:   { name: '막대기', kind: 'mat', emoji: '🥢' },
-  // Tools & Weapons
   wood_pick:  { name: '나무 곡괭이', kind: 'tool', emoji: '⛏️', mineSpeed: 2.6, damage: 3 },
   stone_pick: { name: '돌 곡괭이', kind: 'tool', emoji: '⛏️', mineSpeed: 4.2, damage: 4 },
   wood_sword: { name: '나무 검', kind: 'tool', emoji: '🗡️', mineSpeed: 1.2, damage: 6 },
   stone_sword:{ name: '돌 검', kind: 'tool', emoji: '⚔️', mineSpeed: 1.2, damage: 9 },
-  // Food
   apple:   { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
   meat:    { name: '고기', kind: 'food', emoji: '🍖', hunger: 6, heal: 4 },
 };
@@ -126,34 +120,62 @@ const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = false;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
 scene.fog = new THREE.Fog('#87ceeb', 28, 80);
 
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 120);
+camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#475569', 0.8);
+const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#475569', 0.85);
 scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight('#ffffff', 1.1);
 sunLight.position.set(18, 32, 16);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
-sunLight.shadow.camera.near = 1;
-sunLight.shadow.camera.far = 90;
-sunLight.shadow.camera.left = -22;
-sunLight.shadow.camera.right = 22;
-sunLight.shadow.camera.top = 22;
-sunLight.shadow.camera.bottom = -22;
+sunLight.castShadow = false;
 scene.add(sunLight);
 
-const fpsControls = new PointerLockControls(camera, renderer.domElement);
+// --- Built-in Pointer Lock Controller ---
+let isLocked = false;
+let yaw = 0;
+let pitch = -0.15;
 
-// --- Procedural Textures ---
+function lockPointer() {
+  if (canvas.requestPointerLock) {
+    try { canvas.requestPointerLock(); } catch {}
+  }
+}
+
+function unlockPointer() {
+  if (document.pointerLockElement && document.exitPointerLock) {
+    try { document.exitPointerLock(); } catch {}
+  }
+}
+
+document.addEventListener('pointerlockchange', () => {
+  isLocked = document.pointerLockElement === canvas;
+  if (isLocked) {
+    pauseOverlay.classList.add('hidden');
+    crosshairWrap.classList.remove('hidden');
+  } else {
+    isMining = false;
+    crosshairWrap.classList.add('hidden');
+    if (!player.dead && !chatOpen && !isAnyModalOpen()) {
+      pauseOverlay.classList.remove('hidden');
+    }
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!isLocked) return;
+  yaw -= e.movementX * 0.0022;
+  pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * 0.0022));
+});
+
+// --- Procedural Block Textures ---
 function createBlockTexture(id, def) {
   const c = document.createElement('canvas');
   c.width = 16;
@@ -193,7 +215,6 @@ function createBlockTexture(id, def) {
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
   return { texture: tex, dataUrl: c.toDataURL() };
 }
 
@@ -220,7 +241,7 @@ heldMesh.rotation.set(0.25, 0.55, 0.08);
 camera.add(heldMesh);
 let swingTimer = 0;
 
-// --- World State ---
+// --- World State & Visibility Culling ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
 const blockMap = new Map();
 const fallingBlocks = [];
@@ -234,6 +255,28 @@ scene.add(highlightMesh);
 
 const keyOf = (x, y, z) => `${x},${y},${z}`;
 const hasSolidBlock = (x, y, z) => blockMap.has(keyOf(x, y, z));
+
+const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+function isExposed(x, y, z) {
+  for (let i = 0; i < 6; i++) {
+    if (!blockMap.has(keyOf(x + DIRS[i][0], y + DIRS[i][1], z + DIRS[i][2]))) return true;
+  }
+  return false;
+}
+function refreshNeighborhoodVisibility(x, y, z) {
+  const self = blockMap.get(keyOf(x, y, z));
+  if (self) self.mesh.visible = isExposed(x, y, z);
+  for (let i = 0; i < 6; i++) {
+    const nx = x + DIRS[i][0], ny = y + DIRS[i][1], nz = z + DIRS[i][2];
+    const n = blockMap.get(keyOf(nx, ny, nz));
+    if (n) n.mesh.visible = isExposed(nx, ny, nz);
+  }
+}
+function refreshAllVisibility() {
+  for (const entry of blockMap.values()) {
+    entry.mesh.visible = isExposed(entry.x, entry.y, entry.z);
+  }
+}
 
 function startFalling(mesh, x, y, z, type) {
   let landingY = y;
@@ -254,8 +297,6 @@ function addBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
   const def = BLOCK_DEFS[type];
   const mesh = new THREE.Mesh(blockGeo, blockMaterials.get(type));
   mesh.position.set(x, y, z);
-  mesh.castShadow = y > 2;
-  mesh.receiveShadow = true;
   mesh.userData = { x, y, z, type };
   scene.add(mesh);
 
@@ -268,6 +309,7 @@ function addBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
   }
 
   blockMap.set(k, { x, y, z, type, mesh });
+  if (checkGravity) refreshNeighborhoodVisibility(x, y, z);
   return true;
 }
 
@@ -291,6 +333,7 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false } = {}) {
   blockMap.delete(k);
   if (withSound) playSfx('break');
   if (broadcast) mp.sendBlockRemove(x, y, z);
+  refreshNeighborhoodVisibility(x, y, z);
   triggerColumnGravity(x, y + 1, z);
   return true;
 }
@@ -335,7 +378,6 @@ function buildSurvivalWorld() {
     }
   }
 
-  // Spawn trees
   const treeSpots = [[-5, -4], [5, -5], [-6, 5], [6, 4], [0, -7], [7, -1]];
   for (const [tx, tz] of treeSpots) {
     const baseY = surfaceHeightAt(tx, tz);
@@ -351,6 +393,7 @@ function buildSurvivalWorld() {
     addBlock(tx, baseY + 5, tz, 'leaves', { checkGravity: false });
   }
 
+  refreshAllVisibility();
   respawnPlayer(false);
 }
 
@@ -363,6 +406,7 @@ function applyWorldSnapshot(blocks) {
   for (const [x, y, z, type] of blocks) {
     addBlock(x, y, z, type, { checkGravity: false });
   }
+  refreshAllVisibility();
   respawnPlayer(false);
 }
 
@@ -386,7 +430,6 @@ const player = {
   hurtCooldown: 0,
 };
 
-// 9 hotbar slots: { id, count } | null
 const inventory = Array(9).fill(null);
 let selectedSlot = 0;
 
@@ -458,16 +501,12 @@ const timeBadgeEl = document.getElementById('time-badge');
 function renderStatusBars() {
   const hearts = Math.ceil(player.hp / 2);
   let hpHtml = '';
-  for (let i = 0; i < 10; i++) {
-    hpHtml += `<span class="stat-icon${i < hearts ? '' : ' empty'}">❤️</span>`;
-  }
+  for (let i = 0; i < 10; i++) hpHtml += `<span class="stat-icon${i < hearts ? '' : ' empty'}">❤️</span>`;
   hpBarEl.innerHTML = hpHtml;
 
   const foods = Math.ceil(player.hunger / 2);
   let foodHtml = '';
-  for (let i = 0; i < 10; i++) {
-    foodHtml += `<span class="stat-icon${i < foods ? '' : ' empty'}">🍖</span>`;
-  }
+  for (let i = 0; i < 10; i++) foodHtml += `<span class="stat-icon${i < foods ? '' : ' empty'}">🍖</span>`;
   hungerBarEl.innerHTML = foodHtml;
 }
 
@@ -530,7 +569,7 @@ function hurtPlayer(amount, reason = '몬스터에게 공격받았습니다.') {
 
   if (player.hp <= 0) {
     player.dead = true;
-    if (fpsControls.isLocked) fpsControls.unlock();
+    unlockPointer();
     deathReasonEl.textContent = reason;
     deathOverlayEl.classList.remove('hidden');
   }
@@ -551,7 +590,7 @@ function respawnPlayer(resetItems = false) {
 
 document.getElementById('btn-respawn').addEventListener('click', () => {
   respawnPlayer(false);
-  fpsControls.lock();
+  lockPointer();
 });
 
 // --- Crafting UI ---
@@ -584,7 +623,7 @@ function renderCrafting() {
 }
 
 function openCraftModal() {
-  if (fpsControls.isLocked) fpsControls.unlock();
+  unlockPointer();
   pauseOverlay.classList.add('hidden');
   renderCrafting();
   craftModal.classList.remove('hidden');
@@ -597,7 +636,7 @@ function closeCraftModal() {
 document.getElementById('btn-craft').addEventListener('click', openCraftModal);
 document.getElementById('btn-craft-close').addEventListener('click', closeCraftModal);
 
-// --- Zombies (Hostile Mobs) ---
+// --- Zombies ---
 const mobs = [];
 let mobSpawnTimer = 0;
 
@@ -650,7 +689,6 @@ function hitMob(mob) {
   mob.hp -= dmg;
   playSfx('hit');
 
-  // Knockback
   const kb = mob.pos.clone().sub(player.pos);
   kb.y = 0;
   if (kb.lengthSq() > 0.001) kb.normalize();
@@ -711,7 +749,7 @@ function updateMobs(dt, isNight) {
 }
 
 // --- Day / Night Cycle ---
-let worldTime = 0.15; // 0..1 (0..0.55 day, 0.55..1 night)
+let worldTime = 0.15;
 let dayCount = 1;
 const daySky = new THREE.Color('#87ceeb');
 const sunsetSky = new THREE.Color('#f97316');
@@ -719,7 +757,7 @@ const nightSky = new THREE.Color('#0b1120');
 const curSky = new THREE.Color();
 
 function updateDayNight(dt) {
-  worldTime += dt / 150; // ~2.5 min per full day-night cycle
+  worldTime += dt / 150;
   if (worldTime >= 1) {
     worldTime -= 1;
     dayCount++;
@@ -797,7 +835,7 @@ function getNearbyBlockMeshes() {
     for (let y = py - 5; y <= py + 5; y++) {
       for (let z = pz - 6; z <= pz + 6; z++) {
         const entry = blockMap.get(keyOf(x, y, z));
-        if (entry) list.push(entry.mesh);
+        if (entry && entry.mesh.visible) list.push(entry.mesh);
       }
     }
   }
@@ -851,7 +889,7 @@ function handleRightClick() {
 }
 
 function updateMining(dt) {
-  if (!isMining || !fpsControls.isLocked || player.dead) {
+  if (!isMining || !isLocked || player.dead) {
     miningKey = null;
     miningProgress = 0;
     mineBarEl.classList.add('hidden');
@@ -952,7 +990,7 @@ const isAnyModalOpen = () => !mpModal.classList.contains('hidden') || !craftModa
 
 function openChat() {
   chatOpen = true;
-  if (fpsControls.isLocked) fpsControls.unlock();
+  unlockPointer();
   pauseOverlay.classList.add('hidden');
   chatFormEl.classList.remove('hidden');
   chatInputEl.focus();
@@ -969,7 +1007,7 @@ chatFormEl.addEventListener('submit', (e) => {
   e.preventDefault();
   if (chatInputEl.value.trim()) mp.sendChat(chatInputEl.value);
   closeChat();
-  fpsControls.lock();
+  lockPointer();
 });
 
 const mp = new MultiplayerManager({
@@ -999,7 +1037,7 @@ const mp = new MultiplayerManager({
 mpNicknameInput.value = mp.nickname;
 
 function openMpModal() {
-  if (fpsControls.isLocked) fpsControls.unlock();
+  unlockPointer();
   pauseOverlay.classList.add('hidden');
   mpErrorEl.classList.add('hidden');
   mpModal.classList.remove('hidden');
@@ -1043,13 +1081,12 @@ document.getElementById('btn-disconnect').addEventListener('click', () => {
   showToast('멀티플레이 연결 종료');
 });
 
-// Topbar & Start
 document.getElementById('btn-play').addEventListener('click', () => {
   ensureAudio();
   closeMpModal();
   closeCraftModal();
   closeChat();
-  fpsControls.lock();
+  lockPointer();
 });
 
 const btnSound = document.getElementById('btn-sound');
@@ -1074,37 +1111,21 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   showToast('새 서바이벌 월드를 생성했습니다!');
 });
 
-fpsControls.addEventListener('lock', () => {
-  pauseOverlay.classList.add('hidden');
-  crosshairWrap.classList.remove('hidden');
-});
-
-fpsControls.addEventListener('unlock', () => {
-  isMining = false;
-  crosshairWrap.classList.add('hidden');
-  if (!player.dead && !chatOpen && !isAnyModalOpen()) {
-    pauseOverlay.classList.remove('hidden');
-  }
-});
-
 // Input listeners
 const keys = new Set();
 
 canvas.addEventListener('pointerdown', (e) => {
   ensureAudio();
   if (player.dead) return;
-  if (!fpsControls.isLocked) {
-    if (!chatOpen && !isAnyModalOpen()) fpsControls.lock();
+  if (!isLocked) {
+    if (!chatOpen && !isAnyModalOpen()) lockPointer();
     return;
   }
   if (e.button === 0) {
     swingTimer = 0.16;
     const mob = getCrosshairMobHit();
-    if (mob) {
-      hitMob(mob);
-    } else {
-      isMining = true;
-    }
+    if (mob) hitMob(mob);
+    else isMining = true;
   } else if (e.button === 2) {
     handleRightClick();
   }
@@ -1117,7 +1138,7 @@ window.addEventListener('pointerup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('wheel', (e) => {
-  if (fpsControls.isLocked) selectSlot(selectedSlot + (e.deltaY > 0 ? 1 : -1));
+  if (isLocked) selectSlot(selectedSlot + (e.deltaY > 0 ? 1 : -1));
 });
 
 window.addEventListener('keydown', (e) => {
@@ -1129,14 +1150,14 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !player.dead) {
     e.preventDefault();
     if (craftModal.classList.contains('hidden')) openCraftModal();
-    else { closeCraftModal(); fpsControls.lock(); }
+    else { closeCraftModal(); lockPointer(); }
     return;
   }
   if (isAnyModalOpen()) {
     if (e.code === 'Escape') { closeCraftModal(); closeMpModal(); }
     return;
   }
-  if (e.code === 'KeyT' && fpsControls.isLocked) {
+  if (e.code === 'KeyT' && isLocked) {
     e.preventDefault();
     openChat();
     return;
@@ -1154,26 +1175,26 @@ window.addEventListener('resize', () => {
 });
 
 // --- Player Physics & Survival Loop ---
-const forwardVec = new THREE.Vector3();
-const rightVec = new THREE.Vector3();
-const eulerTmp = new THREE.Euler(0, 0, 0, 'YXZ');
-
 function updatePlayer(dt) {
   if (player.dead) return;
   player.hurtCooldown = Math.max(0, player.hurtCooldown - dt);
 
-  camera.getWorldDirection(forwardVec);
-  forwardVec.y = 0;
-  if (forwardVec.lengthSq() > 0.0001) forwardVec.normalize();
-  rightVec.crossVectors(forwardVec, THREE.Object3D.DEFAULT_UP).normalize();
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+  camera.rotation.z = 0;
+
+  const forwardX = -Math.sin(yaw);
+  const forwardZ = -Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
 
   let moveX = 0;
   let moveZ = 0;
-  if (fpsControls.isLocked) {
-    if (keys.has('KeyW')) { moveX += forwardVec.x; moveZ += forwardVec.z; }
-    if (keys.has('KeyS')) { moveX -= forwardVec.x; moveZ -= forwardVec.z; }
-    if (keys.has('KeyD')) { moveX += rightVec.x; moveZ += rightVec.z; }
-    if (keys.has('KeyA')) { moveX -= rightVec.x; moveZ -= rightVec.z; }
+  if (isLocked) {
+    if (keys.has('KeyW')) { moveX += forwardX; moveZ += forwardZ; }
+    if (keys.has('KeyS')) { moveX -= forwardX; moveZ -= forwardZ; }
+    if (keys.has('KeyD')) { moveX += rightX; moveZ += rightZ; }
+    if (keys.has('KeyA')) { moveX -= rightX; moveZ -= rightZ; }
   }
 
   const moveLen = Math.hypot(moveX, moveZ);
@@ -1184,7 +1205,7 @@ function updatePlayer(dt) {
     moveZ = (moveZ / moveLen) * speed;
   }
 
-  if (fpsControls.isLocked && keys.has('Space') && player.grounded) {
+  if (isLocked && keys.has('Space') && player.grounded) {
     player.vel.y = 8.6;
     player.grounded = false;
     player.fallStartY = player.pos.y;
@@ -1224,7 +1245,6 @@ function updatePlayer(dt) {
     if (player.pos.y > player.fallStartY) player.fallStartY = player.pos.y;
   }
 
-  // Hunger & Regeneration
   player.hungerTimer += dt * (moveLen > 0.1 ? 1.5 : 0.35);
   if (player.hungerTimer >= 18) {
     player.hungerTimer = 0;
@@ -1245,13 +1265,11 @@ function updatePlayer(dt) {
     }
   }
 
-  // Camera eye sync & bobbing
   const eyeOffset = sneaking ? player.eyeHeight - 0.25 : player.eyeHeight;
   const bob = player.grounded && moveLen > 0.1 ? Math.sin(player.walkPhase) * 0.045 : 0;
   if (moveLen > 0.1) player.walkPhase += dt * 11;
   camera.position.set(player.pos.x, player.pos.y + eyeOffset + bob, player.pos.z);
 
-  // Hand swing
   if (swingTimer > 0) {
     swingTimer = Math.max(0, swingTimer - dt);
     const p = Math.sin((swingTimer / 0.16) * Math.PI);
@@ -1262,8 +1280,7 @@ function updatePlayer(dt) {
     heldMesh.rotation.set(0.25, 0.55, 0.08);
   }
 
-  // Highlight targeted block
-  if (fpsControls.isLocked) {
+  if (isLocked) {
     const hit = getCrosshairBlockHit();
     if (hit) {
       highlightMesh.visible = true;
@@ -1276,8 +1293,7 @@ function updatePlayer(dt) {
     highlightMesh.visible = false;
   }
 
-  eulerTmp.setFromQuaternion(camera.quaternion, 'YXZ');
-  mp.sendLocalPlayerState(player.pos, eulerTmp.y, eulerTmp.x, performance.now());
+  mp.sendLocalPlayerState(player.pos, yaw, pitch, performance.now());
 }
 
 // --- Main Loop ---
@@ -1301,6 +1317,7 @@ function animate() {
       fb.mesh.position.y = fb.targetY;
       fb.mesh.userData = { x: fb.x, y: fb.targetY, z: fb.z, type: fb.type };
       blockMap.set(keyOf(fb.x, fb.targetY, fb.z), { x: fb.x, y: fb.targetY, z: fb.z, type: fb.type, mesh: fb.mesh });
+      refreshNeighborhoodVisibility(fb.x, fb.targetY, fb.z);
       fallingBlocks.splice(i, 1);
     }
   }
@@ -1308,7 +1325,6 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-// --- Init ---
 function init() {
   let loaded = false;
   try {

@@ -1,5 +1,4 @@
-import * as THREE from 'three';
-
+// PeerJS P2P Multiplayer Manager (uses global THREE & window.Peer)
 const ROOM_PREFIX = 'stick-voxel-surv-';
 const AVATAR_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf'];
 
@@ -15,11 +14,8 @@ function createNameTagSprite(name) {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.beginPath();
-  ctx.roundRect(12, 10, 232, 44, 12);
-  ctx.fill();
-
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+  ctx.fillRect(12, 10, 232, 44);
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 24px sans-serif';
   ctx.textAlign = 'center';
@@ -27,7 +23,6 @@ function createNameTagSprite(name) {
   ctx.fillText(name.slice(0, 14), 128, 33);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(1.9, 0.48, 1);
@@ -37,7 +32,6 @@ function createNameTagSprite(name) {
 
 function createPlayerAvatar(name, colorHex) {
   const root = new THREE.Group();
-
   const skinMat = new THREE.MeshLambertMaterial({ color: '#f3c69f' });
   const shirtMat = new THREE.MeshLambertMaterial({ color: colorHex });
   const pantsMat = new THREE.MeshLambertMaterial({ color: '#334155' });
