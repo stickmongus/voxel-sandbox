@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -18,7 +18,7 @@
   <div id="main-menu">
     <div class="menu-card">
       <div class="menu-logo">VOXEL SURVIVAL</div>
-      <p class="subtitle">무한 시드 1인칭 서바이벌 · P2P 멀티플레이</p>
+      <p class="subtitle">무한 시드 1인칭 서바이벌 · 바이옴 · 화로/상자/침대 · P2P 멀티플레이</p>
 
       <div class="seed-box">
         <label for="menu-seed">월드 시드 (숫자 또는 문자)</label>
@@ -79,8 +79,8 @@
       </label>
 
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD · Space 점프 · 좌/우클릭 채굴/설치 · E 가방 · Q 버리기 · T 채팅</div>
-        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/공격 · 길게 눌러 채굴</div>
+        <div><strong>PC</strong>: WASD · Space 점프 · 좌클릭 채굴/공격 · 우클릭 설치/화로/상자/침대 · E 가방 · Q 버리기 · T 채팅</div>
+        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/상호작용/공격 · 길게 눌러 채굴</div>
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">게임으로 돌아가기</button>
@@ -103,6 +103,7 @@
   <header id="topbar" class="hidden">
     <div class="panel-group brand">
       <span id="time-badge" class="badge">☀️ 낮 (1일차)</span>
+      <span id="biome-badge" class="badge biome">🌿 초원</span>
       <span id="coords-badge" class="badge coords">X:0 Y:25 Z:0</span>
       <span id="seed-badge" class="badge seed">시드: 1337</span>
       <span id="mp-badge" class="badge mp hidden">솔로</span>
@@ -188,6 +189,33 @@
     </div>
   </div>
 
+  <!-- Furnace Smelting Modal -->
+  <div id="furnace-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🔥 화로 제련</h2>
+        <button id="btn-furnace-close" class="icon-btn">✕</button>
+      </div>
+      <div id="furnace-fuel-info" class="inv-detail">연료: 석탄 1개 또는 판자 2개를 사용해 제련합니다.</div>
+      <div id="furnace-list" class="craft-list"></div>
+    </div>
+  </div>
+
+  <!-- Chest Storage Modal -->
+  <div id="chest-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>📦 상자 보관함 (18칸)</h2>
+        <button id="btn-chest-close" class="icon-btn">✕</button>
+      </div>
+      <div class="inv-detail">아이템을 누르면 상자와 가방 사이로 바로 이동합니다.</div>
+      <div class="inv-section-label">상자 (18칸)</div>
+      <div id="chest-grid" class="inv-grid"></div>
+      <div class="inv-section-label">내 가방 (36칸)</div>
+      <div id="chest-player-grid" class="inv-grid"></div>
+    </div>
+  </div>
+
   <!-- Multiplayer Modal -->
   <div id="mp-modal" class="modal hidden">
     <div class="modal-card">
@@ -204,7 +232,7 @@
       <div id="mp-lobby">
         <div class="mp-section">
           <h3>새 방 만들기 (호스트)</h3>
-          <p class="hint">무한 서바이벌 월드를 친구들에게 실시간 공유합니다.</p>
+          <p class="hint">무한 서바이벌 월드와 시간·몹·상자를 친구들과 실시간 공유합니다.</p>
           <button id="btn-host" class="primary full">방 만들기</button>
         </div>
 
@@ -239,6 +267,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>

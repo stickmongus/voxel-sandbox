@@ -1007,3 +1007,43 @@ input[type="text"]:focus {
     height: 32px;
   }
 }
+
+/* --- v10 Upgrades: Biome Badge, Furnace & Chest Modals --- */
+.badge.biome {
+  background: rgba(20, 83, 45, 0.72);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #dcfce7;
+}
+
+#furnace-modal .modal-card,
+#chest-modal .modal-card {
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+#chest-player-grid {
+  max-height: 185px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.furnace-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+@media (max-width: 760px) {
+  .badge.biome {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  #chest-player-grid {
+    max-height: 145px;
+  }
+}
