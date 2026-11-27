@@ -8,7 +8,7 @@ import {
   ITEM_DEFS, RECIPES, SMELT_RECIPES, BIOME_LABELS,
   parseSeedInput, hash2, valueNoise2D, fbm2D, isCaveAt, getColumnInfo,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=10';
+} from './world-defs.js?v=11';
 import { createBlockTexture, createMobMesh } from './visuals.js?v=10';
 
 // --- Automatic Mobile Detection & Settings ---
@@ -342,7 +342,7 @@ const localIdx = (lx, y, lz) => (y << 8) | (lz << 4) | lx;
 let chunkWorker = null;
 const pendingWorkerChunks = new Set();
 try {
-  chunkWorker = new Worker('./chunk-worker.js?v=10');
+  chunkWorker = new Worker('./chunk-worker.js?v=11');
   chunkWorker.onmessage = (e) => {
     const { cx, cz, seed, buffer } = e.data;
     const k = chunkKeyOf(cx, cz);
@@ -385,7 +385,7 @@ function getBlockId(x, y, z) {
   }
   const { h } = getColumnInfo(x, z, worldSeed);
   if (y === 0) return BLOCK_ID.bedrock;
-  if (y <= h) return isCaveAt(x, y, z, worldSeed) ? 0 : BLOCK_ID.stone;
+  if (y <= h) return (y < h - 2 && isCaveAt(x, y, z, worldSeed)) ? 0 : BLOCK_ID.stone;
   if (y <= SEA_LEVEL) return WATER_ID;
   return 0;
 }
@@ -405,32 +405,58 @@ function generateChunkData(cx, cz) {
   const x0 = cx * CHUNK_SIZE;
   const z0 = cz * CHUNK_SIZE;
 
+  const heights = new Int16Array(18 * 18);
+  const biomes = new Array(16 * 16);
+  for (let gx = -1; gx <= 16; gx++) {
+    for (let gz = -1; gz <= 16; gz++) {
+      const info = getColumnInfo(x0 + gx, z0 + gz, worldSeed);
+      heights[(gx + 1) * 18 + (gz + 1)] = info.h;
+      if (gx >= 0 && gx < 16 && gz >= 0 && gz < 16) {
+        biomes[gx * 16 + gz] = info.biome;
+      }
+    }
+  }
+
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
     const wx = x0 + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       const wz = z0 + lz;
-      const { h, biome } = getColumnInfo(wx, wz, worldSeed);
+      const h = heights[(lx + 1) * 18 + (lz + 1)];
+      const biome = biomes[lx * 16 + lz];
+
+      const slope = Math.max(
+        Math.abs(heights[(lx + 2) * 18 + (lz + 1)] - h),
+        Math.abs(heights[lx * 18 + (lz + 1)] - h),
+        Math.abs(heights[(lx + 1) * 18 + (lz + 2)] - h),
+        Math.abs(heights[(lx + 1) * 18 + lz] - h)
+      );
+      const rockySurface = (biome === 'mountain' && h >= SEA_LEVEL + 9) || slope >= 3;
+      const sandySurface = biome === 'desert' || h <= SEA_LEVEL + 1;
 
       data[localIdx(lx, 0, lz)] = BLOCK_ID.bedrock;
 
       for (let y = 1; y < h; y++) {
-        if (isCaveAt(wx, y, wz, worldSeed)) continue;
+        if (y < h - 2 && isCaveAt(wx, y, wz, worldSeed)) continue;
         let id = y <= 7 ? BLOCK_ID.deepslate : BLOCK_ID.stone;
-        if (y >= h - 3 && h > SEA_LEVEL) {
-          id = biome === 'desert' ? BLOCK_ID.sand : BLOCK_ID.dirt;
+        if (!rockySurface && y >= h - 3) {
+          id = sandySurface ? BLOCK_ID.sand : BLOCK_ID.dirt;
         } else {
           const oreH = hash2(wx * 31 + y * 17, wz * 23 + y * 11, worldSeed + 555);
           if (y <= 7 && oreH < 0.04) id = BLOCK_ID.diamond;
           else if (y <= 18 && oreH < 0.088) id = BLOCK_ID.iron;
-          else if (oreH < 0.15) id = BLOCK_ID.coal;
+          else if (oreH < 0.145) id = BLOCK_ID.coal;
         }
         data[localIdx(lx, y, lz)] = id;
       }
 
       let topId = BLOCK_ID.grass;
-      if (h <= SEA_LEVEL + 1 || biome === 'desert') topId = BLOCK_ID.sand;
-      else if (biome === 'snow' || h >= SEA_LEVEL + 11) topId = BLOCK_ID.snow;
-      else if (biome === 'mountain' && h >= SEA_LEVEL + 8) topId = BLOCK_ID.stone;
+      if (rockySurface) {
+        topId = h >= SEA_LEVEL + 13 ? BLOCK_ID.snow : BLOCK_ID.stone;
+      } else if (sandySurface) {
+        topId = BLOCK_ID.sand;
+      } else if (biome === 'snow' || h >= SEA_LEVEL + 12) {
+        topId = BLOCK_ID.snow;
+      }
       data[localIdx(lx, h, lz)] = topId;
 
       if (h < SEA_LEVEL) {
@@ -443,22 +469,24 @@ function generateChunkData(cx, cz) {
         lx >= 2 && lx <= CHUNK_SIZE - 3 &&
         lz >= 2 && lz <= CHUNK_SIZE - 3 &&
         h > SEA_LEVEL + 1 &&
+        slope <= 1 &&
+        !rockySurface &&
         (Math.abs(wx) > 2 || Math.abs(wz) > 2)
       ) {
         const r = hash2(wx, wz, worldSeed + 999);
-        if (biome === 'desert') {
-          if (r < 0.014) {
-            const cH = 2 + (r < 0.006 ? 1 : 0);
+        if (biome === 'desert' && topId === BLOCK_ID.sand) {
+          if (r < 0.012) {
+            const cH = 2 + (r < 0.005 ? 1 : 0);
             for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) {
               data[localIdx(lx, h + dy, lz)] = BLOCK_ID.cactus;
             }
           }
-        } else if (biome !== 'mountain' && h < SEA_LEVEL + 11) {
-          const treeChance = biome === 'forest' ? 0.036 : (biome === 'snow' ? 0.016 : 0.011);
+        } else if (topId === BLOCK_ID.grass || topId === BLOCK_ID.snow) {
+          const treeChance = biome === 'forest' ? 0.034 : (biome === 'snow' ? 0.015 : 0.009);
           if (r < treeChance) {
             const isBirch = biome === 'forest' && hash2(wx + 7, wz - 13, worldSeed + 333) < 0.45;
             const logType = isBirch ? BLOCK_ID.birch_log : BLOCK_ID.log;
-            const leafType = biome === 'snow' ? BLOCK_ID.snow_leaves : BLOCK_ID.leaves;
+            const leafType = topId === BLOCK_ID.snow ? BLOCK_ID.snow_leaves : BLOCK_ID.leaves;
             const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
             for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) {
               data[localIdx(lx, h + dy, lz)] = logType;
