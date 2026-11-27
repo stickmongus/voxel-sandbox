@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Voxel Sandbox — 1인칭 & 멀티플레이</title>
+  <title>Voxel Survival — 1인칭 서바이벌 & 멀티플레이</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
@@ -18,52 +18,85 @@
 <body>
   <canvas id="viewport"></canvas>
 
-  <!-- Center Crosshair -->
-  <div id="crosshair" class="hidden">+</div>
+  <!-- Damage Vignette -->
+  <div id="damage-flash"></div>
 
-  <!-- Start / Pause Overlay for Minecraft-style 1st-person -->
+  <!-- Center Crosshair & Mining Bar -->
+  <div id="crosshair-wrap" class="hidden">
+    <div id="crosshair">+</div>
+    <div id="mine-bar" class="hidden"><div id="mine-fill"></div></div>
+  </div>
+
+  <!-- Start / Pause Overlay -->
   <div id="pause-overlay">
     <div class="pause-card">
-      <h1>Voxel Sandbox</h1>
-      <p class="subtitle">마인크래프트풍 1인칭 복셀 샌드박스 & P2P 멀티플레이</p>
+      <h1>Voxel Survival</h1>
+      <p class="subtitle">마인크래프트풍 1인칭 서바이벌 & P2P 멀티플레이</p>
       <div class="pause-controls">
-        <div><strong>WASD</strong> 이동 · <strong>Space</strong> 점프 · <strong>F</strong> 비행 전환</div>
-        <div><strong>좌클릭</strong> 블록 파괴 · <strong>우클릭</strong> 블록 설치 · <strong>1~8 / 휠</strong> 블록 변경</div>
-        <div><strong>T</strong> 채팅 · <strong>Tab</strong> 오빗 시점 전환 · <strong>ESC</strong> 일시정지</div>
+        <div><strong>WASD</strong> 이동 · <strong>Space</strong> 점프 · <strong>Shift</strong> 숙이기</div>
+        <div><strong>좌클릭 길게</strong> 채굴/공격 · <strong>우클릭</strong> 설치/먹기 · <strong>1~9 / 휠</strong> 핫바</div>
+        <div><strong>E</strong> 제작(Crafting) · <strong>T</strong> 채팅 · <strong>ESC</strong> 일시정지</div>
       </div>
       <div class="pause-buttons">
-        <button id="btn-play" class="primary">클릭해서 1인칭 플레이</button>
+        <button id="btn-play" class="primary">서바이벌 플레이 시작</button>
         <button id="btn-open-mp-from-pause">멀티플레이 방 만들기 / 참가</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Death Overlay -->
+  <div id="death-overlay" class="hidden">
+    <div class="death-card">
+      <h2>사망했습니다!</h2>
+      <p id="death-reason">체력이 모두 소진되었습니다.</p>
+      <button id="btn-respawn" class="primary">리스폰</button>
     </div>
   </div>
 
   <!-- Top HUD -->
   <header id="topbar">
     <div class="panel-group brand">
-      <strong>Voxel Sandbox</strong>
-      <span id="block-count">0 blocks</span>
-      <span id="move-state" class="badge">걷기</span>
-      <span id="mp-badge" class="badge hidden">솔로</span>
+      <strong>Voxel Survival</strong>
+      <span id="time-badge" class="badge">☀️ 낮 (1일차)</span>
+      <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
     <div class="panel-group actions">
-      <button id="btn-mp" class="primary">멀티플레이</button>
-      <button id="btn-mode" title="Tab 키로 전환">시점: 1인칭</button>
+      <button id="btn-craft" class="primary">제작 (E)</button>
+      <button id="btn-mp">멀티플레이</button>
       <button id="btn-sound">소리: 켜짐</button>
       <button id="btn-save">저장</button>
-      <button id="btn-load">불러오기</button>
-      <button id="btn-export">JSON</button>
-      <button id="btn-reset" class="danger">초기화</button>
+      <button id="btn-reset" class="danger">새 월드</button>
     </div>
   </header>
 
-  <!-- In-game Chat -->
+  <!-- Chat -->
   <section id="chat-box">
     <div id="chat-log"></div>
     <form id="chat-form" class="hidden">
       <input id="chat-input" type="text" maxlength="120" placeholder="메시지 입력 후 Enter (ESC 취소)..." autocomplete="off" />
     </form>
   </section>
+
+  <!-- Survival Status + Hotbar -->
+  <footer id="bottom-hud">
+    <div id="status-bars">
+      <div id="hp-bar" class="stat-row" title="체력"></div>
+      <div id="hunger-bar" class="stat-row" title="허기"></div>
+    </div>
+    <div id="held-label"></div>
+    <div id="hotbar"></div>
+  </footer>
+
+  <!-- Crafting Modal -->
+  <div id="craft-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>제작대 (Crafting)</h2>
+        <button id="btn-craft-close" class="icon-btn">✕</button>
+      </div>
+      <div id="craft-list" class="craft-list"></div>
+    </div>
+  </div>
 
   <!-- Multiplayer Modal -->
   <div id="mp-modal" class="modal hidden">
@@ -81,7 +114,7 @@
       <div id="mp-lobby">
         <div class="mp-section">
           <h3>새 방 만들기 (호스트)</h3>
-          <p class="hint">현재 내 월드를 친구들에게 실시간으로 공유합니다.</p>
+          <p class="hint">현재 서바이벌 월드를 친구들에게 공유합니다.</p>
           <button id="btn-host" class="primary full">방 만들기</button>
         </div>
 
@@ -115,9 +148,6 @@
 
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
-
-  <!-- Hotbar -->
-  <footer id="hotbar"></footer>
 
   <script type="module" src="app.js"></script>
 </body>

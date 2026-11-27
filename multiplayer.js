@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const ROOM_PREFIX = 'stick-voxel-room-';
+const ROOM_PREFIX = 'stick-voxel-surv-';
 const AVATAR_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf'];
 
 function pickColor(seed) {
@@ -43,25 +43,21 @@ function createPlayerAvatar(name, colorHex) {
   const pantsMat = new THREE.MeshLambertMaterial({ color: '#334155' });
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
 
-  // Legs
   const legGeo = new THREE.BoxGeometry(0.24, 0.65, 0.24);
   const leftLeg = new THREE.Mesh(legGeo, pantsMat);
   leftLeg.position.set(-0.14, 0.325, 0);
   const rightLeg = new THREE.Mesh(legGeo, pantsMat);
   rightLeg.position.set(0.14, 0.325, 0);
 
-  // Body
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.66, 0.28), shirtMat);
   body.position.set(0, 0.98, 0);
 
-  // Arms
   const armGeo = new THREE.BoxGeometry(0.18, 0.62, 0.22);
   const leftArm = new THREE.Mesh(armGeo, shirtMat);
   leftArm.position.set(-0.37, 0.98, 0);
   const rightArm = new THREE.Mesh(armGeo, shirtMat);
   rightArm.position.set(0.37, 0.98, 0);
 
-  // Head group (rotates with pitch)
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.56, 0);
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
@@ -75,7 +71,6 @@ function createPlayerAvatar(name, colorHex) {
   headGroup.add(leftEye, rightEye);
 
   const tag = createNameTagSprite(name);
-
   root.add(leftLeg, rightLeg, body, leftArm, rightArm, headGroup, tag);
   root.userData = { headGroup, tag };
   return root;
@@ -92,11 +87,11 @@ export class MultiplayerManager {
     this.onStatusChange = onStatusChange;
 
     this.peer = null;
-    this.role = null; // 'host' | 'guest'
+    this.role = null;
     this.roomCode = null;
-    this.nickname = `Player_${Math.floor(100 + Math.random() * 900)}`;
-    this.connections = new Map(); // peerId -> DataConnection
-    this.remotePlayers = new Map(); // peerId -> { name, color, mesh, targetPos, targetYaw, targetPitch }
+    this.nickname = `Steve_${Math.floor(100 + Math.random() * 900)}`;
+    this.connections = new Map();
+    this.remotePlayers = new Map();
     this.lastSendTime = 0;
   }
 
@@ -120,24 +115,17 @@ export class MultiplayerManager {
     }
     this.disconnect();
     const code = String(Math.floor(1000 + Math.random() * 9000));
-    const fullId = ROOM_PREFIX + code;
-
     this.role = 'host';
     this.roomCode = code;
-    this.peer = new window.Peer(fullId);
+    this.peer = new window.Peer(ROOM_PREFIX + code);
 
     this.peer.on('open', () => {
       this.onStatusChange?.({ connected: true, role: 'host', roomCode: code, count: this.playerCount });
-      this.onChat?.({ system: true, text: `방(${code})을 열었습니다. 초대 링크를 공유해 보세요!` });
+      this.onChat?.({ system: true, text: `서바이벌 방(${code})을 열었습니다!` });
     });
 
-    this.peer.on('connection', (conn) => {
-      this._setupConnection(conn);
-    });
-
-    this.peer.on('error', (err) => {
-      onError?.(`연결 오류: ${err.type || err.message}`);
-    });
+    this.peer.on('connection', (conn) => this._setupConnection(conn));
+    this.peer.on('error', (err) => onError?.(`연결 오류: ${err.type || err.message}`));
   }
 
   joinRoom(codeInput, onError) {
@@ -178,11 +166,7 @@ export class MultiplayerManager {
       });
 
       if (this.role === 'host') {
-        conn.send({
-          type: 'world_sync',
-          blocks: this.getWorldSnapshot(),
-        });
-        // Send existing players list to new guest
+        conn.send({ type: 'world_sync', blocks: this.getWorldSnapshot() });
         for (const [id, rp] of this.remotePlayers.entries()) {
           conn.send({
             type: 'player_join',
@@ -217,36 +201,30 @@ export class MultiplayerManager {
       }
     });
 
-    conn.on('error', (err) => {
-      onError?.(`통신 오류: ${err.message || err}`);
-    });
+    conn.on('error', (err) => onError?.(`통신 오류: ${err.message || err}`));
   }
 
   _handleMessage(conn, msg) {
     if (!msg || typeof msg !== 'object') return;
-
     switch (msg.type) {
       case 'hello': {
         this._upsertRemotePlayer(msg.id, msg.name, msg.color);
         this.onChat?.({ system: true, text: `${msg.name} 님이 입장했습니다.` });
         this.onStatusChange?.({ connected: true, role: this.role, roomCode: this.roomCode, count: this.playerCount });
-
         if (this.role === 'host') {
           this._broadcast(
-            { type: 'player_join', id: msg.id, name: msg.name, color: msg.color, pos: [0, 3, 6], yaw: 0, pitch: 0 },
+            { type: 'player_join', id: msg.id, name: msg.name, color: msg.color, pos: [0, 6, 0], yaw: 0, pitch: 0 },
             conn.peer
           );
         }
         break;
       }
-
       case 'player_join': {
         if (msg.id === this.peer?.id) return;
         this._upsertRemotePlayer(msg.id, msg.name, msg.color, msg.pos, msg.yaw, msg.pitch);
         this.onStatusChange?.({ connected: true, role: this.role, roomCode: this.roomCode, count: this.playerCount });
         break;
       }
-
       case 'player_leave': {
         const left = this.remotePlayers.get(msg.id);
         this._removeRemotePlayer(msg.id);
@@ -254,24 +232,17 @@ export class MultiplayerManager {
         this.onStatusChange?.({ connected: true, role: this.role, roomCode: this.roomCode, count: this.playerCount });
         break;
       }
-
-      case 'world_sync': {
+      case 'world_sync':
         this.applyWorldSnapshot(msg.blocks || []);
         break;
-      }
-
-      case 'block_add': {
+      case 'block_add':
         this.onRemoteBlockAdd?.(msg.x, msg.y, msg.z, msg.blockType);
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
-      }
-
-      case 'block_remove': {
+      case 'block_remove':
         this.onRemoteBlockRemove?.(msg.x, msg.y, msg.z);
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
-      }
-
       case 'player_state': {
         if (msg.id === this.peer?.id) return;
         const rp = this.remotePlayers.get(msg.id);
@@ -283,16 +254,14 @@ export class MultiplayerManager {
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
       }
-
-      case 'chat': {
+      case 'chat':
         this.onChat?.({ name: msg.name, text: msg.text });
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
-      }
     }
   }
 
-  _upsertRemotePlayer(id, name, color, pos = [0, 3, 6], yaw = 0, pitch = 0) {
+  _upsertRemotePlayer(id, name, color, pos = [0, 6, 0], yaw = 0, pitch = 0) {
     if (this.remotePlayers.has(id)) return;
     const mesh = createPlayerAvatar(name || 'Player', color || pickColor(id));
     mesh.position.set(pos[0], pos[1], pos[2]);
@@ -316,34 +285,29 @@ export class MultiplayerManager {
 
   _broadcast(payload, excludePeerId = null) {
     for (const [peerId, conn] of this.connections.entries()) {
-      if (peerId !== excludePeerId && conn.open) {
-        conn.send(payload);
-      }
+      if (peerId !== excludePeerId && conn.open) conn.send(payload);
     }
   }
 
   sendBlockAdd(x, y, z, blockType) {
-    if (!this.isConnected) return;
-    this._broadcast({ type: 'block_add', x, y, z, blockType });
+    if (this.isConnected) this._broadcast({ type: 'block_add', x, y, z, blockType });
   }
 
   sendBlockRemove(x, y, z) {
-    if (!this.isConnected) return;
-    this._broadcast({ type: 'block_remove', x, y, z });
+    if (this.isConnected) this._broadcast({ type: 'block_remove', x, y, z });
   }
 
   sendWorldSync() {
-    if (!this.isConnected || this.role !== 'host') return;
-    this._broadcast({ type: 'world_sync', blocks: this.getWorldSnapshot() });
+    if (this.isConnected && this.role === 'host') {
+      this._broadcast({ type: 'world_sync', blocks: this.getWorldSnapshot() });
+    }
   }
 
   sendChat(text) {
     const clean = (text || '').trim().slice(0, 120);
     if (!clean) return;
     this.onChat?.({ name: this.nickname, text: clean });
-    if (this.isConnected) {
-      this._broadcast({ type: 'chat', name: this.nickname, text: clean });
-    }
+    if (this.isConnected) this._broadcast({ type: 'chat', name: this.nickname, text: clean });
   }
 
   sendLocalPlayerState(pos, yaw, pitch, nowMs) {
@@ -376,16 +340,11 @@ export class MultiplayerManager {
       try { conn.close(); } catch {}
     }
     this.connections.clear();
-
-    for (const id of Array.from(this.remotePlayers.keys())) {
-      this._removeRemotePlayer(id);
-    }
-
+    for (const id of Array.from(this.remotePlayers.keys())) this._removeRemotePlayer(id);
     if (this.peer) {
       try { this.peer.destroy(); } catch {}
       this.peer = null;
     }
-
     this.role = null;
     this.roomCode = null;
     this.onStatusChange?.({ connected: false, role: null, roomCode: null, count: 1 });

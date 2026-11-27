@@ -24,51 +24,95 @@ html, body {
   display: none !important;
 }
 
-/* Crosshair */
-#crosshair {
+#damage-flash {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle, rgba(220, 38, 38, 0) 45%, rgba(220, 38, 38, 0.55) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-out;
+  z-index: 22;
+}
+
+#damage-flash.show {
+  opacity: 1;
+}
+
+/* Crosshair & Mining Progress */
+#crosshair-wrap {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 26px;
-  font-weight: 300;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
   z-index: 20;
 }
 
-/* Pause / Start Overlay */
-#pause-overlay {
+#crosshair {
+  font-size: 26px;
+  font-weight: 300;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+#mine-bar {
+  width: 48px;
+  height: 6px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+#mine-fill {
+  width: 0%;
+  height: 100%;
+  background: #facc15;
+}
+
+/* Pause & Death Overlays */
+#pause-overlay, #death-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.56);
+  background: rgba(15, 23, 42, 0.62);
   backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 25;
+  z-index: 30;
   padding: 16px;
 }
 
-.pause-card {
+#death-overlay {
+  background: rgba(127, 29, 29, 0.72);
+}
+
+.pause-card, .death-card {
   width: 100%;
   max-width: 460px;
-  background: rgba(15, 23, 42, 0.92);
+  background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 16px;
   padding: 24px;
   text-align: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
 }
 
-.pause-card h1 {
+.pause-card h1, .death-card h2 {
   font-size: 24px;
   margin-bottom: 6px;
 }
 
-.pause-card .subtitle {
+.death-card h2 {
+  color: #fca5a5;
+}
+
+.pause-card .subtitle, .death-card p {
   font-size: 13px;
   color: #94a3b8;
   margin-bottom: 16px;
@@ -91,12 +135,12 @@ html, body {
   gap: 8px;
 }
 
-.pause-buttons button {
-  padding: 10px 14px;
+.pause-buttons button, .death-card button {
+  padding: 10px 16px;
   font-size: 14px;
 }
 
-/* Topbar */
+/* Top HUD */
 #topbar {
   position: fixed;
   top: 12px;
@@ -128,23 +172,16 @@ html, body {
   font-size: 13px;
 }
 
-#block-count {
-  font-size: 12px;
-  color: #94a3b8;
-  padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.15);
-}
-
 .badge {
   font-size: 11px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(56, 189, 248, 0.2);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #bae6fd;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fef08a;
 }
 
-#mp-badge {
+.badge.mp {
   background: rgba(34, 197, 94, 0.22);
   border-color: rgba(34, 197, 94, 0.5);
   color: #bbf7d0;
@@ -162,12 +199,13 @@ button {
   transition: background 0.15s ease, transform 0.1s ease;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.2);
 }
 
-button:active {
-  transform: translateY(1px);
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 button.primary {
@@ -176,7 +214,7 @@ button.primary {
   color: #ffffff;
 }
 
-button.primary:hover {
+button.primary:hover:not(:disabled) {
   background: #0369a1;
 }
 
@@ -185,7 +223,7 @@ button.danger {
   border-color: rgba(239, 68, 68, 0.5);
 }
 
-button.danger:hover {
+button.danger:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.38);
 }
 
@@ -194,12 +232,120 @@ button.full {
   padding: 9px 12px;
 }
 
+/* Bottom Survival HUD */
+#bottom-hud {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  z-index: 15;
+  max-width: calc(100vw - 16px);
+}
+
+#status-bars {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 0 6px;
+}
+
+.stat-row {
+  display: flex;
+  gap: 2px;
+  font-size: 13px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+
+.stat-icon.empty {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+#held-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f8fafc;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  min-height: 16px;
+}
+
+#hotbar {
+  display: flex;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  padding: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.slot {
+  position: relative;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.slot.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.18);
+  transform: translateY(-2px);
+}
+
+.slot-key {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 9px;
+  color: #94a3b8;
+}
+
+.slot-count {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 3px #000000;
+}
+
+.slot-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  image-rendering: pixelated;
+}
+
+.slot-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
 /* Chat */
 #chat-box {
   position: fixed;
   left: 12px;
-  bottom: 88px;
-  width: 320px;
+  bottom: 126px;
+  width: 310px;
   max-width: calc(100vw - 24px);
   z-index: 18;
   pointer-events: none;
@@ -209,7 +355,7 @@ button.full {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 170px;
+  max-height: 150px;
   overflow-y: auto;
   margin-bottom: 6px;
 }
@@ -239,7 +385,7 @@ button.full {
 
 #chat-input {
   width: 100%;
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: #f8fafc;
   border: 1px solid #38bdf8;
   border-radius: 7px;
@@ -249,7 +395,7 @@ button.full {
   user-select: text;
 }
 
-/* Modal */
+/* Modals */
 .modal {
   position: fixed;
   inset: 0;
@@ -270,6 +416,12 @@ button.full {
   border-radius: 14px;
   padding: 20px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  max-height: 84vh;
+  overflow-y: auto;
+}
+
+.modal-card.wide {
+  max-width: 480px;
 }
 
 .modal-header {
@@ -285,9 +437,38 @@ button.full {
 
 .icon-btn {
   padding: 4px 8px;
-  font-size: 13px;
 }
 
+/* Crafting List */
+.craft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.craft-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.craft-info strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.craft-info span {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+/* MP Modal Fields */
 .field {
   margin-bottom: 14px;
 }
@@ -335,8 +516,7 @@ input[type="text"]:focus {
   font-size: 12px;
 }
 
-.divider::before,
-.divider::after {
+.divider::before, .divider::after {
   content: "";
   flex: 1;
   height: 1px;
@@ -346,11 +526,6 @@ input[type="text"]:focus {
 .join-row {
   display: flex;
   gap: 8px;
-}
-
-.join-row button {
-  flex: 0 0 auto;
-  padding: 0 16px;
 }
 
 .status-box {
@@ -389,83 +564,16 @@ input[type="text"]:focus {
   color: #fca5a5;
 }
 
-/* Toast */
 #toast {
   position: fixed;
   top: 66px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  border: 1px solid rgba(250, 204, 21, 0.5);
   padding: 8px 14px;
   border-radius: 8px;
   font-size: 12px;
   z-index: 35;
   pointer-events: none;
-}
-
-/* Hotbar */
-#hotbar {
-  position: fixed;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 6px;
-  background: rgba(15, 23, 42, 0.8);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
-  padding: 7px;
-  z-index: 15;
-  max-width: calc(100vw - 20px);
-  overflow-x: auto;
-}
-
-.slot {
-  position: relative;
-  flex: 0 0 auto;
-  width: 54px;
-  height: 54px;
-  border-radius: 8px;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  transition: border-color 0.12s ease, transform 0.12s ease;
-}
-
-.slot:hover {
-  border-color: rgba(255, 255, 255, 0.45);
-}
-
-.slot.active {
-  border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.22);
-  transform: translateY(-2px);
-}
-
-.slot-key {
-  position: absolute;
-  top: 2px;
-  left: 5px;
-  font-size: 10px;
-  color: #94a3b8;
-}
-
-.slot-swatch {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.45);
-  image-rendering: pixelated;
-}
-
-.slot-label {
-  font-size: 10px;
-  color: #e2e8f0;
 }
