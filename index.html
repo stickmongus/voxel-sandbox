@@ -2,9 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -55,7 +55,7 @@
   <!-- In-Game Pause Overlay -->
   <div id="pause-overlay" class="hidden">
     <div class="pause-card">
-      <h1>일시정지</h1>
+      <h1>일시정지 & 설정</h1>
 
       <div class="setting-box">
         <div class="setting-head">
@@ -65,9 +65,22 @@
         <input id="pause-render-range" type="range" min="2" max="6" step="1" value="3" />
       </div>
 
+      <div class="setting-box">
+        <div class="setting-head">
+          <label for="pause-sens-range">모바일 터치 감도</label>
+          <span id="pause-sens-val">1.0x</span>
+        </div>
+        <input id="pause-sens-range" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+      </div>
+
+      <label class="check-row">
+        <input id="pause-autojump" type="checkbox" />
+        <span>1칸 턱 자동 점프 (모바일 추천)</span>
+      </label>
+
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD 이동 · Space 점프/수영 · 좌/우클릭 채굴/설치 · E 가방/제작 · Q 버리기 · T 채팅</div>
-        <div><strong>모바일</strong>: 왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 점프/채굴/설치</div>
+        <div><strong>PC</strong>: WASD · Space 점프 · 좌/우클릭 채굴/설치 · E 가방 · Q 버리기 · T 채팅</div>
+        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/공격 · 길게 눌러 채굴</div>
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">게임으로 돌아가기</button>
@@ -109,14 +122,18 @@
     </div>
     <div id="touch-actions">
       <div class="touch-row">
-        <button id="btn-touch-chat" class="touch-btn small">💬</button>
-        <button id="btn-touch-pause" class="touch-btn small">⏸</button>
+        <button id="btn-touch-full" class="touch-btn small" title="전체화면">⛶</button>
+        <button id="btn-touch-chat" class="touch-btn small" title="채팅">💬</button>
+        <button id="btn-touch-pause" class="touch-btn small" title="일시정지">⏸</button>
       </div>
       <div class="touch-row">
-        <button id="btn-touch-mine" class="touch-btn mine">채굴/공격</button>
-        <button id="btn-touch-place" class="touch-btn place">설치/먹기</button>
+        <button id="btn-touch-mine" class="touch-btn mine">채굴</button>
+        <button id="btn-touch-place" class="touch-btn place">설치</button>
       </div>
-      <button id="btn-touch-jump" class="touch-btn jump">점프 / 수영</button>
+      <div class="touch-row">
+        <button id="btn-touch-sneak" class="touch-btn sneak">숙이기</button>
+        <button id="btn-touch-jump" class="touch-btn jump">점프</button>
+      </div>
     </div>
   </div>
 
@@ -149,7 +166,6 @@
         <button id="btn-craft-close" class="icon-btn">✕</button>
       </div>
 
-      <!-- Inventory Tab -->
       <div id="panel-inv">
         <div id="inv-detail" class="inv-detail">슬롯을 눌러 아이템을 이동하거나 맞바꿀 수 있습니다.</div>
 
@@ -166,7 +182,6 @@
         </div>
       </div>
 
-      <!-- Crafting Tab -->
       <div id="panel-craft" class="hidden">
         <div id="craft-list" class="craft-list"></div>
       </div>
@@ -224,6 +239,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=8"></script>
+  <script type="module" src="app.js?v=9"></script>
 </body>
 </html>

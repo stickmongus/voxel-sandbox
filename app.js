@@ -216,17 +216,31 @@ let isMobile = Boolean(
 );
 
 let renderRadius = isMobile ? 2 : 3;
+let touchSensitivity = 1.0;
+let autoJumpEnabled = isMobile;
 try {
   const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
   if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 6) {
     renderRadius = savedSettings.renderRadius;
   }
+  if (typeof savedSettings.touchSensitivity === 'number' && savedSettings.touchSensitivity >= 0.5 && savedSettings.touchSensitivity <= 2.2) {
+    touchSensitivity = savedSettings.touchSensitivity;
+  }
+  if (typeof savedSettings.autoJumpEnabled === 'boolean') {
+    autoJumpEnabled = savedSettings.autoJumpEnabled;
+  }
 } catch {}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ renderRadius, touchSensitivity, autoJumpEnabled }));
+  } catch {}
+}
 
 // --- Three.js Scene ---
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 
@@ -253,10 +267,7 @@ function applyRenderDistance(newRadius) {
   camera.far = viewDist + 24;
   camera.updateProjectionMatrix();
   lastCenterChunkKey = '';
-
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ renderRadius }));
-  } catch {}
+  saveSettings();
 
   const label = `${renderRadius} 청크 (${(renderRadius * 2 + 1) * CHUNK_SIZE}m)`;
   if (menuRenderRange) menuRenderRange.value = String(renderRadius);
@@ -305,6 +316,9 @@ function lockPointer() {
 function unlockPointer() {
   touchPlaying = false;
   isMining = false;
+  touchSneak = false;
+  clearTimeout(holdMineTimer);
+  if (btnTouchSneak) btnTouchSneak.classList.remove('active-toggle');
   if (document.pointerLockElement && document.exitPointerLock) {
     try { document.exitPointerLock(); } catch {}
   }
@@ -888,6 +902,9 @@ const menuRenderRange = document.getElementById('menu-render-range');
 const menuRenderVal = document.getElementById('menu-render-val');
 const pauseRenderRange = document.getElementById('pause-render-range');
 const pauseRenderVal = document.getElementById('pause-render-val');
+const pauseSensRange = document.getElementById('pause-sens-range');
+const pauseSensVal = document.getElementById('pause-sens-val');
+const pauseAutoJumpChk = document.getElementById('pause-autojump');
 const btnContinue = document.getElementById('btn-menu-continue');
 const topbarEl = document.getElementById('topbar');
 const bottomHudEl = document.getElementById('bottom-hud');
@@ -903,13 +920,33 @@ const timeBadgeEl = document.getElementById('time-badge');
 const coordsBadgeEl = document.getElementById('coords-badge');
 const seedBadgeEl = document.getElementById('seed-badge');
 
+function syncMobileSettingsUi() {
+  if (pauseSensRange) pauseSensRange.value = String(touchSensitivity);
+  if (pauseSensVal) pauseSensVal.textContent = `${touchSensitivity.toFixed(1)}x`;
+  if (pauseAutoJumpChk) pauseAutoJumpChk.checked = autoJumpEnabled;
+}
+
 menuRenderRange.addEventListener('input', (e) => applyRenderDistance(Number(e.target.value)));
 pauseRenderRange.addEventListener('input', (e) => applyRenderDistance(Number(e.target.value)));
+if (pauseSensRange) {
+  pauseSensRange.addEventListener('input', (e) => {
+    touchSensitivity = Number(e.target.value);
+    syncMobileSettingsUi();
+    saveSettings();
+  });
+}
+if (pauseAutoJumpChk) {
+  pauseAutoJumpChk.addEventListener('change', (e) => {
+    autoJumpEnabled = e.target.checked;
+    saveSettings();
+  });
+}
+syncMobileSettingsUi();
 
 function updateDeviceHint() {
   if (!menuDeviceHint) return;
   menuDeviceHint.textContent = isMobile
-    ? '📱 모바일 기기 자동 감지됨 — 터치 조이스틱 & 버튼으로 플레이'
+    ? '📱 모바일 자동 감지 — 조이스틱 이동 · 화면 탭 설치/공격 · 길게 눌러 채굴'
     : '💻 PC 환경 감지됨 — WASD + 마우스 1인칭으로 플레이';
 }
 
@@ -1122,7 +1159,7 @@ function describeItem(slot) {
   if (!slot) return '슬롯을 눌러 아이템을 이동하거나 맞바꿀 수 있습니다.';
   const def = ITEM_DEFS[slot.id];
   if (def.kind === 'tool') return `${def.name} — 채굴 속도 ${def.mineSpeed}x · 공격력 ${def.damage}`;
-  if (def.kind === 'food') return `${def.name} (×${slot.count}) — 우클릭/설치 버튼으로 섭취 (허기 +${def.hunger}, 체력 +${def.heal})`;
+  if (def.kind === 'food') return `${def.name} (×${slot.count}) — 우클릭/탭으로 섭취 (허기 +${def.hunger}, 체력 +${def.heal})`;
   if (def.kind === 'block') return `${def.name} (×${slot.count}) — 건축 블록`;
   return `${def.name} (×${slot.count}) — 제작 재료`;
 }
@@ -1926,7 +1963,7 @@ function updatePlayer(dt) {
 
   const inWater = isWaterAt(Math.round(player.pos.x), Math.round(player.pos.y + 0.3), Math.round(player.pos.z));
   const moveLen = Math.hypot(moveX, moveZ);
-  const sneaking = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const sneaking = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchSneak;
   const speed = inWater ? 3.2 : (sneaking ? 2.8 : 5.8);
   if (moveLen > 0) {
     moveX = (moveX / moveLen) * speed;
@@ -1947,11 +1984,29 @@ function updatePlayer(dt) {
     player.vel.y = Math.max(-28, player.vel.y - 24 * dt);
   }
 
+  let blockedHoriz = false;
   const nextX = player.pos.x + moveX * dt;
   if (!boxOverlapsWorld(nextX, player.pos.y, player.pos.z)) player.pos.x = nextX;
+  else blockedHoriz = true;
 
   const nextZ = player.pos.z + moveZ * dt;
   if (!boxOverlapsWorld(player.pos.x, player.pos.y, nextZ)) player.pos.z = nextZ;
+  else blockedHoriz = true;
+
+  if (
+    autoJumpEnabled &&
+    blockedHoriz &&
+    !inWater &&
+    !sneaking &&
+    player.grounded &&
+    moveLen > 0.2 &&
+    !boxOverlapsWorld(nextX, player.pos.y + 1.05, nextZ)
+  ) {
+    player.vel.y = 8.6;
+    player.grounded = false;
+    player.fallStartY = player.pos.y;
+    playSfx('jump');
+  }
 
   const nextY = player.pos.y + player.vel.y * dt;
   if (nextY < -10) {
@@ -2029,7 +2084,7 @@ function updatePlayer(dt) {
   mp.sendLocalPlayerState(player.pos, yaw, pitch, performance.now());
 }
 
-// --- Mobile Touch Controls ---
+// --- Mobile Touch Controls (PE-style Direct Screen Tap/Hold + Buttons) ---
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoyEl = document.getElementById('touch-joy');
 const touchKnobEl = document.getElementById('touch-knob');
@@ -2039,8 +2094,12 @@ let joyCenter = { x: 0, y: 0 };
 let joyX = 0;
 let joyY = 0;
 let lookPointerId = null;
+let lookStart = { x: 0, y: 0, time: 0 };
 let lookLast = { x: 0, y: 0 };
+let lookMoved = false;
+let holdMineTimer = null;
 let touchJump = false;
+let touchSneak = false;
 
 touchJoyEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
@@ -2087,8 +2146,17 @@ canvas.addEventListener('pointerdown', (e) => {
   if (lookPointerId !== null) return;
   ensureAudio();
   lookPointerId = e.pointerId;
+  lookStart = { x: e.clientX, y: e.clientY, time: performance.now() };
   lookLast = { x: e.clientX, y: e.clientY };
+  lookMoved = false;
   try { canvas.setPointerCapture(e.pointerId); } catch {}
+
+  clearTimeout(holdMineTimer);
+  holdMineTimer = setTimeout(() => {
+    if (lookPointerId === e.pointerId && !lookMoved && isActivePlay() && !player.dead) {
+      isMining = true;
+    }
+  }, 260);
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -2096,15 +2164,55 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - lookLast.x;
   const dy = e.clientY - lookLast.y;
   lookLast = { x: e.clientX, y: e.clientY };
-  yaw -= dx * 0.0055;
-  pitch = Math.max(-1.48, Math.min(1.48, pitch - dy * 0.0055));
+  if (Math.hypot(e.clientX - lookStart.x, e.clientY - lookStart.y) > 10) {
+    lookMoved = true;
+    clearTimeout(holdMineTimer);
+    isMining = false;
+  }
+  const sens = 0.0052 * touchSensitivity;
+  yaw -= dx * sens;
+  pitch = Math.max(-1.48, Math.min(1.48, pitch - dy * sens));
 });
 
 function endLook(e) {
-  if (e.pointerId === lookPointerId) lookPointerId = null;
+  if (e.pointerId !== lookPointerId) return;
+  clearTimeout(holdMineTimer);
+  const elapsed = performance.now() - lookStart.time;
+  const wasTap = !lookMoved && elapsed < 260;
+  lookPointerId = null;
+  isMining = false;
+
+  if (wasTap && isActivePlay() && !player.dead) {
+    const mob = getCrosshairMobHit();
+    if (mob) {
+      swingTimer = 0.16;
+      hitMob(mob);
+    } else {
+      handleRightClick();
+    }
+  }
 }
 canvas.addEventListener('pointerup', endLook);
 canvas.addEventListener('pointercancel', endLook);
+
+const btnTouchSneak = document.getElementById('btn-touch-sneak');
+if (btnTouchSneak) {
+  btnTouchSneak.addEventListener('click', () => {
+    touchSneak = !touchSneak;
+    btnTouchSneak.classList.toggle('active-toggle', touchSneak);
+  });
+}
+
+const btnTouchFull = document.getElementById('btn-touch-full');
+if (btnTouchFull) {
+  btnTouchFull.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  });
+}
 
 const btnTouchJump = document.getElementById('btn-touch-jump');
 btnTouchJump.addEventListener('pointerdown', (e) => { e.preventDefault(); ensureAudio(); touchJump = true; });
