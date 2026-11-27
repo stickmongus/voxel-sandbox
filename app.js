@@ -1,8 +1,9 @@
 import { MultiplayerManager } from './multiplayer.js?v=4';
 
-const STORAGE_KEY = 'voxel-survival-world-v4';
-const WORLD_RADIUS = 28; // 57x57 world (~7.4x larger area)
-const SEA_LEVEL = 4;
+const STORAGE_KEY = 'voxel-survival-inf-v6';
+const CHUNK_SIZE = 16;
+const RENDER_RADIUS = 2; // 5x5 chunks = 80x80 blocks loaded around player, streaming infinitely
+const SEA_LEVEL = 5;
 
 // --- Block & Item Definitions ---
 const BLOCK_DEFS = {
@@ -16,6 +17,7 @@ const BLOCK_DEFS = {
   leaves:  { name: '나뭇잎', base: '#2e7d32', accent: '#1b5e20', hardness: 0.25, drop: 'leaves', solid: true },
   plank:   { name: '판자', base: '#c4935a', accent: '#9e703c', hardness: 0.7, drop: 'plank', solid: true },
   sand:    { name: '모래', base: '#e2c779', accent: '#c9ae60', hardness: 0.4, gravity: true, drop: 'sand', solid: true },
+  snow:    { name: '눈', base: '#f1f5f9', accent: '#cbd5e1', hardness: 0.35, drop: 'snow', solid: true },
   torch:   { name: '횃불 블록', base: '#fde047', accent: '#f59e0b', emissive: '#f59e0b', hardness: 0.2, drop: 'torch', solid: true },
   water:   { name: '물', base: '#2563eb', accent: '#3b82f6', transparent: true, opacity: 0.62, hardness: Infinity, drop: null, solid: false },
   bedrock: { name: '기반암', base: '#334155', accent: '#0f172a', hardness: Infinity, drop: null, solid: true },
@@ -29,6 +31,7 @@ const ITEM_DEFS = {
   log:     { name: '원목', kind: 'block', block: 'log' },
   plank:   { name: '판자', kind: 'block', block: 'plank' },
   sand:    { name: '모래', kind: 'block', block: 'sand' },
+  snow:    { name: '눈', kind: 'block', block: 'snow' },
   torch:   { name: '횃불 블록', kind: 'block', block: 'torch' },
   leaves:  { name: '나뭇잎', kind: 'block', block: 'leaves' },
   coal:    { name: '석탄', kind: 'mat', emoji: '🪨' },
@@ -57,7 +60,19 @@ const RECIPES = [
   { out: 'diamond_sword', count: 1, cost: { diamond: 2, stick: 1 }, desc: '다이아 2 + 막대기 1 → 공격력 14' },
 ];
 
-// --- Seeded PRNG & 2D Smooth Noise ---
+// --- Seed Parsing & Infinite Procedural Noise ---
+function parseSeedInput(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return Math.floor(10000 + Math.random() * 899999);
+  if (/^-?\d+$/.test(s)) return (parseInt(s, 10) >>> 0) % 2147483647 || 1337;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 2147483647 || 1337;
+}
+
 function hash2(ix, iz, seed) {
   let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) | 0;
@@ -79,10 +94,28 @@ function valueNoise2D(x, z, seed) {
 
 function fbm2D(x, z, seed) {
   return (
-    valueNoise2D(x * 0.055, z * 0.055, seed) * 0.62 +
-    valueNoise2D(x * 0.13, z * 0.13, seed + 101) * 0.28 +
-    valueNoise2D(x * 0.27, z * 0.27, seed + 211) * 0.10
+    valueNoise2D(x * 0.028, z * 0.028, seed) * 0.56 +
+    valueNoise2D(x * 0.075, z * 0.075, seed + 101) * 0.29 +
+    valueNoise2D(x * 0.17, z * 0.17, seed + 211) * 0.15
   );
+}
+
+function getColumnInfo(wx, wz, seed) {
+  const biomeVal = valueNoise2D(wx * 0.012, wz * 0.012, seed + 777);
+  const n = fbm2D(wx, wz, seed);
+  let h;
+  let biome = 'plains';
+  if (biomeVal < 0.28) {
+    biome = 'desert';
+    h = Math.max(3, Math.round(4 + n * 5));
+  } else if (biomeVal > 0.72) {
+    biome = 'mountain';
+    h = Math.max(4, Math.round(4 + Math.pow(n, 1.35) * 16));
+  } else {
+    biome = biomeVal > 0.48 ? 'forest' : 'plains';
+    h = Math.max(2, Math.round(2.5 + n * 10));
+  }
+  return { h, biome };
 }
 
 // --- Web Audio API SFX ---
@@ -162,9 +195,9 @@ renderer.shadowMap.enabled = false;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
-scene.fog = new THREE.Fog('#87ceeb', 24, 68);
+scene.fog = new THREE.Fog('#87ceeb', 22, 54);
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 80);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 72);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -175,18 +208,38 @@ const sunLight = new THREE.DirectionalLight('#ffffff', 1.1);
 sunLight.position.set(28, 48, 24);
 scene.add(sunLight);
 
-// --- Built-in Pointer Lock + Mobile Touch Controller ---
-const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-let touchMode = isTouchDevice;
+// --- Automatic Mobile Detection & App State ---
+let isMobile = Boolean(
+  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+  ('ontouchstart' in window && navigator.maxTouchPoints > 0)
+);
+
+let inMainMenu = true;
 let isLocked = false;
 let touchPlaying = false;
 let yaw = 0;
 let pitch = -0.12;
+let menuOrbitAngle = 0;
 
-const isActivePlay = () => isLocked || (touchMode && touchPlaying);
+const isActivePlay = () => !inMainMenu && (isLocked || (isMobile && touchPlaying));
+
+function enableMobileAuto() {
+  if (isMobile) return;
+  isMobile = true;
+  updateDeviceHint();
+  if (!inMainMenu && !player.dead && !chatOpen && !isAnyModalOpen()) {
+    touchPlaying = true;
+    pauseOverlay.classList.add('hidden');
+    crosshairWrap.classList.remove('hidden');
+    touchControlsEl.classList.remove('hidden');
+  }
+}
+window.addEventListener('touchstart', enableMobileAuto, { passive: true, once: true });
 
 function lockPointer() {
-  if (touchMode) {
+  if (inMainMenu) return;
+  if (isMobile) {
     touchPlaying = true;
     pauseOverlay.classList.add('hidden');
     crosshairWrap.classList.remove('hidden');
@@ -204,18 +257,17 @@ function unlockPointer() {
   if (document.pointerLockElement && document.exitPointerLock) {
     try { document.exitPointerLock(); } catch {}
   }
-  if (touchMode) {
-    crosshairWrap.classList.add('hidden');
-    touchControlsEl.classList.add('hidden');
-  }
+  crosshairWrap.classList.add('hidden');
+  touchControlsEl.classList.add('hidden');
 }
 
 document.addEventListener('pointerlockchange', () => {
   isLocked = document.pointerLockElement === canvas;
+  if (inMainMenu) return;
   if (isLocked) {
     pauseOverlay.classList.add('hidden');
     crosshairWrap.classList.remove('hidden');
-  } else if (!touchMode) {
+  } else if (!isMobile) {
     isMining = false;
     crosshairWrap.classList.add('hidden');
     if (!player.dead && !chatOpen && !isAnyModalOpen()) {
@@ -225,7 +277,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 document.addEventListener('mousemove', (e) => {
-  if (!isLocked) return;
+  if (!isLocked || inMainMenu) return;
   yaw -= e.movementX * 0.0022;
   pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * 0.0022));
 });
@@ -301,17 +353,18 @@ const handMat = new THREE.MeshLambertMaterial({ color: '#e5b887' });
 const heldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), handMat);
 heldMesh.position.set(0.44, -0.36, -0.64);
 heldMesh.rotation.set(0.25, 0.55, 0.08);
+heldMesh.visible = false;
 camera.add(heldMesh);
 let swingTimer = 0;
 
-// --- InstancedMesh World Renderer ---
+// --- Infinite Chunk Engine (16x16 Chunks, Streamed Around Player) ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
-const blockMap = new Map();
+const dummyObj = new THREE.Object3D();
+const chunks = new Map();
 const worldEdits = new Map();
-const instancedMeshes = new Map();
 const fallingBlocks = [];
 let worldSeed = 1337;
-let meshDirty = false;
+let lastCenterChunkKey = '';
 
 const highlightMesh = new THREE.Mesh(
   new THREE.BoxGeometry(1.03, 1.03, 1.03),
@@ -321,39 +374,142 @@ highlightMesh.visible = false;
 scene.add(highlightMesh);
 
 const keyOf = (x, y, z) => `${x},${y},${z}`;
-const getBlock = (x, y, z) => blockMap.get(keyOf(x, y, z)) || null;
+const chunkCoord = (v) => Math.floor(v / CHUNK_SIZE);
+const chunkKeyOf = (cx, cz) => `${cx},${cz}`;
+
+function getBlock(x, y, z) {
+  if (y < 0) return 'bedrock';
+  const k = keyOf(x, y, z);
+  if (worldEdits.has(k)) return worldEdits.get(k);
+  const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
+  if (c) return c.blocks.get(k) || null;
+  const { h } = getColumnInfo(x, z, worldSeed);
+  if (y === 0) return 'bedrock';
+  if (y <= h) return 'stone';
+  if (y <= SEA_LEVEL) return 'water';
+  return null;
+}
+
 const isSolidBlock = (x, y, z) => {
-  const t = blockMap.get(keyOf(x, y, z));
+  const t = getBlock(x, y, z);
   return Boolean(t && BLOCK_DEFS[t]?.solid);
 };
-const isWaterAt = (x, y, z) => blockMap.get(keyOf(x, y, z)) === 'water';
+const isWaterAt = (x, y, z) => getBlock(x, y, z) === 'water';
+
+function generateChunkData(cx, cz) {
+  const blocks = new Map();
+  const x0 = cx * CHUNK_SIZE;
+  const z0 = cz * CHUNK_SIZE;
+
+  for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const wx = x0 + lx;
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      const wz = z0 + lz;
+      const { h, biome } = getColumnInfo(wx, wz, worldSeed);
+
+      blocks.set(keyOf(wx, 0, wz), 'bedrock');
+      for (let y = 1; y < h; y++) {
+        let type = 'stone';
+        if (y >= h - 2 && h > SEA_LEVEL) {
+          type = biome === 'desert' ? 'sand' : 'dirt';
+        } else {
+          const oreH = hash2(wx * 31 + y * 17, wz * 23 + y * 11, worldSeed + 555);
+          if (y <= 2 && oreH < 0.045) type = 'diamond';
+          else if (y <= 6 && oreH < 0.11) type = 'iron';
+          else if (oreH < 0.19) type = 'coal';
+        }
+        blocks.set(keyOf(wx, y, wz), type);
+      }
+
+      let topType = 'grass';
+      if (h <= SEA_LEVEL + 1 || biome === 'desert') topType = 'sand';
+      else if (h >= 15) topType = 'snow';
+      blocks.set(keyOf(wx, h, wz), topType);
+
+      if (h < SEA_LEVEL) {
+        for (let wy = h + 1; wy <= SEA_LEVEL; wy++) {
+          blocks.set(keyOf(wx, wy, wz), 'water');
+        }
+      }
+
+      if (
+        lx >= 2 && lx <= CHUNK_SIZE - 3 &&
+        lz >= 2 && lz <= CHUNK_SIZE - 3 &&
+        biome !== 'desert' && h > SEA_LEVEL + 1 && h < 14 &&
+        (Math.abs(wx) > 2 || Math.abs(wz) > 2)
+      ) {
+        const treeChance = biome === 'forest' ? 0.032 : 0.011;
+        const r = hash2(wx, wz, worldSeed + 999);
+        if (r < treeChance) {
+          const trunkH = 4 + (r < treeChance * 0.35 ? 1 : 0);
+          for (let dy = 1; dy <= trunkH; dy++) blocks.set(keyOf(wx, h + dy, wz), 'log');
+          for (let dx = -2; dx <= 2; dx++) {
+            for (let dz = -2; dz <= 2; dz++) {
+              for (let ly = trunkH; ly <= trunkH + 1; ly++) {
+                if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                if (dx === 0 && dz === 0 && ly === trunkH) continue;
+                const tk = keyOf(wx + dx, h + ly, wz + dz);
+                if (!blocks.has(tk)) blocks.set(tk, 'leaves');
+              }
+            }
+          }
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dz = -1; dz <= 1; dz++) {
+              const tk = keyOf(wx + dx, h + trunkH + 2, wz + dz);
+              if (!blocks.has(tk)) blocks.set(tk, 'leaves');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  for (const [k, t] of worldEdits.entries()) {
+    const parts = k.split(',');
+    const ex = Number(parts[0]), ez = Number(parts[2]);
+    if (chunkCoord(ex) === cx && chunkCoord(ez) === cz) {
+      if (t === null) blocks.delete(k);
+      else blocks.set(k, t);
+    }
+  }
+
+  return { cx, cz, blocks, meshes: [], dirty: true };
+}
 
 const DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-function isExposed(x, y, z, type) {
-  if (type === 'water') return !blockMap.has(keyOf(x, y + 1, z));
+function isExposedInChunk(chunk, x, y, z, type) {
+  if (type === 'water') {
+    const upK = keyOf(x, y + 1, z);
+    return !chunk.blocks.has(upK) && !worldEdits.get(upK);
+  }
   for (let i = 0; i < 6; i++) {
-    const nb = blockMap.get(keyOf(x + DIRS[i][0], y + DIRS[i][1], z + DIRS[i][2]));
+    const nx = x + DIRS[i][0], ny = y + DIRS[i][1], nz = z + DIRS[i][2];
+    const nk = keyOf(nx, ny, nz);
+    let nb;
+    if (chunkCoord(nx) === chunk.cx && chunkCoord(nz) === chunk.cz) {
+      nb = chunk.blocks.get(nk) || null;
+    } else {
+      nb = getBlock(nx, ny, nz);
+    }
     if (!nb || nb === 'water') return true;
   }
   return false;
 }
 
-const dummyObj = new THREE.Object3D();
-
-function rebuildInstancedWorld() {
-  for (const im of instancedMeshes.values()) {
+function buildChunkMeshes(chunk) {
+  for (const im of chunk.meshes) {
     scene.remove(im);
     im.dispose();
   }
-  instancedMeshes.clear();
+  chunk.meshes.length = 0;
 
   const buckets = new Map();
   for (const id of BLOCK_KEYS) buckets.set(id, []);
 
-  for (const [k, type] of blockMap.entries()) {
+  for (const [k, type] of chunk.blocks.entries()) {
     const parts = k.split(',');
     const x = Number(parts[0]), y = Number(parts[1]), z = Number(parts[2]);
-    if (!isExposed(x, y, z, type)) continue;
+    if (!isExposedInChunk(chunk, x, y, z, type)) continue;
     buckets.get(type)?.push(x, y, z);
   }
 
@@ -369,9 +525,73 @@ function rebuildInstancedWorld() {
     im.instanceMatrix.needsUpdate = true;
     im.frustumCulled = false;
     scene.add(im);
-    instancedMeshes.set(type, im);
+    chunk.meshes.push(im);
   }
-  meshDirty = false;
+  chunk.dirty = false;
+}
+
+function unloadChunk(key) {
+  const c = chunks.get(key);
+  if (!c) return;
+  for (const im of c.meshes) {
+    scene.remove(im);
+    im.dispose();
+  }
+  chunks.delete(key);
+}
+
+function clearAllChunks() {
+  for (const key of Array.from(chunks.keys())) unloadChunk(key);
+  for (const fb of fallingBlocks) scene.remove(fb.mesh);
+  fallingBlocks.length = 0;
+  lastCenterChunkKey = '';
+}
+
+function markChunkAndNeighborsDirty(x, z) {
+  const cx = chunkCoord(x), cz = chunkCoord(z);
+  const c = chunks.get(chunkKeyOf(cx, cz));
+  if (c) c.dirty = true;
+  const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+  if (lx === 0) { const n = chunks.get(chunkKeyOf(cx - 1, cz)); if (n) n.dirty = true; }
+  if (lx === CHUNK_SIZE - 1) { const n = chunks.get(chunkKeyOf(cx + 1, cz)); if (n) n.dirty = true; }
+  if (lz === 0) { const n = chunks.get(chunkKeyOf(cx, cz - 1)); if (n) n.dirty = true; }
+  if (lz === CHUNK_SIZE - 1) { const n = chunks.get(chunkKeyOf(cx, cz + 1)); if (n) n.dirty = true; }
+}
+
+function streamChunksAround(px, pz, maxBuildPerFrame = 2) {
+  const pcx = chunkCoord(Math.round(px));
+  const pcz = chunkCoord(Math.round(pz));
+  const centerKey = chunkKeyOf(pcx, pcz);
+
+  if (centerKey !== lastCenterChunkKey) {
+    lastCenterChunkKey = centerKey;
+    for (const [k, c] of chunks.entries()) {
+      if (Math.abs(c.cx - pcx) > RENDER_RADIUS + 1 || Math.abs(c.cz - pcz) > RENDER_RADIUS + 1) {
+        unloadChunk(k);
+      }
+    }
+  }
+
+  let built = 0;
+  for (let r = 0; r <= RENDER_RADIUS && built < maxBuildPerFrame; r++) {
+    for (let dx = -r; dx <= r && built < maxBuildPerFrame; dx++) {
+      for (let dz = -r; dz <= r && built < maxBuildPerFrame; dz++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const cx = pcx + dx, cz = pcz + dz;
+        const k = chunkKeyOf(cx, cz);
+        let c = chunks.get(k);
+        if (!c) {
+          c = generateChunkData(cx, cz);
+          chunks.set(k, c);
+        }
+        if (c.dirty) {
+          buildChunkMeshes(c);
+          built++;
+        }
+      }
+    }
+  }
 }
 
 function startFalling(x, y, z, type) {
@@ -388,11 +608,10 @@ function startFalling(x, y, z, type) {
 
 function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broadcast = false, recordEdit = true } = {}) {
   x = Math.round(x);
-  y = Math.max(0, Math.round(y));
+  y = Math.max(1, Math.round(y));
   z = Math.round(z);
-  const k = keyOf(x, y, z);
   if (!BLOCK_DEFS[type]) return false;
-  const existing = blockMap.get(k);
+  const existing = getBlock(x, y, z);
   if (existing && existing !== 'water') return false;
 
   if (withSound) playSfx('place');
@@ -403,132 +622,76 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
     return true;
   }
 
-  blockMap.set(k, type);
+  const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, type);
-  meshDirty = true;
+  const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
+  if (c) c.blocks.set(k, type);
+  markChunkAndNeighborsDirty(x, z);
   return true;
 }
 
 function triggerColumnGravity(x, startY, z) {
   let y = startY;
   while (true) {
-    const k = keyOf(x, y, z);
-    const t = blockMap.get(k);
+    const t = getBlock(x, y, z);
     if (!t || !BLOCK_DEFS[t]?.gravity) break;
-    blockMap.delete(k);
+    const k = keyOf(x, y, z);
     worldEdits.set(k, null);
+    const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
+    if (c) c.blocks.delete(k);
+    markChunkAndNeighborsDirty(x, z);
     startFalling(x, y, z, t);
-    meshDirty = true;
     y++;
   }
 }
 
 function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit = true } = {}) {
-  const k = keyOf(x, y, z);
-  const t = blockMap.get(k);
+  const t = getBlock(x, y, z);
   if (!t || t === 'bedrock' || t === 'water') return false;
 
-  blockMap.delete(k);
+  const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, null);
+  const c = chunks.get(chunkKeyOf(chunkCoord(x), chunkCoord(z)));
+  if (c) c.blocks.delete(k);
+  markChunkAndNeighborsDirty(x, z);
+
   if (withSound) playSfx('break');
   if (broadcast) mp.sendBlockRemove(x, y, z);
-  meshDirty = true;
   triggerColumnGravity(x, y + 1, z);
   return true;
 }
 
 function surfaceHeightAt(x, z) {
-  for (let y = 24; y >= 0; y--) {
+  for (let y = 26; y >= 0; y--) {
     if (isSolidBlock(x, y, z)) return y + 1;
   }
   return SEA_LEVEL + 2;
 }
 
-function generateWorldFromSeed(seed, editsList = []) {
+function loadInfiniteWorld(seed, editsList = [], spawnPos = null) {
   worldSeed = seed;
-  blockMap.clear();
+  clearAllChunks();
   worldEdits.clear();
-  for (const fb of fallingBlocks) scene.remove(fb.mesh);
-  fallingBlocks.length = 0;
   clearMobs();
 
-  const surfaceHeights = new Map();
-
-  for (let x = -WORLD_RADIUS; x <= WORLD_RADIUS; x++) {
-    for (let z = -WORLD_RADIUS; z <= WORLD_RADIUS; z++) {
-      const distEdge = Math.max(Math.abs(x), Math.abs(z)) / WORLD_RADIUS;
-      const edgeFalloff = distEdge > 0.82 ? (distEdge - 0.82) * 18 : 0;
-      const n = fbm2D(x + 200, z + 200, seed);
-      const h = Math.max(2, Math.round(2.5 + n * 10.5 - edgeFalloff));
-      surfaceHeights.set(keyOf(x, 0, z), h);
-
-      blockMap.set(keyOf(x, 0, z), 'bedrock');
-
-      for (let y = 1; y < h; y++) {
-        let type = 'stone';
-        if (y >= h - 2 && h > SEA_LEVEL) {
-          type = 'dirt';
-        } else {
-          const oreH = hash2(x * 31 + y * 17, z * 23 + y * 11, seed + 555);
-          if (y <= 2 && oreH < 0.045) type = 'diamond';
-          else if (y <= 5 && oreH < 0.11) type = 'iron';
-          else if (oreH < 0.19) type = 'coal';
-        }
-        blockMap.set(keyOf(x, y, z), type);
-      }
-
-      const topType = h <= SEA_LEVEL + 1 ? 'sand' : 'grass';
-      blockMap.set(keyOf(x, h, z), topType);
-
-      if (h < SEA_LEVEL) {
-        for (let wy = h + 1; wy <= SEA_LEVEL; wy++) {
-          blockMap.set(keyOf(x, wy, z), 'water');
-        }
-      }
-    }
-  }
-
-  for (let x = -WORLD_RADIUS + 3; x <= WORLD_RADIUS - 3; x += 4) {
-    for (let z = -WORLD_RADIUS + 3; z <= WORLD_RADIUS - 3; z += 4) {
-      if (Math.abs(x) < 3 && Math.abs(z) < 3) continue;
-      const r = hash2(x, z, seed + 999);
-      if (r > 0.18) continue;
-      const ox = x + Math.floor(hash2(x, z, seed + 77) * 3) - 1;
-      const oz = z + Math.floor(hash2(x, z, seed + 88) * 3) - 1;
-      const baseH = surfaceHeights.get(keyOf(ox, 0, oz));
-      if (!baseH || baseH <= SEA_LEVEL + 1) continue;
-
-      const trunkH = 4 + (r < 0.07 ? 1 : 0);
-      for (let dy = 1; dy <= trunkH; dy++) {
-        blockMap.set(keyOf(ox, baseH + dy, oz), 'log');
-      }
-      for (let lx = -2; lx <= 2; lx++) {
-        for (let lz = -2; lz <= 2; lz++) {
-          for (let ly = trunkH; ly <= trunkH + 1; ly++) {
-            if (Math.abs(lx) === 2 && Math.abs(lz) === 2) continue;
-            if (lx === 0 && lz === 0 && ly === trunkH) continue;
-            const k = keyOf(ox + lx, baseH + ly, oz + lz);
-            if (!blockMap.has(k)) blockMap.set(k, 'leaves');
-          }
-        }
-      }
-      for (let lx = -1; lx <= 1; lx++) {
-        for (let lz = -1; lz <= 1; lz++) {
-          const k = keyOf(ox + lx, baseH + trunkH + 2, oz + lz);
-          if (!blockMap.has(k)) blockMap.set(k, 'leaves');
-        }
-      }
-    }
-  }
-
   for (const [k, t] of editsList) {
-    if (t === null) blockMap.delete(k);
-    else blockMap.set(k, t);
     worldEdits.set(k, t);
   }
 
-  rebuildInstancedWorld();
-  respawnPlayer(false);
+  const sx = spawnPos ? spawnPos[0] : 0;
+  const sz = spawnPos ? spawnPos[2] : 0;
+  streamChunksAround(sx, sz, 9);
+
+  if (spawnPos) {
+    player.pos.set(spawnPos[0], spawnPos[1], spawnPos[2]);
+    player.vel.set(0, 0, 0);
+    player.fallStartY = player.pos.y;
+    player.dead = false;
+    deathOverlayEl.classList.add('hidden');
+  } else {
+    respawnPlayer(false);
+  }
+  seedBadgeEl.textContent = `시드: ${worldSeed}`;
 }
 
 function getWorldSyncData() {
@@ -536,7 +699,8 @@ function getWorldSyncData() {
 }
 
 function applyWorldSyncData(data) {
-  generateWorldFromSeed(data.seed || 1337, data.edits || []);
+  loadInfiniteWorld(data.seed || 1337, data.edits || []);
+  if (inMainMenu) enterGameFromMenu();
 }
 
 // --- Survival Player State & Inventory ---
@@ -617,7 +781,14 @@ function consumeSelectedSlot(amount = 1) {
   renderHotbar();
 }
 
-// --- Survival HUD ---
+// --- Survival HUD Elements ---
+const mainMenuEl = document.getElementById('main-menu');
+const menuSeedInput = document.getElementById('menu-seed');
+const menuDeviceHint = document.getElementById('menu-device-hint');
+const btnContinue = document.getElementById('btn-menu-continue');
+const topbarEl = document.getElementById('topbar');
+const bottomHudEl = document.getElementById('bottom-hud');
+const chatBoxEl = document.getElementById('chat-box');
 const hpBarEl = document.getElementById('hp-bar');
 const hungerBarEl = document.getElementById('hunger-bar');
 const heldLabelEl = document.getElementById('held-label');
@@ -626,6 +797,15 @@ const damageFlashEl = document.getElementById('damage-flash');
 const deathOverlayEl = document.getElementById('death-overlay');
 const deathReasonEl = document.getElementById('death-reason');
 const timeBadgeEl = document.getElementById('time-badge');
+const coordsBadgeEl = document.getElementById('coords-badge');
+const seedBadgeEl = document.getElementById('seed-badge');
+
+function updateDeviceHint() {
+  if (!menuDeviceHint) return;
+  menuDeviceHint.textContent = isMobile
+    ? '📱 모바일 기기 자동 감지됨 — 터치 조이스틱 & 버튼으로 플레이'
+    : '💻 PC 환경 감지됨 — WASD + 마우스 1인칭으로 플레이';
+}
 
 function renderStatusBars() {
   const hearts = Math.ceil(player.hp / 2);
@@ -687,7 +867,7 @@ function selectSlot(i) {
 }
 
 function hurtPlayer(amount, reason = '몬스터에게 공격받았습니다.') {
-  if (player.dead || player.hurtCooldown > 0) return;
+  if (player.dead || player.hurtCooldown > 0 || inMainMenu) return;
   player.hp = Math.max(0, player.hp - amount);
   player.hurtCooldown = 0.5;
   playSfx('hurt');
@@ -721,6 +901,91 @@ document.getElementById('btn-respawn').addEventListener('click', () => {
   respawnPlayer(false);
   lockPointer();
 });
+
+// --- Main Menu Transitions ---
+function refreshContinueButton() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved.sync?.seed) {
+        btnContinue.classList.remove('hidden');
+        btnContinue.textContent = `저장된 월드 이어하기 (시드: ${saved.sync.seed})`;
+        return;
+      }
+    }
+  } catch {}
+  btnContinue.classList.add('hidden');
+}
+
+function enterGameFromMenu() {
+  inMainMenu = false;
+  mainMenuEl.classList.add('hidden');
+  topbarEl.classList.remove('hidden');
+  bottomHudEl.classList.remove('hidden');
+  chatBoxEl.classList.remove('hidden');
+  heldMesh.visible = true;
+  renderHotbar();
+  renderStatusBars();
+  lockPointer();
+}
+
+function returnToMainMenu() {
+  saveCurrentWorld(true);
+  inMainMenu = true;
+  unlockPointer();
+  pauseOverlay.classList.add('hidden');
+  deathOverlayEl.classList.add('hidden');
+  closeCraftModal();
+  closeMpModal();
+  closeChat();
+  topbarEl.classList.add('hidden');
+  bottomHudEl.classList.add('hidden');
+  chatBoxEl.classList.add('hidden');
+  heldMesh.visible = false;
+  refreshContinueButton();
+  mainMenuEl.classList.remove('hidden');
+}
+
+document.getElementById('btn-seed-random').addEventListener('click', () => {
+  menuSeedInput.value = String(Math.floor(10000 + Math.random() * 899999));
+});
+
+document.getElementById('btn-menu-new').addEventListener('click', () => {
+  ensureAudio();
+  const seed = parseSeedInput(menuSeedInput.value);
+  menuSeedInput.value = String(seed);
+  loadInfiniteWorld(seed, []);
+  resetStarterInventory();
+  enterGameFromMenu();
+  showToast(`무한 월드 생성 완료 (시드: ${seed})`);
+});
+
+btnContinue.addEventListener('click', () => {
+  ensureAudio();
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved?.sync?.seed) {
+      loadInfiniteWorld(saved.sync.seed, saved.sync.edits || [], saved.pos || null);
+      if (Array.isArray(saved.inventory)) {
+        for (let i = 0; i < 9; i++) inventory[i] = saved.inventory[i] || null;
+      } else {
+        resetStarterInventory();
+      }
+      enterGameFromMenu();
+      showToast(`저장된 월드를 불러왔습니다 (시드: ${saved.sync.seed})`);
+    }
+  } catch {
+    showToast('저장된 월드를 불러오지 못했습니다.');
+  }
+});
+
+document.getElementById('btn-menu-mp').addEventListener('click', () => {
+  ensureAudio();
+  openMpModal();
+});
+
+document.getElementById('btn-to-menu').addEventListener('click', returnToMainMenu);
 
 // --- Crafting UI ---
 const craftModal = document.getElementById('craft-modal');
@@ -760,7 +1025,7 @@ function openCraftModal() {
 
 function closeCraftModal() {
   craftModal.classList.add('hidden');
-  if (touchMode && !player.dead) lockPointer();
+  if (isMobile && !inMainMenu && !player.dead) lockPointer();
 }
 
 document.getElementById('btn-craft').addEventListener('click', openCraftModal);
@@ -793,11 +1058,11 @@ function createZombieMesh() {
 }
 
 function spawnZombie() {
-  if (mobs.length >= 7) return;
+  if (mobs.length >= 6 || inMainMenu) return;
   const angle = Math.random() * Math.PI * 2;
-  const dist = 10 + Math.random() * 12;
-  const x = Math.max(-WORLD_RADIUS + 2, Math.min(WORLD_RADIUS - 2, Math.round(player.pos.x + Math.cos(angle) * dist)));
-  const z = Math.max(-WORLD_RADIUS + 2, Math.min(WORLD_RADIUS - 2, Math.round(player.pos.z + Math.sin(angle) * dist)));
+  const dist = 10 + Math.random() * 14;
+  const x = Math.round(player.pos.x + Math.cos(angle) * dist);
+  const z = Math.round(player.pos.z + Math.sin(angle) * dist);
   const y = surfaceHeightAt(x, z);
   if (y <= SEA_LEVEL) return;
 
@@ -837,18 +1102,26 @@ function hitMob(mob) {
 }
 
 function updateMobs(dt, isNight) {
+  if (inMainMenu) return;
   mobSpawnTimer += dt;
-  const spawnInterval = isNight ? 6 : 20;
+  const spawnInterval = isNight ? 6 : 22;
   if (mobSpawnTimer >= spawnInterval) {
     mobSpawnTimer = 0;
     if (isNight || mobs.length < 2) spawnZombie();
   }
 
-  for (const m of mobs) {
+  for (let i = mobs.length - 1; i >= 0; i--) {
+    const m = mobs[i];
     m.attackCd = Math.max(0, m.attackCd - dt);
     const dx = player.pos.x - m.pos.x;
     const dz = player.pos.z - m.pos.z;
     const dist = Math.hypot(dx, dz);
+
+    if (dist > 44) {
+      scene.remove(m.mesh);
+      mobs.splice(i, 1);
+      continue;
+    }
 
     if (dist > 0.8 && dist < 28) {
       const speed = isNight ? 2.5 : 1.7;
@@ -888,10 +1161,12 @@ const nightSky = new THREE.Color('#0b1120');
 const curSky = new THREE.Color();
 
 function updateDayNight(dt) {
-  worldTime += dt / 150;
-  if (worldTime >= 1) {
-    worldTime -= 1;
-    dayCount++;
+  if (!inMainMenu) {
+    worldTime += dt / 150;
+    if (worldTime >= 1) {
+      worldTime -= 1;
+      dayCount++;
+    }
   }
   const isNight = worldTime >= 0.55 && worldTime < 0.92;
   if (worldTime < 0.45) {
@@ -1181,7 +1456,7 @@ function openMpModal() {
 
 function closeMpModal() {
   mpModal.classList.add('hidden');
-  if (touchMode && !player.dead) lockPointer();
+  if (isMobile && !inMainMenu && !player.dead) lockPointer();
 }
 
 function showMpError(msg) {
@@ -1195,6 +1470,12 @@ document.getElementById('btn-mp-close').addEventListener('click', closeMpModal);
 document.getElementById('btn-host').addEventListener('click', () => {
   mpErrorEl.classList.add('hidden');
   mp.setNickname(mpNicknameInput.value);
+  if (inMainMenu) {
+    const seed = parseSeedInput(menuSeedInput.value);
+    loadInfiniteWorld(seed, []);
+    resetStarterInventory();
+    enterGameFromMenu();
+  }
   mp.hostRoom(showMpError);
 });
 document.getElementById('btn-join').addEventListener('click', () => {
@@ -1232,30 +1513,27 @@ btnSound.addEventListener('click', () => {
   btnSound.textContent = soundEnabled ? '소리: 켜짐' : '소리: 꺼짐';
 });
 
-document.getElementById('btn-save').addEventListener('click', () => {
+function saveCurrentWorld(silent = false) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sync: getWorldSyncData(), inventory }));
-    showToast('서바이벌 월드 저장 완료!');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      sync: getWorldSyncData(),
+      inventory,
+      pos: [player.pos.x, player.pos.y, player.pos.z],
+    }));
+    if (!silent) showToast('서바이벌 월드 저장 완료!');
   } catch {
-    showToast('저장할 수 없는 환경입니다.');
+    if (!silent) showToast('저장할 수 없는 환경입니다.');
   }
-});
+}
 
-document.getElementById('btn-reset').addEventListener('click', () => {
-  const newSeed = Math.floor(1 + Math.random() * 999999);
-  generateWorldFromSeed(newSeed, []);
-  resetStarterInventory();
-  mp.sendWorldSync();
-  showToast('새 대형 서바이벌 월드를 생성했습니다!');
-});
+document.getElementById('btn-save').addEventListener('click', () => saveCurrentWorld(false));
 
 // Input listeners
 const keys = new Set();
 
 canvas.addEventListener('pointerdown', (e) => {
   ensureAudio();
-  if (e.pointerType === 'touch' || touchMode) return;
-  if (player.dead) return;
+  if (inMainMenu || e.pointerType === 'touch' || isMobile || player.dead) return;
   if (!isLocked) {
     if (!chatOpen && !isAnyModalOpen()) lockPointer();
     return;
@@ -1271,16 +1549,20 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
-  if (e.button === 0 && !touchMode) isMining = false;
+  if (e.button === 0 && !isMobile) isMining = false;
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('wheel', (e) => {
-  if (isLocked) selectSlot(selectedSlot + (e.deltaY > 0 ? 1 : -1));
+  if (isLocked && !inMainMenu) selectSlot(selectedSlot + (e.deltaY > 0 ? 1 : -1));
 });
 
 window.addEventListener('keydown', (e) => {
+  if (inMainMenu) {
+    if (e.code === 'Escape' && !mpModal.classList.contains('hidden')) closeMpModal();
+    return;
+  }
   if (chatOpen) {
     if (e.code === 'Escape') { closeChat(); pauseOverlay.classList.remove('hidden'); }
     return;
@@ -1315,6 +1597,13 @@ window.addEventListener('resize', () => {
 
 // --- Player Physics & Survival Loop ---
 function updatePlayer(dt) {
+  if (inMainMenu) {
+    menuOrbitAngle += dt * 0.14;
+    const r = 18;
+    camera.position.set(Math.cos(menuOrbitAngle) * r, 16, Math.sin(menuOrbitAngle) * r);
+    camera.lookAt(0, 7, 0);
+    return;
+  }
   if (player.dead) return;
   player.hurtCooldown = Math.max(0, player.hurtCooldown - dt);
 
@@ -1441,45 +1730,14 @@ function updatePlayer(dt) {
     highlightMesh.visible = false;
   }
 
+  coordsBadgeEl.textContent = `X:${Math.round(player.pos.x)} Y:${Math.round(player.pos.y)} Z:${Math.round(player.pos.z)}`;
   mp.sendLocalPlayerState(player.pos, yaw, pitch, performance.now());
 }
 
-// --- Main Loop ---
-const clock = new THREE.Clock();
-
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
-
-  const isNight = updateDayNight(dt);
-  updatePlayer(dt);
-  updateMining(dt);
-  updateMobs(dt, isNight);
-  mp.updateAvatars(dt);
-
-  for (let i = fallingBlocks.length - 1; i >= 0; i--) {
-    const fb = fallingBlocks[i];
-    fb.vy += 24 * dt;
-    fb.mesh.position.y -= fb.vy * dt;
-    if (fb.mesh.position.y <= fb.targetY) {
-      scene.remove(fb.mesh);
-      const k = keyOf(fb.x, fb.targetY, fb.z);
-      blockMap.set(k, fb.type);
-      worldEdits.set(k, fb.type);
-      meshDirty = true;
-      fallingBlocks.splice(i, 1);
-    }
-  }
-
-  if (meshDirty) rebuildInstancedWorld();
-  renderer.render(scene, camera);
-}
-
-// --- Mobile Touch Controls (Virtual Joystick + Look Drag + Action Buttons) ---
+// --- Mobile Touch Controls (Auto-activated on Mobile) ---
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoyEl = document.getElementById('touch-joy');
 const touchKnobEl = document.getElementById('touch-knob');
-const btnTouchToggle = document.getElementById('btn-touch-toggle');
 
 let joyPointerId = null;
 let joyCenter = { x: 0, y: 0 };
@@ -1488,35 +1746,6 @@ let joyY = 0;
 let lookPointerId = null;
 let lookLast = { x: 0, y: 0 };
 let touchJump = false;
-
-function updateTouchToggleUi() {
-  if (btnTouchToggle) {
-    btnTouchToggle.textContent = touchMode ? '터치: 켜짐' : '터치: 꺼짐';
-  }
-  if (!touchMode) {
-    touchControlsEl.classList.add('hidden');
-    joyX = 0; joyY = 0; touchJump = false;
-  } else if (touchPlaying) {
-    touchControlsEl.classList.remove('hidden');
-  }
-}
-
-if (btnTouchToggle) {
-  btnTouchToggle.addEventListener('click', () => {
-    touchMode = !touchMode;
-    if (touchMode) {
-      if (document.pointerLockElement) document.exitPointerLock?.();
-      touchPlaying = true;
-      pauseOverlay.classList.add('hidden');
-      crosshairWrap.classList.remove('hidden');
-    } else {
-      touchPlaying = false;
-      crosshairWrap.classList.add('hidden');
-      pauseOverlay.classList.remove('hidden');
-    }
-    updateTouchToggleUi();
-  });
-}
 
 touchJoyEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
@@ -1559,7 +1788,7 @@ function updateJoystick(cx, cy) {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (!touchMode || !touchPlaying || player.dead) return;
+  if (!isMobile || !touchPlaying || inMainMenu || player.dead) return;
   if (lookPointerId !== null) return;
   ensureAudio();
   lookPointerId = e.pointerId;
@@ -1568,7 +1797,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!touchMode || e.pointerId !== lookPointerId) return;
+  if (!isMobile || e.pointerId !== lookPointerId) return;
   const dx = e.clientX - lookLast.x;
   const dy = e.clientY - lookLast.y;
   lookLast = { x: e.clientX, y: e.clientY };
@@ -1614,33 +1843,54 @@ document.getElementById('btn-touch-pause').addEventListener('click', () => {
   pauseOverlay.classList.remove('hidden');
 });
 
-updateTouchToggleUi();
+// --- Main Loop ---
+const clock = new THREE.Clock();
 
-function init() {
-  let loaded = false;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw);
-      if (saved.sync?.seed) {
-        applyWorldSyncData(saved.sync);
-        if (Array.isArray(saved.inventory)) {
-          for (let i = 0; i < 9; i++) inventory[i] = saved.inventory[i] || null;
-        } else {
-          resetStarterInventory();
-        }
-        loaded = true;
-      }
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  const isNight = updateDayNight(dt);
+  updatePlayer(dt);
+  updateMining(dt);
+  updateMobs(dt, isNight);
+  mp.updateAvatars(dt);
+
+  const cxTarget = inMainMenu ? 0 : player.pos.x;
+  const czTarget = inMainMenu ? 0 : player.pos.z;
+  streamChunksAround(cxTarget, czTarget, 2);
+
+  for (let i = fallingBlocks.length - 1; i >= 0; i--) {
+    const fb = fallingBlocks[i];
+    fb.vy += 24 * dt;
+    fb.mesh.position.y -= fb.vy * dt;
+    if (fb.mesh.position.y <= fb.targetY) {
+      scene.remove(fb.mesh);
+      const k = keyOf(fb.x, fb.targetY, fb.z);
+      worldEdits.set(k, fb.type);
+      const c = chunks.get(chunkKeyOf(chunkCoord(fb.x), chunkCoord(fb.z)));
+      if (c) c.blocks.set(k, fb.type);
+      markChunkAndNeighborsDirty(fb.x, fb.z);
+      fallingBlocks.splice(i, 1);
     }
-  } catch {}
-
-  if (!loaded) {
-    generateWorldFromSeed(1337, []);
-    resetStarterInventory();
   }
 
-  renderHotbar();
-  renderStatusBars();
+  renderer.render(scene, camera);
+}
+
+// --- Init ---
+function init() {
+  updateDeviceHint();
+  refreshContinueButton();
+  menuSeedInput.value = String(Math.floor(10000 + Math.random() * 899999));
+
+  loadInfiniteWorld(1337, []);
+  resetStarterInventory();
+
+  topbarEl.classList.add('hidden');
+  bottomHudEl.classList.add('hidden');
+  chatBoxEl.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
 
   const urlRoom = new URLSearchParams(window.location.search).get('room');
   if (urlRoom) {

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Voxel Survival — 1인칭 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
+  <link rel="stylesheet" href="style.css?v=6" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -14,24 +14,48 @@
   <!-- Damage Vignette -->
   <div id="damage-flash"></div>
 
+  <!-- Main Menu (Title Screen over live 3D world) -->
+  <div id="main-menu">
+    <div class="menu-card">
+      <div class="menu-logo">VOXEL SURVIVAL</div>
+      <p class="subtitle">무한 시드 1인칭 서바이벌 · P2P 멀티플레이</p>
+
+      <div class="seed-box">
+        <label for="menu-seed">월드 시드 (숫자 또는 문자)</label>
+        <div class="seed-row">
+          <input id="menu-seed" type="text" maxlength="24" placeholder="비워두면 랜덤 생성" />
+          <button id="btn-seed-random" title="랜덤 시드">🎲 랜덤</button>
+        </div>
+      </div>
+
+      <div class="menu-buttons">
+        <button id="btn-menu-continue" class="success hidden">저장된 월드 이어하기</button>
+        <button id="btn-menu-new" class="primary">새 서바이벌 월드 시작</button>
+        <button id="btn-menu-mp">멀티플레이 (방 만들기 / 참가)</button>
+      </div>
+
+      <div id="menu-device-hint" class="device-hint"></div>
+    </div>
+  </div>
+
   <!-- Center Crosshair & Mining Bar -->
   <div id="crosshair-wrap" class="hidden">
     <div id="crosshair">+</div>
     <div id="mine-bar" class="hidden"><div id="mine-fill"></div></div>
   </div>
 
-  <!-- Start / Pause Overlay -->
-  <div id="pause-overlay">
+  <!-- In-Game Pause Overlay -->
+  <div id="pause-overlay" class="hidden">
     <div class="pause-card">
-      <h1>Voxel Survival</h1>
-      <p class="subtitle">PC & 모바일 1인칭 서바이벌 · P2P 멀티플레이</p>
+      <h1>일시정지</h1>
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD 이동 · Space 점프 · 좌/우클릭 채굴/설치 · E 제작</div>
+        <div><strong>PC</strong>: WASD 이동 · Space 점프/수영 · 좌/우클릭 채굴/설치 · E 제작 · T 채팅</div>
         <div><strong>모바일</strong>: 왼쪽 조이스틱 이동 · 화면 드래그 시점 · 오른쪽 점프/채굴/설치</div>
       </div>
       <div class="pause-buttons">
-        <button id="btn-play" class="primary">서바이벌 플레이 시작</button>
+        <button id="btn-play" class="primary">게임으로 돌아가기</button>
         <button id="btn-open-mp-from-pause">멀티플레이 방 만들기 / 참가</button>
+        <button id="btn-to-menu" class="danger">저장 후 메인 메뉴로</button>
       </div>
     </div>
   </div>
@@ -46,23 +70,22 @@
   </div>
 
   <!-- Top HUD -->
-  <header id="topbar">
+  <header id="topbar" class="hidden">
     <div class="panel-group brand">
-      <strong>Voxel Survival</strong>
       <span id="time-badge" class="badge">☀️ 낮 (1일차)</span>
+      <span id="coords-badge" class="badge coords">X:0 Y:0 Z:0</span>
+      <span id="seed-badge" class="badge seed">시드: 1337</span>
       <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
     <div class="panel-group actions">
       <button id="btn-craft" class="primary">제작</button>
       <button id="btn-mp">멀티</button>
-      <button id="btn-touch-toggle">터치: 꺼짐</button>
       <button id="btn-sound">소리: 켜짐</button>
       <button id="btn-save">저장</button>
-      <button id="btn-reset" class="danger">새 월드</button>
     </div>
   </header>
 
-  <!-- Mobile Touch Controls -->
+  <!-- Mobile Touch Controls (Auto-activated on Mobile) -->
   <div id="touch-controls" class="hidden">
     <div id="touch-joy">
       <div id="touch-knob"></div>
@@ -81,7 +104,7 @@
   </div>
 
   <!-- Chat -->
-  <section id="chat-box">
+  <section id="chat-box" class="hidden">
     <div id="chat-log"></div>
     <form id="chat-form" class="hidden">
       <input id="chat-input" type="text" maxlength="120" placeholder="메시지 입력 후 Enter (ESC 취소)..." autocomplete="off" />
@@ -89,7 +112,7 @@
   </section>
 
   <!-- Survival Status + Hotbar -->
-  <footer id="bottom-hud">
+  <footer id="bottom-hud" class="hidden">
     <div id="status-bars">
       <div id="hp-bar" class="stat-row" title="체력"></div>
       <div id="hunger-bar" class="stat-row" title="허기"></div>
@@ -125,7 +148,7 @@
       <div id="mp-lobby">
         <div class="mp-section">
           <h3>새 방 만들기 (호스트)</h3>
-          <p class="hint">현재 서바이벌 월드를 친구들에게 공유합니다.</p>
+          <p class="hint">무한 서바이벌 월드를 친구들에게 실시간 공유합니다.</p>
           <button id="btn-host" class="primary full">방 만들기</button>
         </div>
 
@@ -160,6 +183,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
