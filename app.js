@@ -1,16 +1,16 @@
-import { MultiplayerManager } from './multiplayer.js?v=25';
+import { MultiplayerManager } from './multiplayer.js?v=26';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
   CHUNK_SIZE, MAX_Y, SEA_LEVEL,
   BLOCK_DEFS, BLOCK_KEYS, BLOCK_ID, ID_TO_BLOCK, ID_TO_TILES, WATER_ID,
   ITEM_DEFS, RECIPES, SMELT_RECIPES, BIOME_LABELS,
-  parseSeedInput, hash2, isCaveAt, getColumnInfo,
+  parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=25';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=25';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=25';
+} from './world-defs.js?v=26';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=26';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=26';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -464,7 +464,8 @@ const worldEdits = new Map();
 const chestData = new Map();
 const fallingBlocks = [];
 const primedTnts = [];
-let worldSeed = 1337;
+let worldSeed = 1001;
+let worldSpawnX = 0, worldSpawnZ = 0, worldSpawnY = SEA_LEVEL + 2;
 let lastCenterChunkKey = '';
 let bedSpawn = null;
 
@@ -519,14 +520,17 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=25');
+    const w = new Worker('./chunk-worker.js?v=26');
     w.onmessage = (e) => {
-      const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
+      const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
       pendingWorkerChunks.delete(k);
-      if (seed !== worldSeed || chunks.has(k)) return;
+      if (seed !== worldSeed) return;
+      const existing = chunks.get(k);
+      if (existing && (!existing.isDistant || isDistant)) return;
+      if (existing) unloadChunk(k);
       const data = new Uint8Array(buffer);
-      const chunk = { cx, cz, data, meshes: [], dirty: false };
+      const chunk = { cx, cz, data, meshes: [], dirty: false, isDistant: Boolean(isDistant) };
       attachChunkGeometry(chunk, { opaque, trans, cross });
       chunks.set(k, chunk);
 
@@ -791,19 +795,19 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
       const cx = pcx + dx, cz = pcz + dz;
       const k = chunkKeyOf(cx, cz);
       let c = chunks.get(k);
-      if (!c) {
+      if (!c || (c.isDistant && distSq <= 144)) {
         if (chunkWorkers.length > 0 && !(forceSyncCenter && dx === 0 && dz === 0)) {
           if (canQueueMore && !pendingWorkerChunks.has(k)) {
             const d = Math.sqrt(distSq) || 1;
             const dot = (dx * fwdX + dz * fwdZ) / d;
-            missingQueue.push({ cx, cz, k, score: d - dot * 2.4 });
+            missingQueue.push({ cx, cz, k, isDistant: distSq > 196, score: d - dot * 2.4 });
           }
           continue;
         }
-        if (built < maxBuildPerFrame) {
+        if (!c && built < maxBuildPerFrame) {
           c = generateChunkData(cx, cz);
           chunks.set(k, c);
-        } else {
+        } else if (!c) {
           continue;
         }
       }
@@ -824,6 +828,7 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
       w.postMessage({
         cx: item.cx, cz: item.cz,
         seed: worldSeed,
+        isDistant: Boolean(item.isDistant),
         blockIds: BLOCK_ID,
         idToTiles: ID_TO_TILES,
         edits: collectChunkEdits(item.cx, item.cz),
@@ -945,8 +950,12 @@ function loadInfiniteWorld(seed, editsList = [], spawnPos = null, savedChests = 
     }
   }
 
-  const sx = spawnPos ? spawnPos[0] : 0;
-  const sz = spawnPos ? spawnPos[2] : 0;
+  const safeSp = findSafeSpawn(seed);
+  worldSpawnX = safeSp.x;
+  worldSpawnZ = safeSp.z;
+  worldSpawnY = safeSp.h;
+  const sx = spawnPos ? spawnPos[0] : worldSpawnX;
+  const sz = spawnPos ? spawnPos[2] : worldSpawnZ;
   streamChunksAround(sx, sz, 9, true);
 
   if (spawnPos) {
@@ -1356,8 +1365,8 @@ function respawnPlayer(resetItems = false) {
   if (bedSpawn) {
     player.pos.set(bedSpawn[0], bedSpawn[1] + 0.2, bedSpawn[2]);
   } else {
-    const sy = surfaceHeightAt(0, 0);
-    player.pos.set(0, Math.max(SEA_LEVEL + 1, sy) + 0.2, 0);
+    const sy = surfaceHeightAt(worldSpawnX, worldSpawnZ);
+    player.pos.set(worldSpawnX, Math.max(SEA_LEVEL + 1, sy) + 0.2, worldSpawnZ);
   }
   player.vel.set(0, 0, 0);
   player.fallStartY = player.pos.y;
@@ -1456,7 +1465,9 @@ function returnToMainMenu() {
 }
 
 document.getElementById('btn-seed-random').addEventListener('click', () => {
-  menuSeedInput.value = String(Math.floor(10000 + Math.random() * 899999));
+  const newSeed = Math.floor(10000 + Math.random() * 899999);
+  menuSeedInput.value = String(newSeed);
+  if (inMainMenu) loadInfiniteWorld(newSeed, []);
 });
 
 document.getElementById('btn-menu-new').addEventListener('click', () => {
@@ -2881,9 +2892,10 @@ function updatePlayer(dt) {
   if (inMainMenu) {
     menuOrbitAngle += dt * 0.11;
     const r = 26;
-    const camY = SEA_LEVEL + 11.5 + Math.sin(menuOrbitAngle * 0.8) * 2.2;
-    camera.position.set(Math.cos(menuOrbitAngle) * r, camY, Math.sin(menuOrbitAngle) * r);
-    camera.lookAt(Math.cos(menuOrbitAngle + 1.4) * 14, SEA_LEVEL + 7.5, Math.sin(menuOrbitAngle + 1.4) * 14);
+    const baseH = Math.max(SEA_LEVEL + 2, worldSpawnY);
+    const camY = baseH + 10.5 + Math.sin(menuOrbitAngle * 0.8) * 2.2;
+    camera.position.set(worldSpawnX + Math.cos(menuOrbitAngle) * r, camY, worldSpawnZ + Math.sin(menuOrbitAngle) * r);
+    camera.lookAt(worldSpawnX + Math.cos(menuOrbitAngle + 1.4) * 14, baseH + 5.5, worldSpawnZ + Math.sin(menuOrbitAngle + 1.4) * 14);
     return;
   }
   if (player.dead) return;
@@ -3263,8 +3275,8 @@ function animate() {
   updateProjectiles(dt);
   updateParticles(dt);
 
-  const cxTarget = inMainMenu ? 0 : player.pos.x;
-  const czTarget = inMainMenu ? 0 : player.pos.z;
+  const cxTarget = inMainMenu ? worldSpawnX : player.pos.x;
+  const czTarget = inMainMenu ? worldSpawnZ : player.pos.z;
   skySystem.update(dt, worldTime, cxTarget, czTarget);
   if (!inMainMenu) {
     dropSystem.update(dt, player.pos, floorHeightBelow, isSolidBlock, (id, count) => {
@@ -3371,13 +3383,16 @@ function init() {
   }
   document.querySelectorAll('.preset-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
-      menuSeedInput.value = btn.dataset.seed || '1337';
+      const sVal = parseSeedInput(btn.dataset.seed || '1001');
+      menuSeedInput.value = String(sVal);
       if (menuWorldNameInput) menuWorldNameInput.value = btn.dataset.name || '';
+      if (inMainMenu) loadInfiniteWorld(sVal, []);
       playSfx('place', 'wood');
     });
   });
 
-  loadInfiniteWorld(1337, []);
+  menuSeedInput.value = '1001';
+  loadInfiniteWorld(1001, []);
   resetStarterInventory();
 
   topbarEl.classList.add('hidden');
