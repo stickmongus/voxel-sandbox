@@ -28,7 +28,14 @@ export const BLOCK_DEFS = {
   bedrock:     { name: '기반암', base: '#1e293b', accent: '#090d16', hardness: Infinity, drop: null, solid: true, mat: 'stone', tiles: [28, 28, 28, 28] },
   tall_grass:  { name: '키 큰 풀', base: '#4ea832', accent: '#3c8924', hardness: 0.08, drop: null, solid: false, cross: true, mat: 'dirt', tiles: [30, 30, 30, 30] },
   flower:      { name: '붉은 꽃', base: '#ef4444', accent: '#fde047', hardness: 0.08, drop: 'flower', solid: false, cross: true, mat: 'dirt', tiles: [31, 31, 31, 31] },
-  tnt:         { name: 'TNT', base: '#dc2626', accent: '#f8fafc', hardness: 0.35, drop: 'tnt', solid: true, mat: 'wood', tiles: [33, 33, 32, 32] },
+  tnt:           { name: 'TNT', base: '#dc2626', accent: '#f8fafc', hardness: 0.35, drop: 'tnt', solid: true, mat: 'wood', tiles: [33, 33, 32, 32] },
+  savanna_grass: { name: '사바나 잔디', base: '#9ea832', accent: '#858f24', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [34, 2, 35, 35] },
+  jungle_grass:  { name: '정글 잔디', base: '#2db838', accent: '#1e9128', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [36, 2, 37, 37] },
+  acacia_log:    { name: '아카시아 원목', base: '#6d6359', accent: '#b85d38', hardness: 0.9, drop: 'acacia_log', solid: true, mat: 'wood', tiles: [39, 39, 38, 38] },
+  acacia_leaves: { name: '아카시아 잎', base: '#6b8e23', accent: '#556b2f', hardness: 0.25, drop: 'leaves', solid: true, mat: 'dirt', tiles: [40, 40, 40, 40] },
+  jungle_log:    { name: '정글 원목', base: '#5a4228', accent: '#3a7a28', hardness: 0.95, drop: 'jungle_log', solid: true, mat: 'wood', tiles: [9, 9, 41, 41] },
+  jungle_leaves: { name: '정글 잎', base: '#1f9d36', accent: '#146b24', hardness: 0.25, drop: 'leaves', solid: true, mat: 'dirt', tiles: [42, 42, 42, 42] },
+  sandstone:     { name: '사암', base: '#dfd09b', accent: '#c5b274', hardness: 1.3, pickaxe: true, drop: 'sandstone', solid: true, mat: 'stone', tiles: [43, 43, 43, 43] },
 };
 
 export const BLOCK_KEYS = Object.keys(BLOCK_DEFS);
@@ -54,6 +61,9 @@ export const ITEM_DEFS = {
   stone:       { name: '돌', kind: 'block', block: 'stone' },
   log:         { name: '참나무 원목', kind: 'block', block: 'log' },
   birch_log:   { name: '자작나무 원목', kind: 'block', block: 'birch_log' },
+  acacia_log:  { name: '아카시아 원목', kind: 'block', block: 'acacia_log' },
+  jungle_log:  { name: '정글 원목', kind: 'block', block: 'jungle_log' },
+  sandstone:   { name: '사암', kind: 'block', block: 'sandstone' },
   plank:       { name: '판자', kind: 'block', block: 'plank' },
   sand:        { name: '모래', kind: 'block', block: 'sand' },
   snow:        { name: '눈', kind: 'block', block: 'snow' },
@@ -74,6 +84,7 @@ export const ITEM_DEFS = {
   bone:        { name: '뼈', kind: 'mat', emoji: '🦴' },
   gunpowder:   { name: '화약', kind: 'mat', emoji: '💥' },
   bonemeal:    { name: '뼛가루', kind: 'mat', emoji: '✨' },
+  arrow:       { name: '화살', kind: 'mat', emoji: '🏹' },
   wood_pick:    { name: '나무 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#b08968', emoji: '⛏️', mineSpeed: 2.6, damage: 3, maxDur: 60 },
   stone_pick:   { name: '돌 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#94a3b8', emoji: '⛏️', mineSpeed: 4.2, damage: 4, maxDur: 130 },
   iron_pick:    { name: '철 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#e2e8f0', emoji: '⚒️', mineSpeed: 5.4, damage: 5, maxDur: 250 },
@@ -82,6 +93,9 @@ export const ITEM_DEFS = {
   stone_sword:  { name: '돌 검', kind: 'tool', toolType: 'sword', tierColor: '#94a3b8', emoji: '⚔️', mineSpeed: 1.2, damage: 9, maxDur: 130 },
   iron_sword:   { name: '철 검', kind: 'tool', toolType: 'sword', tierColor: '#e2e8f0', emoji: '🗡️', mineSpeed: 1.3, damage: 11, maxDur: 250 },
   diamond_sword:{ name: '다이아 검', kind: 'tool', toolType: 'sword', tierColor: '#38bdf8', emoji: '⚔️', mineSpeed: 1.5, damage: 14, maxDur: 600 },
+  bow:          { name: '활', kind: 'tool', toolType: 'bow', tierColor: '#b08968', emoji: '🏹', mineSpeed: 1.0, damage: 9, maxDur: 180 },
+  bucket:       { name: '빈 양동이', kind: 'tool', toolType: 'bucket', tierColor: '#e2e8f0', emoji: '🪣', mineSpeed: 1.0, damage: 2 },
+  water_bucket: { name: '물 양동이', kind: 'tool', toolType: 'water_bucket', tierColor: '#38bdf8', emoji: '💧', mineSpeed: 1.0, damage: 2 },
   iron_armor:   { name: '철 갑옷', kind: 'armor', defense: 0.40, tier: 'iron', emoji: '🛡️' },
   diamond_armor:{ name: '다이아 갑옷', kind: 'armor', defense: 0.65, tier: 'diamond', emoji: '💠' },
   apple:       { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
@@ -93,6 +107,8 @@ export const ITEM_DEFS = {
 export const RECIPES = [
   { out: 'plank', count: 4, cost: { log: 1 }, note: '참나무 → 판자' },
   { out: 'plank', count: 4, cost: { birch_log: 1 }, note: '자작나무 → 판자' },
+  { out: 'plank', count: 4, cost: { acacia_log: 1 }, note: '아카시아 → 판자' },
+  { out: 'plank', count: 4, cost: { jungle_log: 1 }, note: '정글 원목 → 판자' },
   { out: 'stick', count: 4, cost: { plank: 2 }, note: '도구·횃불 재료' },
   { out: 'torch', count: 4, cost: { coal: 1, stick: 1 }, note: '동적 광원 조명' },
   { out: 'furnace', count: 1, cost: { stone: 8 }, note: '우클릭/탭으로 제련' },
@@ -110,6 +126,9 @@ export const RECIPES = [
   { out: 'diamond_armor', count: 1, cost: { diamond: 5 }, note: '받는 피해 65% 감소 (우클릭 장착)' },
   { out: 'tnt', count: 1, cost: { gunpowder: 3, sand: 4 }, note: '설치 후 우클릭/탭으로 점화 폭발' },
   { out: 'bonemeal', count: 3, cost: { bone: 1 }, note: '잔디에 우클릭 시 꽃·풀·나무 즉시 성장' },
+  { out: 'bow', count: 1, cost: { stick: 3, leaves: 3 }, note: '우클릭으로 화살 발사 (원거리 공격력 9)' },
+  { out: 'arrow', count: 6, cost: { stick: 2, stone: 1 }, note: '활 탄약 6발' },
+  { out: 'bucket', count: 1, cost: { iron_ingot: 3 }, note: '물 퍼담기 · 설치 (낙하 데미지 방어)' },
 ];
 
 export const SMELT_RECIPES = [
@@ -121,6 +140,8 @@ export const SMELT_RECIPES = [
 export const BIOME_LABELS = {
   plains: '🌿 초원',
   forest: '🌲 숲',
+  savanna: '🦒 사바나',
+  jungle: '🌴 정글',
   desert: '🏜️ 사막',
   snow: '❄️ 설원',
   mountain: '⛰️ 고산',
@@ -228,6 +249,8 @@ export function getColumnInfo(wx, wz, seed) {
   if (snowW > 0.5) biome = 'snow';
   else if (desertW > 0.5) biome = 'desert';
   else if (mtnMask > 0.38 || h >= SEA_LEVEL + 12) biome = 'mountain';
+  else if (temp > 0.58 && moist >= 0.56) biome = 'jungle';
+  else if (temp > 0.54 && moist >= 0.30 && moist < 0.56) biome = 'savanna';
   else if (moist > 0.50) biome = 'forest';
 
   return { h, biome, mtnMask, riverW };
