@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=17" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -72,7 +72,39 @@
         <input id="pause-render-range" type="range" min="2" max="12" step="1" value="5" />
       </div>
 
+      <div class="setting-box pc-only">
+        <div class="setting-head">
+          <label for="pause-mouse-range">마우스 감도</label>
+          <span id="pause-mouse-val">1.0x</span>
+        </div>
+        <input id="pause-mouse-range" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+      </div>
+
       <div class="setting-box">
+        <div class="setting-head">
+          <label for="pause-fov-range">시야각 (FOV)</label>
+          <span id="pause-fov-val">72°</span>
+        </div>
+        <input id="pause-fov-range" type="range" min="60" max="100" step="2" value="72" />
+      </div>
+
+      <div class="setting-box">
+        <div class="setting-head">
+          <label for="pause-gfx-select">그래픽 품질</label>
+        </div>
+        <select id="pause-gfx-select" class="setting-select">
+          <option value="low">저사양 (최대 FPS · 구름 끄기)</option>
+          <option value="medium" selected>보통 (균형 추천)</option>
+          <option value="high">높음 (고해상도 · 실시간 태양 그림자)</option>
+        </select>
+      </div>
+
+      <label class="check-row">
+        <input id="pause-fps-chk" type="checkbox" />
+        <span>실시간 FPS 표시</span>
+      </label>
+
+      <div class="setting-box mobile-only">
         <div class="setting-head">
           <label for="pause-sens-range">모바일 터치 감도</label>
           <span id="pause-sens-val">1.0x</span>
@@ -80,13 +112,13 @@
         <input id="pause-sens-range" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
       </div>
 
-      <label class="check-row">
+      <label class="check-row mobile-only">
         <input id="pause-autojump" type="checkbox" />
         <span>1칸 턱 자동 점프 (모바일 추천)</span>
       </label>
 
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD · Space 점프 · 좌클릭 채굴/공격 · 우클릭 설치/장착/상호작용 · E 가방 · Q 버리기 · T 채팅</div>
+        <div><strong>PC</strong>: WASD · Ctrl/더블W 달리기 · Space 점프 · 좌클릭 채굴/공격 · 우클릭 설치/장착/TNT·뼛가루 · E 가방 · Q 버리기 · T 채팅</div>
         <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/장착/공격 · 길게 눌러 채굴</div>
       </div>
       <div class="pause-buttons">
@@ -113,6 +145,7 @@
       <span id="biome-badge" class="badge biome">🌿 초원</span>
       <span id="coords-badge" class="badge coords">X:0 Y:25 Z:0</span>
       <span id="seed-badge" class="badge seed">시드: 1337</span>
+      <span id="fps-badge" class="badge fps hidden">60 FPS</span>
       <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
     <div class="panel-group actions">
@@ -184,7 +217,7 @@
       </div>
 
       <div id="panel-inv">
-        <div id="inv-detail" class="inv-detail">슬롯을 눌러 아이템을 이동하거나 맞바꿀 수 있습니다.</div>
+        <div id="inv-detail" class="inv-detail">슬롯을 눌러 이동/맞바꾸기 · Shift+클릭으로 핫바↔가방 빠른 이동</div>
 
         <div class="inv-section-label">가방 (27칸)</div>
         <div id="inv-backpack" class="inv-grid"></div>
@@ -283,6 +316,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>

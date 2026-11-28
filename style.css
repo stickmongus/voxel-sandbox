@@ -261,7 +261,7 @@ input[type="range"] {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.62);
-  backdrop-filter: blur(5px);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1048,4 +1048,78 @@ input[type="text"]:focus {
   #touch-actions { right: calc(14px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); gap: 5px; }
   .touch-btn { min-width: 56px; height: 38px; font-size: 11px; }
   .touch-btn.small { min-width: 34px; height: 32px; }
+}
+
+
+/* --- v14 Pixel-Art Icons, PC/Mobile Setting Split & FPS Badge --- */
+.pixel-icon {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  object-fit: contain;
+}
+.craft-icon {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 2px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.setting-select {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  outline: none;
+}
+.setting-select:focus {
+  border-color: #38bdf8;
+}
+.badge.fps {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+  font-variant-numeric: tabular-nums;
+}
+body.is-mobile .pc-only { display: none !important; }
+body:not(.is-mobile) .mobile-only { display: none !important; }
+
+
+/* --- v15 Pixel HUD Icons & Tool Durability Bar --- */
+.hud-px-icon {
+  width: 15px;
+  height: 15px;
+  image-rendering: pixelated;
+  display: inline-block;
+  vertical-align: middle;
+}
+.time-px-icon {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.slot-dur-bar {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 3px;
+  height: 3px;
+  background: rgba(15, 23, 42, 0.85);
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.slot-dur-fill {
+  height: 100%;
+  transition: width 0.12s ease;
+}
+@media (max-width: 640px) {
+  .hud-px-icon { width: 12px; height: 12px; }
 }
