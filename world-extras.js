@@ -1,9 +1,10 @@
-// --- v14 Extras: Gradient Sky Dome, Textured 3D Drops, Hillshade Minimap/Compass, Multi-World Store ---
+// --- v13.2 Extras: Voxel Sky, 3D Dropped Items (cached materials + cave floor), Cached Minimap/Compass, Multi-World Store ---
 
 export function createSkySystem(scene) {
   const skyGroup = new THREE.Group();
   scene.add(skyGroup);
 
+  // Smooth Horizon-to-Zenith Gradient Sky Dome (v14)
   const skyUniforms = {
     topColor: { value: new THREE.Color('#2563eb') },
     bottomColor: { value: new THREE.Color('#bae6fd') },
@@ -133,7 +134,7 @@ export function createSkySystem(scene) {
 export function createDropSystem(scene) {
   const drops = [];
   const dropBlockGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
-  const dropFlatGeo = new THREE.BoxGeometry(0.38, 0.38, 0.06);
+  const dropFlatGeo = new THREE.PlaneGeometry(0.38, 0.38);
   const cachedMats = new Map();
 
   function getDropMat(id, def, blockMaterials, itemTextures) {
@@ -141,7 +142,7 @@ export function createDropSystem(scene) {
     if (!cachedMats.has(id)) {
       const tex = itemTextures?.get(id);
       if (tex) {
-        cachedMats.set(id, new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
+        cachedMats.set(id, new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
       } else {
         cachedMats.set(id, new THREE.MeshLambertMaterial({ color: '#facc15' }));
       }

@@ -1,7 +1,8 @@
-// --- Procedural 16x16 Pixel Art Texture Atlas (v15: Multi-face + Vegetation + TNT + Pixel Item & HUD Icons + Mob HP Bar) ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v13: Multi-face + Vegetation + Creeper) ---
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 8;
 
+// 32 tiles (128x64 power-of-two atlas)
 export const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'deepslate', 'coal', 'iron', 'diamond',
   'log_side', 'log_top', 'birch_side', 'birch_top', 'leaves', 'snow_leaves', 'plank', 'sand',
@@ -111,7 +112,7 @@ function drawTile16(ctx, ox, oy, tileName) {
       px(11, 8, 1, 4, '#8c5f30'); px(6, 12, 1, 4, '#8c5f30');
       break;
     case 'sand':
-      noiseDots('#e2c779', '#cbb062', '#f0da96', 7);
+      noiseDots('#d8bc70', '#c0a256', '#e6cd86', 7);
       break;
     case 'snow':
       noiseDots('#f1f5f9', '#dbe4ee', '#ffffff', 7);
@@ -190,6 +191,7 @@ function drawTile16(ctx, ox, oy, tileName) {
       for (let x = 0; x < 16; x += 2) px(x, 0, 1, 16, '#b91c1c');
       px(0, 5, 16, 6, '#f8fafc');
       px(0, 5, 16, 1, '#cbd5e1'); px(0, 10, 16, 1, '#cbd5e1');
+      // Pixel 'T N T'
       px(1, 6, 3, 1, '#0f172a'); px(2, 7, 1, 3, '#0f172a');
       px(6, 6, 1, 4, '#0f172a'); px(7, 7, 1, 1, '#0f172a'); px(8, 8, 1, 1, '#0f172a'); px(9, 6, 1, 4, '#0f172a');
       px(12, 6, 3, 1, '#0f172a'); px(13, 7, 1, 3, '#0f172a');
@@ -341,6 +343,7 @@ export function createMobMesh(kind) {
     const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); rEye.position.set(0.14, 1.0, -0.92);
     g.add(body, patch, head, lEye, rEye);
   }
+  // Enable shadow casting & attach overhead 3D HP bar (v15)
   g.traverse((ch) => {
     if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; }
   });
@@ -361,6 +364,7 @@ export function createMobMesh(kind) {
   g.userData.hpFillMat = hpFillMat;
   return g;
 }
+
 
 // --- 16x16 Pixel-Art Item Icons (Replaces Emojis Everywhere in v14) ---
 export function createItemIcon(id, def = {}) {
@@ -389,10 +393,12 @@ export function createItemIcon(id, def = {}) {
   const pal = tierPalettes[tierKey];
 
   if (def.toolType === 'pick') {
+    // Diagonal wooden handle
     for (let i = 0; i < 9; i++) {
       dot(2 + i, 13 - i, '#7c4d25');
       dot(3 + i, 13 - i, '#a16207');
     }
+    // Curved pickaxe head
     const head = [
       [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2],
       [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3],
@@ -406,9 +412,12 @@ export function createItemIcon(id, def = {}) {
     for (const [x, y] of [[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,3],[12,4],[13,5],[13,6]]) dot(x, y, pal.hi);
     for (const [x, y] of [[4,3],[10,4],[11,5],[12,7],[13,9]]) dot(x, y, pal.out);
   } else if (def.toolType === 'sword') {
+    // Handle & pommel
     px(2, 12, 2, 2, '#5c3a1d');
     dot(4, 11, '#854d0e'); dot(5, 10, '#854d0e');
+    // Crossguard
     dot(3, 8, '#78350f'); dot(4, 9, '#a16207'); dot(5, 9, '#d97706'); dot(6, 10, '#a16207'); dot(7, 11, '#78350f');
+    // Diagonal blade
     for (let i = 0; i < 8; i++) {
       dot(6 + i, 9 - i, pal.lo);
       dot(6 + i, 8 - i, pal.mid);
@@ -416,12 +425,15 @@ export function createItemIcon(id, def = {}) {
     }
     dot(13, 2, pal.hi); dot(14, 1, pal.hi); dot(14, 2, pal.mid);
   } else if (def.kind === 'armor') {
+    // Chestplate silhouette
     px(3, 2, 3, 3, pal.mid); px(10, 2, 3, 3, pal.mid);
     px(2, 3, 12, 4, pal.mid);
     px(4, 5, 8, 9, pal.mid);
+    // Highlights & shading
     px(3, 2, 3, 1, pal.hi); px(10, 2, 3, 1, pal.hi);
     px(5, 5, 6, 2, pal.hi);
     px(4, 12, 8, 2, pal.lo);
+    px(6, 3, 4, 2, 'rgba(0,0,0,0)'); // neck cutout
     ctx.clearRect(6, 2, 4, 3);
     px(7, 7, 2, 4, pal.out);
     px(4, 5, 1, 9, pal.out); px(11, 5, 1, 9, pal.out);
@@ -504,6 +516,7 @@ export function createItemIcon(id, def = {}) {
   texture.minFilter = THREE.NearestFilter;
   return { texture, dataUrl: c.toDataURL() };
 }
+
 
 // --- 16x16 Pixel-Art HUD Status Icons (Replaces Heart/Hunger/Armor/Oxygen/Time Emojis in v15) ---
 export function createHudIcons() {
