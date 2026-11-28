@@ -1,14 +1,15 @@
-// --- Procedural 16x16 Pixel Art Texture Atlas (v13: Multi-face + Vegetation + Creeper) ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v18: Savanna, Jungle, Sandstone, Bow/Arrow/Bucket) ---
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 8;
 
-// 32 tiles (128x64 power-of-two atlas)
 export const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'deepslate', 'coal', 'iron', 'diamond',
   'log_side', 'log_top', 'birch_side', 'birch_top', 'leaves', 'snow_leaves', 'plank', 'sand',
   'snow', 'cactus_side', 'cactus_top', 'torch', 'furnace_front', 'furnace_side', 'chest_front', 'chest_side',
   'bed_top', 'bed_side', 'glass', 'water', 'bedrock', 'snow_side', 'tall_grass', 'flower',
   'tnt_side', 'tnt_top',
+  'savanna_grass_top', 'savanna_grass_side', 'jungle_grass_top', 'jungle_grass_side',
+  'acacia_log_side', 'acacia_log_top', 'acacia_leaves', 'jungle_log_side', 'jungle_leaves', 'sandstone',
 ];
 
 function drawTile16(ctx, ox, oy, tileName) {
@@ -212,6 +213,56 @@ function drawTile16(ctx, ox, oy, tileName) {
         px(bx, 16 - h, 2, h, col);
       }
       break;
+    case 'savanna_grass_top':
+      noiseDots('#9ea832', '#858f24', '#b5bf45', 6);
+      break;
+    case 'savanna_grass_side':
+      noiseDots('#8b5a2b', '#6e4520', '#9f6a38', 7);
+      px(0, 0, 16, 4, '#9ea832');
+      for (let x = 0; x < 16; x++) {
+        const drop = 4 + ((x * 7 + 3) % 3);
+        px(x, 3, 1, drop - 2, x % 2 === 0 ? '#858f24' : '#9ea832');
+      }
+      break;
+    case 'jungle_grass_top':
+      noiseDots('#2db838', '#1e9128', '#4ade58', 6);
+      break;
+    case 'jungle_grass_side':
+      noiseDots('#7a4e26', '#5e3a1a', '#8f5e32', 7);
+      px(0, 0, 16, 4, '#2db838');
+      for (let x = 0; x < 16; x++) {
+        const drop = 4 + ((x * 5 + 2) % 4);
+        px(x, 3, 1, drop - 2, x % 2 === 0 ? '#1e9128' : '#2db838');
+      }
+      break;
+    case 'acacia_log_side':
+      px(0, 0, 16, 16, '#6d6359');
+      for (let x = 0; x < 16; x += 2) px(x, 0, 1, 16, x % 4 === 0 ? '#4e463e' : '#7d7267');
+      for (let y = 0; y < 16; y += 5) px((y * 3) % 14, y, 2, 2, '#4e463e');
+      break;
+    case 'acacia_log_top':
+      px(0, 0, 16, 16, '#5a5149');
+      px(2, 2, 12, 12, '#b85d38');
+      px(4, 4, 8, 8, '#d4744a');
+      px(6, 6, 4, 4, '#9e4726');
+      break;
+    case 'acacia_leaves':
+      noiseDots('#6b8e23', '#4f6b18', '#86ab33', 5);
+      break;
+    case 'jungle_log_side':
+      px(0, 0, 16, 16, '#5a4228');
+      for (let x = 0; x < 16; x += 2) px(x, 0, 1, 16, x % 4 === 0 ? '#422f1b' : '#6c5134');
+      for (let y = 1; y < 15; y += 4) px((y * 5) % 12, y, 3, 1, '#3a7a28');
+      break;
+    case 'jungle_leaves':
+      noiseDots('#1f9d36', '#146b24', '#38c450', 5);
+      break;
+    case 'sandstone':
+      noiseDots('#dfd09b', '#c5b274', '#efe4b8', 7);
+      px(0, 0, 16, 2, '#efe4b8');
+      px(0, 8, 16, 1, '#b5a062');
+      px(0, 15, 16, 1, '#b5a062');
+      break;
     case 'flower':
       ctx.clearRect(ox, oy, 16, 16);
       px(7, 8, 2, 8, '#2e7d32');
@@ -254,6 +305,9 @@ const SWATCH_TILE_MAP = {
   torch: 'torch', furnace: 'furnace_front', chest: 'chest_front',
   bed: 'bed_top', glass: 'glass', water: 'water', bedrock: 'bedrock',
   tall_grass: 'tall_grass', flower: 'flower', tnt: 'tnt_side',
+  savanna_grass: 'savanna_grass_side', jungle_grass: 'jungle_grass_side',
+  acacia_log: 'acacia_log_side', acacia_leaves: 'acacia_leaves',
+  jungle_log: 'jungle_log_side', jungle_leaves: 'jungle_leaves', sandstone: 'sandstone',
 };
 
 export function createBlockTexture(id) {
@@ -393,12 +447,10 @@ export function createItemIcon(id, def = {}) {
   const pal = tierPalettes[tierKey];
 
   if (def.toolType === 'pick') {
-    // Diagonal wooden handle
     for (let i = 0; i < 9; i++) {
       dot(2 + i, 13 - i, '#7c4d25');
       dot(3 + i, 13 - i, '#a16207');
     }
-    // Curved pickaxe head
     const head = [
       [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2],
       [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3],
@@ -412,28 +464,45 @@ export function createItemIcon(id, def = {}) {
     for (const [x, y] of [[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,3],[12,4],[13,5],[13,6]]) dot(x, y, pal.hi);
     for (const [x, y] of [[4,3],[10,4],[11,5],[12,7],[13,9]]) dot(x, y, pal.out);
   } else if (def.toolType === 'sword') {
-    // Handle & pommel
     px(2, 12, 2, 2, '#5c3a1d');
     dot(4, 11, '#854d0e'); dot(5, 10, '#854d0e');
-    // Crossguard
     dot(3, 8, '#78350f'); dot(4, 9, '#a16207'); dot(5, 9, '#d97706'); dot(6, 10, '#a16207'); dot(7, 11, '#78350f');
-    // Diagonal blade
     for (let i = 0; i < 8; i++) {
       dot(6 + i, 9 - i, pal.lo);
       dot(6 + i, 8 - i, pal.mid);
       dot(7 + i, 8 - i, pal.hi);
     }
     dot(13, 2, pal.hi); dot(14, 1, pal.hi); dot(14, 2, pal.mid);
+  } else if (def.toolType === 'bow') {
+    for (const [x, y] of [[5,2],[6,2],[7,3],[8,4],[9,5],[10,6],[10,7],[10,8],[10,9],[9,10],[8,11],[7,12],[6,13],[5,13]]) {
+      dot(x, y, '#92400e');
+    }
+    for (const [x, y] of [[6,3],[7,4],[8,5],[9,6],[9,7],[9,8],[9,9],[8,10],[7,11],[6,12]]) {
+      dot(x, y, '#d97706');
+    }
+    for (let y = 3; y <= 12; y++) dot(5, y, '#e2e8f0');
+  } else if (id === 'arrow') {
+    for (let i = 0; i < 9; i++) dot(3 + i, 12 - i, '#a16207');
+    px(11, 2, 3, 2, '#cbd5e1'); dot(13, 4, '#94a3b8');
+    px(2, 11, 2, 2, '#f8fafc'); dot(4, 13, '#ef4444');
+  } else if (id === 'bucket' || id === 'water_bucket') {
+    px(4, 5, 8, 8, '#94a3b8');
+    px(5, 6, 6, 6, '#cbd5e1');
+    px(3, 5, 10, 2, '#e2e8f0');
+    px(5, 13, 6, 1, '#64748b');
+    if (id === 'water_bucket') {
+      px(4, 5, 8, 3, '#3b82f6');
+      px(5, 6, 6, 1, '#93c5fd');
+    } else {
+      px(5, 5, 6, 2, '#475569');
+    }
   } else if (def.kind === 'armor') {
-    // Chestplate silhouette
     px(3, 2, 3, 3, pal.mid); px(10, 2, 3, 3, pal.mid);
     px(2, 3, 12, 4, pal.mid);
     px(4, 5, 8, 9, pal.mid);
-    // Highlights & shading
     px(3, 2, 3, 1, pal.hi); px(10, 2, 3, 1, pal.hi);
     px(5, 5, 6, 2, pal.hi);
     px(4, 12, 8, 2, pal.lo);
-    px(6, 3, 4, 2, 'rgba(0,0,0,0)'); // neck cutout
     ctx.clearRect(6, 2, 4, 3);
     px(7, 7, 2, 4, pal.out);
     px(4, 5, 1, 9, pal.out); px(11, 5, 1, 9, pal.out);
