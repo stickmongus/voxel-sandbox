@@ -1,13 +1,13 @@
-// --- Procedural 16x16 Pixel Art Texture Atlas (v13: Multi-face + Vegetation + Creeper) ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v15: Multi-face + Vegetation + TNT + Pixel Item & HUD Icons + Mob HP Bar) ---
 export const ATLAS_COLS = 8;
-export const ATLAS_ROWS = 4;
+export const ATLAS_ROWS = 8;
 
-// 32 tiles (128x64 power-of-two atlas)
 export const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'deepslate', 'coal', 'iron', 'diamond',
   'log_side', 'log_top', 'birch_side', 'birch_top', 'leaves', 'snow_leaves', 'plank', 'sand',
   'snow', 'cactus_side', 'cactus_top', 'torch', 'furnace_front', 'furnace_side', 'chest_front', 'chest_side',
   'bed_top', 'bed_side', 'glass', 'water', 'bedrock', 'snow_side', 'tall_grass', 'flower',
+  'tnt_side', 'tnt_top',
 ];
 
 function drawTile16(ctx, ox, oy, tileName) {
@@ -181,8 +181,25 @@ function drawTile16(ctx, ox, oy, tileName) {
       px(10, 10, 3, 1, '#ffffff'); px(12, 8, 1, 2, '#ffffff');
       break;
     case 'water':
-      px(0, 0, 16, 16, 'rgba(37, 99, 235, 0.72)');
-      for (let y = 0; y < 16; y += 3) px((y * 2) % 12, y, 4, 1, 'rgba(147, 197, 253, 0.65)');
+      px(0, 0, 16, 16, 'rgba(24, 128, 224, 0.84)');
+      for (let y = 0; y < 16; y += 3) px((y * 2 + 1) % 11, y, 5, 1, 'rgba(125, 211, 252, 0.78)');
+      for (let y = 1; y < 16; y += 4) px((y * 3 + 5) % 12, y, 3, 1, 'rgba(224, 242, 254, 0.55)');
+      break;
+    case 'tnt_side':
+      px(0, 0, 16, 16, '#dc2626');
+      for (let x = 0; x < 16; x += 2) px(x, 0, 1, 16, '#b91c1c');
+      px(0, 5, 16, 6, '#f8fafc');
+      px(0, 5, 16, 1, '#cbd5e1'); px(0, 10, 16, 1, '#cbd5e1');
+      px(1, 6, 3, 1, '#0f172a'); px(2, 7, 1, 3, '#0f172a');
+      px(6, 6, 1, 4, '#0f172a'); px(7, 7, 1, 1, '#0f172a'); px(8, 8, 1, 1, '#0f172a'); px(9, 6, 1, 4, '#0f172a');
+      px(12, 6, 3, 1, '#0f172a'); px(13, 7, 1, 3, '#0f172a');
+      break;
+    case 'tnt_top':
+      px(0, 0, 16, 16, '#b91c1c');
+      px(1, 1, 14, 14, '#dc2626');
+      px(4, 4, 8, 8, '#334155');
+      px(6, 6, 4, 4, '#0f172a');
+      px(7, 7, 2, 2, '#f8fafc');
       break;
     case 'bedrock':
       noiseDots('#1e293b', '#090d16', '#334155', 5);
@@ -234,7 +251,7 @@ const SWATCH_TILE_MAP = {
   plank: 'plank', sand: 'sand', snow: 'snow', cactus: 'cactus_side',
   torch: 'torch', furnace: 'furnace_front', chest: 'chest_front',
   bed: 'bed_top', glass: 'glass', water: 'water', bedrock: 'bedrock',
-  tall_grass: 'tall_grass', flower: 'flower',
+  tall_grass: 'tall_grass', flower: 'flower', tnt: 'tnt_side',
 };
 
 export function createBlockTexture(id) {
@@ -324,5 +341,229 @@ export function createMobMesh(kind) {
     const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); rEye.position.set(0.14, 1.0, -0.92);
     g.add(body, patch, head, lEye, rEye);
   }
+  g.traverse((ch) => {
+    if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; }
+  });
+  const hpBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.92, 0.13),
+    new THREE.MeshBasicMaterial({ color: '#0f172a', side: THREE.DoubleSide })
+  );
+  const hpFillMat = new THREE.MeshBasicMaterial({ color: '#22c55e', side: THREE.DoubleSide });
+  const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.08), hpFillMat);
+  hpFill.position.z = 0.005;
+  const hpBar = new THREE.Group();
+  hpBar.add(hpBg, hpFill);
+  hpBar.position.set(0, kind === 'pig' ? 1.15 : kind === 'cow' ? 1.48 : 2.08, 0);
+  hpBar.visible = false;
+  g.add(hpBar);
+  g.userData.hpBar = hpBar;
+  g.userData.hpFill = hpFill;
+  g.userData.hpFillMat = hpFillMat;
   return g;
+}
+
+// --- 16x16 Pixel-Art Item Icons (Replaces Emojis Everywhere in v14) ---
+export function createItemIcon(id, def = {}) {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 16, 16);
+
+  const px = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const dot = (x, y, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 1, 1);
+  };
+
+  const tierPalettes = {
+    wood:    { hi: '#d4a373', mid: '#b08968', lo: '#7f5539', out: '#4a2e16' },
+    stone:   { hi: '#cbd5e1', mid: '#94a3b8', lo: '#64748b', out: '#334155' },
+    iron:    { hi: '#ffffff', mid: '#e2e8f0', lo: '#94a3b8', out: '#475569' },
+    diamond: { hi: '#a5f3fc', mid: '#38bdf8', lo: '#0284c7', out: '#0c4a6e' },
+  };
+  const tierKey = id.startsWith('diamond') ? 'diamond' : id.startsWith('iron') ? 'iron' : id.startsWith('stone') ? 'stone' : 'wood';
+  const pal = tierPalettes[tierKey];
+
+  if (def.toolType === 'pick') {
+    for (let i = 0; i < 9; i++) {
+      dot(2 + i, 13 - i, '#7c4d25');
+      dot(3 + i, 13 - i, '#a16207');
+    }
+    const head = [
+      [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2],
+      [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3],
+      [10, 4], [11, 4], [12, 4],
+      [11, 5], [12, 5], [13, 5],
+      [12, 6], [13, 6],
+      [12, 7], [13, 7],
+      [13, 8], [13, 9],
+    ];
+    for (const [x, y] of head) dot(x, y, pal.mid);
+    for (const [x, y] of [[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,3],[12,4],[13,5],[13,6]]) dot(x, y, pal.hi);
+    for (const [x, y] of [[4,3],[10,4],[11,5],[12,7],[13,9]]) dot(x, y, pal.out);
+  } else if (def.toolType === 'sword') {
+    px(2, 12, 2, 2, '#5c3a1d');
+    dot(4, 11, '#854d0e'); dot(5, 10, '#854d0e');
+    dot(3, 8, '#78350f'); dot(4, 9, '#a16207'); dot(5, 9, '#d97706'); dot(6, 10, '#a16207'); dot(7, 11, '#78350f');
+    for (let i = 0; i < 8; i++) {
+      dot(6 + i, 9 - i, pal.lo);
+      dot(6 + i, 8 - i, pal.mid);
+      dot(7 + i, 8 - i, pal.hi);
+    }
+    dot(13, 2, pal.hi); dot(14, 1, pal.hi); dot(14, 2, pal.mid);
+  } else if (def.kind === 'armor') {
+    px(3, 2, 3, 3, pal.mid); px(10, 2, 3, 3, pal.mid);
+    px(2, 3, 12, 4, pal.mid);
+    px(4, 5, 8, 9, pal.mid);
+    px(3, 2, 3, 1, pal.hi); px(10, 2, 3, 1, pal.hi);
+    px(5, 5, 6, 2, pal.hi);
+    px(4, 12, 8, 2, pal.lo);
+    ctx.clearRect(6, 2, 4, 3);
+    px(7, 7, 2, 4, pal.out);
+    px(4, 5, 1, 9, pal.out); px(11, 5, 1, 9, pal.out);
+  } else if (id === 'apple') {
+    px(7, 2, 2, 2, '#78350f');
+    px(9, 2, 3, 2, '#22c55e');
+    px(4, 4, 8, 9, '#dc2626');
+    px(3, 5, 10, 7, '#ef4444');
+    px(5, 13, 6, 1, '#991b1b');
+    px(5, 6, 2, 3, '#fca5a5');
+    px(10, 8, 2, 3, '#b91c1c');
+  } else if (id === 'raw_meat') {
+    px(3, 5, 10, 7, '#f87171');
+    px(4, 4, 8, 9, '#ef4444');
+    px(5, 6, 6, 4, '#fecaca');
+    px(6, 7, 4, 2, '#dc2626');
+    px(11, 6, 2, 2, '#fef2f2');
+  } else if (id === 'cooked_meat' || id === 'meat') {
+    px(3, 5, 10, 7, '#92400e');
+    px(4, 4, 8, 9, '#78350f');
+    px(5, 6, 6, 4, '#b45309');
+    px(6, 7, 3, 2, '#d97706');
+    px(11, 6, 2, 2, '#fde68a');
+  } else if (id === 'coal') {
+    px(4, 4, 8, 8, '#1e293b');
+    px(3, 6, 10, 5, '#0f172a');
+    px(5, 3, 6, 10, '#1e293b');
+    px(5, 5, 3, 2, '#475569');
+    px(9, 8, 2, 2, '#020617');
+  } else if (id === 'iron') {
+    px(4, 4, 8, 8, '#94a3b8');
+    px(3, 6, 10, 5, '#64748b');
+    px(5, 5, 3, 3, '#e2a378');
+    px(9, 7, 3, 3, '#f5c7a3');
+    px(6, 9, 3, 2, '#c9885c');
+  } else if (id === 'iron_ingot') {
+    px(3, 6, 10, 5, '#cbd5e1');
+    px(4, 5, 8, 2, '#f8fafc');
+    px(2, 8, 12, 3, '#94a3b8');
+    px(4, 7, 6, 1, '#ffffff');
+    px(3, 11, 10, 1, '#475569');
+  } else if (id === 'diamond') {
+    px(6, 2, 4, 12, '#38bdf8');
+    px(4, 4, 8, 8, '#0ea5e9');
+    px(3, 6, 10, 4, '#38bdf8');
+    px(6, 4, 3, 3, '#e0f2fe');
+    px(5, 7, 2, 2, '#7dd3fc');
+    px(9, 8, 2, 3, '#0369a1');
+  } else if (id === 'stick') {
+    for (let i = 0; i < 10; i++) {
+      dot(3 + i, 12 - i, '#78350f');
+      dot(3 + i, 11 - i, '#b45309');
+      dot(4 + i, 12 - i, '#92400e');
+    }
+  } else if (id === 'bone') {
+    px(3, 10, 3, 3, '#f1f5f9'); px(10, 3, 3, 3, '#f1f5f9');
+    px(2, 11, 2, 2, '#cbd5e1'); px(12, 3, 2, 2, '#cbd5e1');
+    for (let i = 0; i < 7; i++) {
+      dot(5 + i, 10 - i, '#f8fafc');
+      dot(5 + i, 9 - i, '#e2e8f0');
+      dot(6 + i, 10 - i, '#cbd5e1');
+    }
+  } else if (id === 'gunpowder') {
+    px(4, 6, 8, 6, '#475569');
+    px(5, 4, 6, 8, '#64748b');
+    px(3, 8, 10, 4, '#334155');
+    for (const [x, y, col] of [[5,5,'#94a3b8'],[8,6,'#cbd5e1'],[6,8,'#1e293b'],[10,9,'#94a3b8'],[7,10,'#0f172a']]) dot(x, y, col);
+  } else if (id === 'bonemeal') {
+    px(4, 6, 8, 6, '#e2e8f0');
+    px(5, 4, 6, 8, '#f8fafc');
+    px(3, 8, 10, 4, '#cbd5e1');
+    for (const [x, y, col] of [[5,5,'#ffffff'],[8,6,'#ffffff'],[6,8,'#94a3b8'],[10,9,'#ffffff'],[7,10,'#cbd5e1']]) dot(x, y, col);
+  } else {
+    px(4, 4, 8, 8, '#facc15');
+    px(5, 5, 6, 6, '#fde047');
+  }
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  return { texture, dataUrl: c.toDataURL() };
+}
+
+// --- 16x16 Pixel-Art HUD Status Icons (Replaces Heart/Hunger/Armor/Oxygen/Time Emojis in v15) ---
+export function createHudIcons() {
+  const make = (drawFn) => {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const ctx = c.getContext('2d');
+    const px = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    drawFn(px);
+    return c.toDataURL();
+  };
+
+  const drawHeart = (px, fill, hi, out) => {
+    px(2, 3, 4, 4, out); px(10, 3, 4, 4, out);
+    px(1, 4, 14, 5, out); px(2, 9, 12, 2, out);
+    px(4, 11, 8, 2, out); px(6, 13, 4, 1, out); px(7, 14, 2, 1, out);
+    px(3, 4, 3, 3, fill); px(10, 4, 3, 3, fill);
+    px(2, 5, 12, 4, fill); px(3, 9, 10, 2, fill);
+    px(5, 11, 6, 2, fill); px(7, 13, 2, 1, fill);
+    px(4, 5, 2, 2, hi);
+  };
+
+  const drawHunger = (px, meat, bone, out) => {
+    px(3, 3, 8, 7, out); px(2, 4, 10, 5, out);
+    px(4, 4, 6, 5, meat); px(3, 5, 8, 3, meat);
+    px(5, 5, 2, 2, '#f59e0b');
+    px(10, 9, 3, 3, out); px(11, 10, 3, 3, bone); px(12, 11, 2, 2, '#ffffff');
+  };
+
+  const drawArmor = (px, fill, hi, out) => {
+    px(2, 2, 4, 4, out); px(10, 2, 4, 4, out);
+    px(2, 4, 12, 5, out); px(4, 6, 8, 8, out);
+    px(3, 3, 2, 3, fill); px(11, 3, 2, 3, fill);
+    px(3, 5, 10, 3, fill); px(5, 6, 6, 7, fill);
+    px(5, 6, 6, 2, hi);
+  };
+
+  const drawBubble = (px, fill, hi, out) => {
+    px(4, 2, 8, 12, out); px(2, 4, 12, 8, out);
+    px(5, 3, 6, 10, fill); px(3, 5, 10, 6, fill);
+    px(5, 4, 3, 3, hi);
+  };
+
+  return {
+    heartFull:   make((px) => drawHeart(px, '#ef4444', '#fca5a5', '#450a0a')),
+    heartEmpty:  make((px) => drawHeart(px, '#334155', '#475569', '#0f172a')),
+    hungerFull:  make((px) => drawHunger(px, '#b45309', '#f1f5f9', '#451a03')),
+    hungerEmpty: make((px) => drawHunger(px, '#334155', '#64748b', '#0f172a')),
+    armorFull:   make((px) => drawArmor(px, '#cbd5e1', '#ffffff', '#334155')),
+    armorEmpty:  make((px) => drawArmor(px, '#334155', '#475569', '#0f172a')),
+    bubbleFull:  make((px) => drawBubble(px, '#38bdf8', '#e0f2fe', '#0369a1')),
+    bubbleEmpty: make((px) => drawBubble(px, '#1e293b', '#334155', '#0f172a')),
+    sun: make((px) => {
+      px(4, 4, 8, 8, '#facc15'); px(5, 5, 6, 6, '#fef08a');
+      px(7, 1, 2, 2, '#facc15'); px(7, 13, 2, 2, '#facc15');
+      px(1, 7, 2, 2, '#facc15'); px(13, 7, 2, 2, '#facc15');
+    }),
+    moon: make((px) => {
+      px(4, 3, 8, 10, '#e2e8f0'); px(3, 5, 10, 6, '#e2e8f0');
+      px(8, 4, 5, 7, '#0f172a');
+    }),
+  };
 }

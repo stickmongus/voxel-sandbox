@@ -2,7 +2,7 @@ export const CHUNK_SIZE = 16;
 export const MAX_Y = 48;
 export const SEA_LEVEL = 24;
 
-// --- Block & Item Definitions (v13: Vegetation, Armor, Gunpowder) ---
+// --- Block & Item Definitions (v15: Vegetation, Armor, TNT, Bonemeal, Tool Durability) ---
 export const BLOCK_DEFS = {
   grass:       { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [0, 2, 1, 1] },
   dirt:        { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true, mat: 'dirt', tiles: [2, 2, 2, 2] },
@@ -28,6 +28,7 @@ export const BLOCK_DEFS = {
   bedrock:     { name: '기반암', base: '#1e293b', accent: '#090d16', hardness: Infinity, drop: null, solid: true, mat: 'stone', tiles: [28, 28, 28, 28] },
   tall_grass:  { name: '키 큰 풀', base: '#4ea832', accent: '#3c8924', hardness: 0.08, drop: null, solid: false, cross: true, mat: 'dirt', tiles: [30, 30, 30, 30] },
   flower:      { name: '붉은 꽃', base: '#ef4444', accent: '#fde047', hardness: 0.08, drop: 'flower', solid: false, cross: true, mat: 'dirt', tiles: [31, 31, 31, 31] },
+  tnt:         { name: 'TNT', base: '#dc2626', accent: '#f8fafc', hardness: 0.35, drop: 'tnt', solid: true, mat: 'wood', tiles: [33, 33, 32, 32] },
 };
 
 export const BLOCK_KEYS = Object.keys(BLOCK_DEFS);
@@ -42,6 +43,9 @@ BLOCK_KEYS.forEach((k, idx) => {
 export const WATER_ID = BLOCK_ID.water;
 export const GLASS_ID = BLOCK_ID.glass;
 export const TORCH_ID = BLOCK_ID.torch;
+export const BED_ID = BLOCK_ID.bed;
+export const CHEST_ID = BLOCK_ID.chest;
+export const TNT_ID = BLOCK_ID.tnt;
 export const TALL_GRASS_ID = BLOCK_ID.tall_grass;
 export const FLOWER_ID = BLOCK_ID.flower;
 
@@ -61,6 +65,7 @@ export const ITEM_DEFS = {
   bed:         { name: '침대', kind: 'block', block: 'bed' },
   glass:       { name: '유리', kind: 'block', block: 'glass' },
   flower:      { name: '붉은 꽃', kind: 'block', block: 'flower' },
+  tnt:         { name: 'TNT', kind: 'block', block: 'tnt' },
   coal:        { name: '석탄', kind: 'mat', emoji: '🪨' },
   iron:        { name: '철 원석', kind: 'mat', emoji: '⚙️' },
   iron_ingot:  { name: '철 주괴', kind: 'mat', emoji: '🔩' },
@@ -68,14 +73,15 @@ export const ITEM_DEFS = {
   stick:       { name: '막대기', kind: 'mat', emoji: '🥢' },
   bone:        { name: '뼈', kind: 'mat', emoji: '🦴' },
   gunpowder:   { name: '화약', kind: 'mat', emoji: '💥' },
-  wood_pick:    { name: '나무 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#b08968', emoji: '⛏️', mineSpeed: 2.6, damage: 3 },
-  stone_pick:   { name: '돌 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#94a3b8', emoji: '⛏️', mineSpeed: 4.2, damage: 4 },
-  iron_pick:    { name: '철 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#e2e8f0', emoji: '⚒️', mineSpeed: 5.4, damage: 5 },
-  diamond_pick: { name: '다이아 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#38bdf8', emoji: '💎', mineSpeed: 6.5, damage: 6 },
-  wood_sword:   { name: '나무 검', kind: 'tool', toolType: 'sword', tierColor: '#b08968', emoji: '🗡️', mineSpeed: 1.2, damage: 6 },
-  stone_sword:  { name: '돌 검', kind: 'tool', toolType: 'sword', tierColor: '#94a3b8', emoji: '⚔️', mineSpeed: 1.2, damage: 9 },
-  iron_sword:   { name: '철 검', kind: 'tool', toolType: 'sword', tierColor: '#e2e8f0', emoji: '🗡️', mineSpeed: 1.3, damage: 11 },
-  diamond_sword:{ name: '다이아 검', kind: 'tool', toolType: 'sword', tierColor: '#38bdf8', emoji: '⚔️', mineSpeed: 1.5, damage: 14 },
+  bonemeal:    { name: '뼛가루', kind: 'mat', emoji: '✨' },
+  wood_pick:    { name: '나무 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#b08968', emoji: '⛏️', mineSpeed: 2.6, damage: 3, maxDur: 60 },
+  stone_pick:   { name: '돌 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#94a3b8', emoji: '⛏️', mineSpeed: 4.2, damage: 4, maxDur: 130 },
+  iron_pick:    { name: '철 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#e2e8f0', emoji: '⚒️', mineSpeed: 5.4, damage: 5, maxDur: 250 },
+  diamond_pick: { name: '다이아 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#38bdf8', emoji: '💎', mineSpeed: 6.5, damage: 6, maxDur: 600 },
+  wood_sword:   { name: '나무 검', kind: 'tool', toolType: 'sword', tierColor: '#b08968', emoji: '🗡️', mineSpeed: 1.2, damage: 6, maxDur: 60 },
+  stone_sword:  { name: '돌 검', kind: 'tool', toolType: 'sword', tierColor: '#94a3b8', emoji: '⚔️', mineSpeed: 1.2, damage: 9, maxDur: 130 },
+  iron_sword:   { name: '철 검', kind: 'tool', toolType: 'sword', tierColor: '#e2e8f0', emoji: '🗡️', mineSpeed: 1.3, damage: 11, maxDur: 250 },
+  diamond_sword:{ name: '다이아 검', kind: 'tool', toolType: 'sword', tierColor: '#38bdf8', emoji: '⚔️', mineSpeed: 1.5, damage: 14, maxDur: 600 },
   iron_armor:   { name: '철 갑옷', kind: 'armor', defense: 0.40, tier: 'iron', emoji: '🛡️' },
   diamond_armor:{ name: '다이아 갑옷', kind: 'armor', defense: 0.65, tier: 'diamond', emoji: '💠' },
   apple:       { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
@@ -102,6 +108,8 @@ export const RECIPES = [
   { out: 'diamond_sword', count: 1, cost: { diamond: 2, stick: 1 }, note: '공격력 14' },
   { out: 'iron_armor', count: 1, cost: { iron_ingot: 5 }, note: '받는 피해 40% 감소 (우클릭 장착)' },
   { out: 'diamond_armor', count: 1, cost: { diamond: 5 }, note: '받는 피해 65% 감소 (우클릭 장착)' },
+  { out: 'tnt', count: 1, cost: { gunpowder: 3, sand: 4 }, note: '설치 후 우클릭/탭으로 점화 폭발' },
+  { out: 'bonemeal', count: 3, cost: { bone: 1 }, note: '잔디에 우클릭 시 꽃·풀·나무 즉시 성장' },
 ];
 
 export const SMELT_RECIPES = [
@@ -212,7 +220,7 @@ export function getColumnInfo(wx, wz, seed) {
   return { h, biome, mtnMask, riverW };
 }
 
-// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v13) ---
+// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v14) ---
 function vertexAO(s1, s2, c) {
   if (s1 && s2) return 0.62;
   const occ = (s1 ? 1 : 0) + (s2 ? 1 : 0) + (c ? 1 : 0);
@@ -232,7 +240,8 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     return getWorldIdAt(wx, wy, wz);
   };
   const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
-  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id);
+  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID;
+  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
   const isOpaqueAt = (wx, wy, wz) => isOpaqueId(sampleId(wx, wy, wz));
 
   const opPos = [], opNor = [], opUv = [], opTile = [], opCol = [], opIdx = [];
@@ -241,7 +250,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
 
   const eps = 0.0012;
   const invCols = 1 / 8;
-  const invRows = 1 / 4;
+  const invRows = 1 / 8;
   const tileDu = invCols - eps * 2;
   const tileDv = invRows - eps * 2;
 
@@ -268,7 +277,6 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     }
   };
 
-  // Sweep 6 directions with Greedy Merging for uniform-AO opaque faces
   const sweepSpecs = [
     { fi: 0, dir: [0, 1, 0], shade: 1.0, slot: 0, slices: MAX_Y, w: 16, h: 16 },
     { fi: 1, dir: [0, -1, 0], shade: 0.58, slot: 1, slices: MAX_Y, w: 16, h: 16 },
@@ -390,7 +398,6 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     }
   }
 
-  // Emit water, glass, and cross-quad vegetation (tall_grass, flower)
   const pushSimpleQuad = (arrs, p0, p1, p2, p3, nx, ny, nz, tile, light) => {
     const [posA, norA, uvA, colA, idxA] = arrs;
     const col = tile & 7, row = tile >> 3;
@@ -420,11 +427,40 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
         const wx = x0 + lx;
         const tile = ID_TO_TILES[id][0];
 
-        if (id === WATER_ID) {
-          if (sampleId(wx, y + 1, wz) === 0) {
-            const wy = y + 0.38;
-            pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.95);
+        const pushSubBox = (bx0, by0, bz0, bx1, by1, bz1, tTop, tBot, tSide, tFront, boost = 1.0) => {
+          const faces = [
+            { pts: [[bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0]], n: [0, 1, 0], t: tTop, s: 1.0 },
+            { pts: [[bx0, by0, bz0], [bx1, by0, bz0], [bx1, by0, bz1], [bx0, by0, bz1]], n: [0, -1, 0], t: tBot, s: 0.65 },
+            { pts: [[bx1, by0, bz1], [bx1, by0, bz0], [bx1, by1, bz0], [bx1, by1, bz1]], n: [1, 0, 0], t: tSide, s: 0.82 },
+            { pts: [[bx0, by0, bz0], [bx0, by0, bz1], [bx0, by1, bz1], [bx0, by1, bz0]], n: [-1, 0, 0], t: tSide, s: 0.82 },
+            { pts: [[bx0, by0, bz1], [bx1, by0, bz1], [bx1, by1, bz1], [bx0, by1, bz1]], n: [0, 0, 1], t: tFront, s: 0.90 },
+            { pts: [[bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0]], n: [0, 0, -1], t: tSide, s: 0.86 },
+          ];
+          for (const f of faces) {
+            pushGreedyQuad(f.pts[0], f.pts[1], f.pts[2], f.pts[3], f.n[0], f.n[1], f.n[2], 1, 1, f.t, [1, 1, 1, 1], f.s * boost, boost > 1.05);
           }
+        };
+
+        if (id === TORCH_ID) {
+          pushSubBox(wx - 0.08, y - 0.5, wz - 0.08, wx + 0.08, y + 0.14, wz + 0.08, 9, 9, 8, 8, 1.0);
+          pushSubBox(wx - 0.11, y + 0.14, wz - 0.11, wx + 0.11, y + 0.34, wz + 0.11, 19, 19, 19, 19, 1.25);
+        } else if (id === BED_ID) {
+          pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx + 0.48, y - 0.34, wz + 0.48, 14, 14, 14, 14, 0.95);
+          pushSubBox(wx - 0.47, y - 0.34, wz - 0.47, wx + 0.47, y + 0.02, wz + 0.47, 24, 25, 25, 25, 1.0);
+          pushSubBox(wx - 0.40, y + 0.02, wz - 0.44, wx + 0.40, y + 0.14, wz - 0.16, 16, 16, 16, 16, 1.0);
+        } else if (id === CHEST_ID) {
+          pushSubBox(wx - 0.44, y - 0.5, wz - 0.44, wx + 0.44, y + 0.38, wz + 0.44, 23, 23, 23, 22, 1.0);
+          pushSubBox(wx - 0.08, y - 0.02, wz + 0.44, wx + 0.08, y + 0.14, wz + 0.50, 19, 19, 19, 19, 0.95);
+        } else if (id === WATER_ID) {
+          const wy = sampleId(wx, y + 1, wz) === WATER_ID ? y + 0.5 : y + 0.38;
+          if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
+            pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.98);
+          }
+          const wOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n === 0 || isCrossId(n) || isSpecialId(n); };
+          if (wOpen(1, 0)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, wy, wz - 0.5], [wx + 0.5, wy, wz + 0.5], 1, 0, 0, tile, 0.85);
+          if (wOpen(-1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz - 0.5], -1, 0, 0, tile, 0.85);
+          if (wOpen(0, 1)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz + 0.5], 0, 0, 1, tile, 0.90);
+          if (wOpen(0, -1)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, wy, wz - 0.5], [wx + 0.5, wy, wz - 0.5], 0, 0, -1, tile, 0.90);
         } else if (id === GLASS_ID) {
           const check = (dx, dy, dz) => { const n = sampleId(wx + dx, y + dy, wz + dz); return n === 0 || n === WATER_ID || isCrossId(n); };
           if (check(0, 1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz - 0.5], [wx - 0.5, y + 0.5, wz - 0.5], 0, 1, 0, tile, 1.0);

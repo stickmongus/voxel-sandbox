@@ -1,4 +1,4 @@
-// Web Worker v13.1: Greedy Meshing + Vegetation + Cabin/Ruin Structures (with treasure chests & glowing torches)
+// Web Worker v14: Greedy Meshing + 3D Sub-Box Models + Water Side Faces + Structures
 const CHUNK_SIZE = 16;
 const MAX_Y = 48;
 const SEA_LEVEL = 24;
@@ -281,9 +281,11 @@ self.onmessage = (e) => {
   }
 
   const WATER_ID = ID.water, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
+  const BED_ID = ID.bed, CHEST_ID = ID.chest;
   const TALL_GRASS_ID = ID.tall_grass, FLOWER_ID = ID.flower;
   const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
-  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id);
+  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID;
+  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
 
   const sampleId = (wx, wy, wz) => {
     if (wy < 0) return ID.bedrock;
@@ -305,7 +307,7 @@ self.onmessage = (e) => {
   const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
   const crPos = [], crNor = [], crUv = [], crCol = [], crIdx = [];
 
-  const eps = 0.0012, invCols = 1 / 8, invRows = 1 / 4;
+  const eps = 0.0012, invCols = 1 / 8, invRows = 1 / 8;
   const tileDu = invCols - eps * 2, tileDv = invRows - eps * 2;
 
   const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch) => {
@@ -479,11 +481,40 @@ self.onmessage = (e) => {
         const wx = x0 + lx;
         const tile = idToTiles[id][0];
 
-        if (id === WATER_ID) {
-          if (sampleId(wx, y + 1, wz) === 0) {
-            const wy = y + 0.38;
-            pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.95);
+        const pushSubBox = (bx0, by0, bz0, bx1, by1, bz1, tTop, tBot, tSide, tFront, boost = 1.0) => {
+          const faces = [
+            { pts: [[bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0]], n: [0, 1, 0], t: tTop, s: 1.0 },
+            { pts: [[bx0, by0, bz0], [bx1, by0, bz0], [bx1, by0, bz1], [bx0, by0, bz1]], n: [0, -1, 0], t: tBot, s: 0.65 },
+            { pts: [[bx1, by0, bz1], [bx1, by0, bz0], [bx1, by1, bz0], [bx1, by1, bz1]], n: [1, 0, 0], t: tSide, s: 0.82 },
+            { pts: [[bx0, by0, bz0], [bx0, by0, bz1], [bx0, by1, bz1], [bx0, by1, bz0]], n: [-1, 0, 0], t: tSide, s: 0.82 },
+            { pts: [[bx0, by0, bz1], [bx1, by0, bz1], [bx1, by1, bz1], [bx0, by1, bz1]], n: [0, 0, 1], t: tFront, s: 0.90 },
+            { pts: [[bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0]], n: [0, 0, -1], t: tSide, s: 0.86 },
+          ];
+          for (const f of faces) {
+            pushGreedyQuad(f.pts[0], f.pts[1], f.pts[2], f.pts[3], f.n[0], f.n[1], f.n[2], 1, 1, f.t, [1, 1, 1, 1], f.s * boost, boost > 1.05);
           }
+        };
+
+        if (id === TORCH_ID) {
+          pushSubBox(wx - 0.08, y - 0.5, wz - 0.08, wx + 0.08, y + 0.14, wz + 0.08, 9, 9, 8, 8, 1.0);
+          pushSubBox(wx - 0.11, y + 0.14, wz - 0.11, wx + 0.11, y + 0.34, wz + 0.11, 19, 19, 19, 19, 1.25);
+        } else if (id === BED_ID) {
+          pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx + 0.48, y - 0.34, wz + 0.48, 14, 14, 14, 14, 0.95);
+          pushSubBox(wx - 0.47, y - 0.34, wz - 0.47, wx + 0.47, y + 0.02, wz + 0.47, 24, 25, 25, 25, 1.0);
+          pushSubBox(wx - 0.40, y + 0.02, wz - 0.44, wx + 0.40, y + 0.14, wz - 0.16, 16, 16, 16, 16, 1.0);
+        } else if (id === CHEST_ID) {
+          pushSubBox(wx - 0.44, y - 0.5, wz - 0.44, wx + 0.44, y + 0.38, wz + 0.44, 23, 23, 23, 22, 1.0);
+          pushSubBox(wx - 0.08, y - 0.02, wz + 0.44, wx + 0.08, y + 0.14, wz + 0.50, 19, 19, 19, 19, 0.95);
+        } else if (id === WATER_ID) {
+          const wy = sampleId(wx, y + 1, wz) === WATER_ID ? y + 0.5 : y + 0.38;
+          if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
+            pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.98);
+          }
+          const wOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n === 0 || isCrossId(n) || isSpecialId(n); };
+          if (wOpen(1, 0)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, wy, wz - 0.5], [wx + 0.5, wy, wz + 0.5], 1, 0, 0, tile, 0.85);
+          if (wOpen(-1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz - 0.5], -1, 0, 0, tile, 0.85);
+          if (wOpen(0, 1)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz + 0.5], 0, 0, 1, tile, 0.90);
+          if (wOpen(0, -1)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, wy, wz - 0.5], [wx + 0.5, wy, wz - 0.5], 0, 0, -1, tile, 0.90);
         } else if (id === GLASS_ID) {
           const check = (dx, dy, dz) => { const n = sampleId(wx + dx, y + dy, wz + dz); return n === 0 || n === WATER_ID || isCrossId(n); };
           if (check(0, 1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz + 0.5], [wx + 0.5, y + 0.5, wz - 0.5], [wx - 0.5, y + 0.5, wz - 0.5], 0, 1, 0, tile, 1.0);

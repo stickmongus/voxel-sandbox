@@ -1,12 +1,51 @@
-// --- v13.2 Extras: Voxel Sky, 3D Dropped Items (cached materials + cave floor), Cached Minimap/Compass, Multi-World Store ---
+// --- v14 Extras: Gradient Sky Dome, Textured 3D Drops, Hillshade Minimap/Compass, Multi-World Store ---
 
 export function createSkySystem(scene) {
   const skyGroup = new THREE.Group();
   scene.add(skyGroup);
 
+  const skyUniforms = {
+    topColor: { value: new THREE.Color('#2563eb') },
+    bottomColor: { value: new THREE.Color('#bae6fd') },
+  };
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(180, 16, 12),
+    new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = position;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 bottomColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp(normalize(vWorldPos).y * 1.45, 0.0, 1.0);
+          gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.65)), 1.0);
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  skyGroup.add(skyDome);
+
+  const dayTop = new THREE.Color('#2563eb');
+  const dayBot = new THREE.Color('#bae6fd');
+  const sunsetTop = new THREE.Color('#312e81');
+  const sunsetBot = new THREE.Color('#fb923c');
+  const nightTop = new THREE.Color('#020617');
+  const nightBot = new THREE.Color('#0f172a');
+
   const sunMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(7, 7, 7),
-    new THREE.MeshBasicMaterial({ color: '#fde047', fog: false })
+    new THREE.BoxGeometry(8, 8, 8),
+    new THREE.MeshBasicMaterial({ color: '#fef08a', fog: false })
   );
   const moonMesh = new THREE.Mesh(
     new THREE.BoxGeometry(5.5, 5.5, 5.5),
@@ -57,44 +96,65 @@ export function createSkySystem(scene) {
       const nightAlpha = worldTime >= 0.52 && worldTime <= 0.94
         ? Math.min(1, Math.min((worldTime - 0.52) / 0.08, (0.94 - worldTime) / 0.08))
         : 0;
-      starMat.opacity = nightAlpha * 0.9;
-      cloudMat.color.set(nightAlpha > 0.5 ? '#64748b' : '#ffffff');
-      cloudMat.opacity = nightAlpha > 0.5 ? 0.35 : 0.78;
-
-      for (const c of clouds) {
-        c.ox += c.speed * dt;
-        if (c.ox > 110) c.ox -= 220;
-        c.mesh.position.set(px + c.ox, c.oy, pz + c.oz);
+      if (worldTime < 0.45) {
+        skyUniforms.topColor.value.copy(dayTop);
+        skyUniforms.bottomColor.value.copy(dayBot);
+      } else if (worldTime < 0.55) {
+        const t = (worldTime - 0.45) / 0.1;
+        skyUniforms.topColor.value.copy(dayTop).lerp(sunsetTop, t);
+        skyUniforms.bottomColor.value.copy(dayBot).lerp(sunsetBot, t);
+      } else if (worldTime < 0.92) {
+        skyUniforms.topColor.value.copy(nightTop);
+        skyUniforms.bottomColor.value.copy(nightBot);
+      } else {
+        const t = (worldTime - 0.92) / 0.08;
+        skyUniforms.topColor.value.copy(nightTop).lerp(dayTop, t);
+        skyUniforms.bottomColor.value.copy(nightBot).lerp(dayBot, t);
       }
+
+      starMat.opacity = nightAlpha * 0.92;
+      cloudMat.color.set(nightAlpha > 0.5 ? '#475569' : '#ffffff');
+      cloudMat.opacity = nightAlpha > 0.5 ? 0.32 : 0.82;
+
+      if (cloudGroup.visible) {
+        for (const c of clouds) {
+          c.ox += c.speed * dt;
+          if (c.ox > 110) c.ox -= 220;
+          c.mesh.position.set(px + c.ox, c.oy, pz + c.oz);
+        }
+      }
+    },
+    setCloudsVisible(v) {
+      cloudGroup.visible = Boolean(v);
     },
   };
 }
 
 export function createDropSystem(scene) {
   const drops = [];
-  const dropGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+  const dropBlockGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+  const dropFlatGeo = new THREE.BoxGeometry(0.38, 0.38, 0.06);
   const cachedMats = new Map();
-  const itemColorMap = {
-    apple: '#ef4444', raw_meat: '#f87171', cooked_meat: '#92400e', meat: '#b45309',
-    coal: '#1e293b', iron: '#e2a378', iron_ingot: '#cbd5e1', diamond: '#38bdf8',
-    stick: '#a16207', bone: '#f1f5f9', gunpowder: '#475569',
-    iron_armor: '#cbd5e1', diamond_armor: '#38bdf8',
-  };
 
-  function getDropMat(id, def, blockMaterials) {
+  function getDropMat(id, def, blockMaterials, itemTextures) {
     if (def.kind === 'block' && blockMaterials.get(def.block)) return blockMaterials.get(def.block);
     if (!cachedMats.has(id)) {
-      cachedMats.set(id, new THREE.MeshLambertMaterial({ color: itemColorMap[id] || '#facc15' }));
+      const tex = itemTextures?.get(id);
+      if (tex) {
+        cachedMats.set(id, new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
+      } else {
+        cachedMats.set(id, new THREE.MeshLambertMaterial({ color: '#facc15' }));
+      }
     }
     return cachedMats.get(id);
   }
 
   return {
-    spawn(x, y, z, id, count, blockMaterials, itemDefs) {
+    spawn(x, y, z, id, count, blockMaterials, itemDefs, itemTextures) {
       if (!itemDefs[id] || count <= 0) return;
       const def = itemDefs[id];
-      const mat = getDropMat(id, def, blockMaterials);
-      const mesh = new THREE.Mesh(dropGeo, mat);
+      const mat = getDropMat(id, def, blockMaterials, itemTextures);
+      const mesh = new THREE.Mesh(def.kind === 'block' ? dropBlockGeo : dropFlatGeo, mat);
       mesh.position.set(x, y + 0.35, z);
       scene.add(mesh);
       drops.push({
@@ -192,12 +252,34 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
         lastPx = px;
         lastPz = pz;
         lastSeed = worldSeed;
+        const hGrid = new Int16Array(cells * cells);
+        const bGrid = new Array(cells * cells);
         for (let gy = 0; gy < cells; gy++) {
           for (let gx = 0; gx < cells; gx++) {
             const wx = Math.round(px + (gx - cells / 2 + 0.5) * cellPx * blockPerPx);
             const wz = Math.round(pz + (gy - cells / 2 + 0.5) * cellPx * blockPerPx);
             const info = getColumnInfo(wx, wz, worldSeed);
-            tCtx.fillStyle = info.h < seaLevel ? '#2563eb' : (BIOME_MAP_COLORS[info.biome] || '#4ea832');
+            hGrid[gy * cells + gx] = info.h;
+            bGrid[gy * cells + gx] = info.biome;
+          }
+        }
+        for (let gy = 0; gy < cells; gy++) {
+          for (let gx = 0; gx < cells; gx++) {
+            const idx = gy * cells + gx;
+            const h = hGrid[idx];
+            if (h < seaLevel) {
+              const depth = Math.min(1, (seaLevel - h) / 6);
+              tCtx.fillStyle = depth > 0.5 ? '#1d4ed8' : '#3b82f6';
+            } else {
+              const hNW = (gx > 0 && gy > 0) ? hGrid[(gy - 1) * cells + (gx - 1)] : h;
+              const dh = Math.max(-2, Math.min(2, h - hNW));
+              const hex = BIOME_MAP_COLORS[bGrid[idx]] || '#4ea832';
+              const r = parseInt(hex.slice(1, 3), 16);
+              const g = parseInt(hex.slice(3, 5), 16);
+              const b = parseInt(hex.slice(5, 7), 16);
+              const mul = 1 + dh * 0.11;
+              tCtx.fillStyle = `rgb(${Math.min(255, Math.max(0, Math.round(r * mul)))},${Math.min(255, Math.max(0, Math.round(g * mul)))},${Math.min(255, Math.max(0, Math.round(b * mul)))})`;
+            }
             tCtx.fillRect(gx * cellPx, gy * cellPx, cellPx, cellPx);
           }
         }

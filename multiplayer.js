@@ -1,4 +1,4 @@
-// PeerJS P2P Multiplayer Manager (v5: Seed + Edits + Time + Mobs + Held Tool + Chest sync)
+// PeerJS P2P Multiplayer Manager (v15: Seed + Edits + Time + Mobs + Held Tool + Chest + TNT + Item Drop sync)
 const ROOM_PREFIX = 'stick-voxel-surv-';
 const AVATAR_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf'];
 
@@ -114,6 +114,8 @@ export class MultiplayerManager {
     onMobsSync,
     onRemoteMobHit,
     onRemoteChestSync,
+    onRemoteTntIgnite,
+    onRemoteItemDrop,
     onChat,
     onStatusChange,
   }) {
@@ -126,6 +128,8 @@ export class MultiplayerManager {
     this.onMobsSync = onMobsSync;
     this.onRemoteMobHit = onRemoteMobHit;
     this.onRemoteChestSync = onRemoteChestSync;
+    this.onRemoteTntIgnite = onRemoteTntIgnite;
+    this.onRemoteItemDrop = onRemoteItemDrop;
     this.onChat = onChat;
     this.onStatusChange = onStatusChange;
 
@@ -311,6 +315,14 @@ export class MultiplayerManager {
         this.onRemoteChestSync?.(msg.key, msg.slots);
         if (this.role === 'host') this._broadcast(msg, conn.peer);
         break;
+      case 'tnt_ignite':
+        this.onRemoteTntIgnite?.(msg.x, msg.y, msg.z);
+        if (this.role === 'host') this._broadcast(msg, conn.peer);
+        break;
+      case 'item_drop':
+        this.onRemoteItemDrop?.(msg.x, msg.y, msg.z, msg.id, msg.count);
+        if (this.role === 'host') this._broadcast(msg, conn.peer);
+        break;
       case 'player_state': {
         if (msg.id === this.peer?.id) return;
         const rp = this.remotePlayers.get(msg.id);
@@ -429,6 +441,14 @@ export class MultiplayerManager {
     if (this.isConnected) {
       this._broadcast({ type: 'chest_sync', key, slots });
     }
+  }
+
+  sendTntIgnite(x, y, z) {
+    if (this.isConnected) this._broadcast({ type: 'tnt_ignite', x, y, z });
+  }
+
+  sendItemDrop(x, y, z, id, count) {
+    if (this.isConnected) this._broadcast({ type: 'item_drop', x, y, z, id, count });
   }
 
   sendChat(text) {
