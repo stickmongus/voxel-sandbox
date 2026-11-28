@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=26';
+import { MultiplayerManager } from './multiplayer.js?v=27';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=26';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=26';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=26';
+} from './world-defs.js?v=27';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=27';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=27';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -520,7 +520,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=26');
+    const w = new Worker('./chunk-worker.js?v=27');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -890,9 +890,9 @@ function triggerColumnGravity(x, startY, z) {
   }
 }
 
-function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit = true } = {}) {
+function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit = true, allowWater = false } = {}) {
   const t = getBlock(x, y, z);
-  if (!t || t === 'bedrock' || t === 'water') return false;
+  if (!t || t === 'bedrock' || (t === 'water' && !allowWater)) return false;
   const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, null);
   if (t === 'torch') torchCoords.delete(k);
@@ -1697,7 +1697,58 @@ function renderCrafting() {
   }
 }
 
+const invArmorSlotEl = document.getElementById('inv-armor-slot');
+const invArmorNameEl = document.getElementById('inv-armor-name');
+const invArmorDescEl = document.getElementById('inv-armor-desc');
+
+function renderArmorSlotUI() {
+  if (!invArmorSlotEl) return;
+  const equippedId = player.armor && ITEM_DEFS[player.armor] ? player.armor : null;
+  invArmorSlotEl.classList.toggle('equipped', Boolean(equippedId));
+  if (equippedId) {
+    const def = ITEM_DEFS[equippedId];
+    invArmorSlotEl.innerHTML = itemIconImg(equippedId, 'slot-icon');
+    if (invArmorNameEl) invArmorNameEl.textContent = `${def.name} 장착 중 (피해 -${Math.round(def.defense * 100)}%)`;
+    if (invArmorDescEl) invArmorDescEl.textContent = '방어구 슬롯을 클릭하면 해제하여 가방으로 옮깁니다.';
+  } else {
+    invArmorSlotEl.innerHTML = '<span style="font-size:18px;opacity:0.45;">🛡️</span>';
+    if (invArmorNameEl) invArmorNameEl.textContent = '장착된 방어구 없음';
+    if (invArmorDescEl) invArmorDescEl.textContent = '가방에서 갑옷을 선택한 뒤 방어구 슬롯을 누르거나 우클릭해 장착하세요.';
+  }
+}
+
+if (invArmorSlotEl) {
+  invArmorSlotEl.addEventListener('click', () => {
+    const picked = invSelectedIdx !== null ? inventory[invSelectedIdx] : null;
+    if (picked && ITEM_DEFS[picked.id]?.kind === 'armor') {
+      const prev = player.armor;
+      player.armor = picked.id;
+      inventory[invSelectedIdx] = prev ? { id: prev, count: 1 } : null;
+      invSelectedIdx = null;
+      playSfx('chest');
+      renderStatusBars();
+      renderHotbar();
+      renderInventoryModal();
+      showToast(`🛡️ ${ITEM_DEFS[player.armor].name} 장착 완료!`);
+      return;
+    }
+    if (player.armor) {
+      const prev = player.armor;
+      if (addItem(prev, 1)) {
+        player.armor = null;
+        playSfx('chest');
+        renderStatusBars();
+        renderInventoryModal();
+        showToast(`🛡️ ${ITEM_DEFS[prev]?.name || '방어구'} 장착 해제`);
+      } else {
+        showToast('가방이 가득 차서 방어구를 해제할 수 없습니다.');
+      }
+    }
+  });
+}
+
 function renderInventoryModal() {
+  renderArmorSlotUI();
   invBackpackEl.innerHTML = '';
   for (let i = 9; i < INV_SIZE; i++) invBackpackEl.appendChild(makeInvSlotEl(i, false));
 
@@ -1744,6 +1795,8 @@ function findFuelOption() {
   if (countItem('plank') >= 2) return { id: 'plank', need: 2, label: '판자 2개' };
   if (countItem('log') >= 1) return { id: 'log', need: 1, label: '원목 1개' };
   if (countItem('birch_log') >= 1) return { id: 'birch_log', need: 1, label: '자작나무 1개' };
+  if (countItem('acacia_log') >= 1) return { id: 'acacia_log', need: 1, label: '아카시아 1개' };
+  if (countItem('jungle_log') >= 1) return { id: 'jungle_log', need: 1, label: '정글 원목 1개' };
   return null;
 }
 
@@ -1953,8 +2006,28 @@ function spawnSkeletonArrow(mob) {
   mesh.position.copy(origin);
   mesh.lookAt(origin.clone().add(dir));
   scene.add(mesh);
-  projectiles.push({ mesh, pos: origin, vel: dir.multiplyScalar(14.5), life: 2.8 });
+  projectiles.push({ mesh, pos: origin, vel: dir.multiplyScalar(14.5), life: 2.8, fromPlayer: false, damage: 3 });
   playSfx('bow');
+}
+
+function firePlayerArrow() {
+  if (countItem('arrow') < 1) {
+    showToast('🏹 화살이 부족합니다! 제작대에서 화살을 만들어주세요.');
+    return false;
+  }
+  consumeItem('arrow', 1);
+  damageSelectedTool(1);
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir).normalize();
+  const origin = camera.position.clone().addScaledVector(dir, 0.7);
+  const mesh = new THREE.Mesh(arrowGeo, arrowMat);
+  mesh.position.copy(origin);
+  mesh.lookAt(origin.clone().add(dir));
+  scene.add(mesh);
+  projectiles.push({ mesh, pos: origin, vel: dir.multiplyScalar(23.5), life: 3.2, fromPlayer: true, damage: 9 });
+  playSfx('bow');
+  swingTimer = 0.2;
+  return true;
 }
 
 function explodeCreeper(mob) {
@@ -1988,23 +2061,50 @@ function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     p.life -= dt;
-    p.vel.y -= 4.5 * dt;
+    p.vel.y -= (p.fromPlayer ? 9.5 : 4.5) * dt;
     p.pos.addScaledVector(p.vel, dt);
     p.mesh.position.copy(p.pos);
+    p.mesh.lookAt(p.pos.clone().add(p.vel));
+
+    if (p.fromPlayer) {
+      let hitMob = null;
+      for (const m of mobs) {
+        if (Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) < 0.72 && p.pos.y >= m.pos.y - 0.1 && p.pos.y <= m.pos.y + 1.85) {
+          hitMob = m;
+          break;
+        }
+      }
+      if (hitMob) {
+        const dmg = p.damage || 9;
+        hitMob.hp -= dmg;
+        hitMob.hurtFlash = 0.25;
+        playSfx('hit');
+        spawnParticles(p.pos.x, p.pos.y, p.pos.z, '#ef4444', 8);
+        const kbX = p.vel.x, kbZ = p.vel.z;
+        const kbLen = Math.hypot(kbX, kbZ) || 1;
+        for (let s = 0; s < 4; s++) {
+          tryMoveMob(hitMob, (kbX / kbLen) * 0.22, (kbZ / kbLen) * 0.22);
+        }
+        if (hitMob.hp <= 0) killMobAndDrop(hitMob);
+        scene.remove(p.mesh);
+        projectiles.splice(i, 1);
+        continue;
+      }
+    } else {
+      const hitPlayer =
+        !player.dead &&
+        Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z) < 0.65 &&
+        p.pos.y >= player.pos.y &&
+        p.pos.y <= player.pos.y + player.height;
+      if (hitPlayer) {
+        hurtPlayer(p.damage || 3, '스켈레톤의 화살에 맞았습니다.');
+        scene.remove(p.mesh);
+        projectiles.splice(i, 1);
+        continue;
+      }
+    }
 
     const hitSolid = isSolidBlock(Math.round(p.pos.x), Math.round(p.pos.y), Math.round(p.pos.z));
-    const hitPlayer =
-      !player.dead &&
-      Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z) < 0.65 &&
-      p.pos.y >= player.pos.y &&
-      p.pos.y <= player.pos.y + player.height;
-
-    if (hitPlayer) {
-      hurtPlayer(3, '스켈레톤의 화살에 맞았습니다.');
-      scene.remove(p.mesh);
-      projectiles.splice(i, 1);
-      continue;
-    }
     if (hitSolid || p.life <= 0) {
       scene.remove(p.mesh);
       projectiles.splice(i, 1);
@@ -2023,7 +2123,7 @@ function killMobAndDrop(mob) {
     dropSystem.spawn(mx, my, mz, 'raw_meat', 1, blockMaterials, ITEM_DEFS, itemTextures);
   } else if (mob.kind === 'skeleton') {
     dropSystem.spawn(mx, my, mz, 'bone', 1, blockMaterials, ITEM_DEFS, itemTextures);
-    dropSystem.spawn(mx + 0.3, my, mz, 'coal', 1, blockMaterials, ITEM_DEFS, itemTextures);
+    dropSystem.spawn(mx + 0.3, my, mz, 'arrow', 2, blockMaterials, ITEM_DEFS, itemTextures);
   } else if (mob.kind === 'creeper') {
     dropSystem.spawn(mx, my, mz, 'gunpowder', 2, blockMaterials, ITEM_DEFS, itemTextures);
     showToast('크리퍼 처치! 💥 화약 드롭');
@@ -2370,7 +2470,7 @@ function blockOverlapsPlayer(bx, by, bz) {
 
 // --- O(1) Voxel Raymarcher ---
 const rayDir = new THREE.Vector3();
-function raycastVoxel(maxDist = 5.5) {
+function raycastVoxel(maxDist = 5.5, includeWater = false) {
   camera.getWorldDirection(rayDir);
   const ox = camera.position.x;
   const oy = camera.position.y;
@@ -2387,7 +2487,7 @@ function raycastVoxel(maxDist = 5.5) {
     if (bx === prevX && by === prevY && bz === prevZ) continue;
 
     const type = getBlock(bx, by, bz);
-    if (type && type !== 'water') {
+    if (type && (includeWater || type !== 'water')) {
       return {
         x: bx, y: by, z: bz, type,
         nx: prevX - bx, ny: prevY - by, nz: prevZ - bz,
@@ -2468,9 +2568,42 @@ function handleRightClick() {
     return;
   }
 
+  if (slot.id === 'bow') {
+    firePlayerArrow();
+    return;
+  }
+
+  if (slot.id === 'bucket') {
+    const wHit = raycastVoxel(5.5, true);
+    if (wHit && wHit.type === 'water') {
+      removeBlock(wHit.x, wHit.y, wHit.z, { withSound: true, broadcast: true, allowWater: true });
+      inventory[selectedSlot] = { id: 'water_bucket', count: 1 };
+      renderHotbar();
+      showToast('💧 물을 양동이에 담았습니다!');
+    } else {
+      showToast('물 블록을 조준하고 우클릭하면 물을 담을 수 있습니다.');
+    }
+    return;
+  }
+
+  if (slot.id === 'water_bucket') {
+    const hit = raycastVoxel(5.5, false);
+    if (!hit) return;
+    const tx = hit.x + hit.nx;
+    const ty = hit.y + hit.ny;
+    const tz = hit.z + hit.nz;
+    if (setBlock(tx, ty, tz, 'water', { checkGravity: false, withSound: true, broadcast: true })) {
+      inventory[selectedSlot] = { id: 'bucket', count: 1 };
+      renderHotbar();
+      swingTimer = 0.16;
+      showToast('💧 물을 설치했습니다!');
+    }
+    return;
+  }
+
   if (slot.id === 'bonemeal') {
     const hit = raycastVoxel(5.5);
-    if (!hit || hit.type !== 'grass') {
+    if (!hit || (hit.type !== 'grass' && hit.type !== 'savanna_grass' && hit.type !== 'jungle_grass')) {
       showToast('잔디 블록에 사용해 주세요.');
       return;
     }
