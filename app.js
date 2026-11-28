@@ -1850,8 +1850,8 @@ function spawnMob(kind) {
   const dist = 11 + Math.random() * 14;
   const x = Math.round(player.pos.x + Math.cos(angle) * dist);
   const z = Math.round(player.pos.z + Math.sin(angle) * dist);
-  const y = surfaceHeightAt(x, z);
-  if (y <= SEA_LEVEL) return;
+  const y = surfaceHeightAt(x, z) - 0.5;
+  if (y <= SEA_LEVEL + 0.4) return;
 
   const mesh = createMobMesh(kind);
   mesh.position.set(x, y, z);
@@ -2123,7 +2123,7 @@ function updateMobs(dt, isNight) {
           if (dist > 1.2 && dist < 24) {
             const nx = m.pos.x + (dx / dist) * 2.2 * dt;
             const nz = m.pos.z + (dz / dist) * 2.2 * dt;
-            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
+            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
               m.pos.x = nx; m.pos.z = nz;
             }
             m.mesh.rotation.y = Math.atan2(-dx, -dz);
@@ -2135,7 +2135,7 @@ function updateMobs(dt, isNight) {
           if (dist > 9.5) {
             const nx = m.pos.x + (dx / dist) * 2.1 * dt;
             const nz = m.pos.z + (dz / dist) * 2.1 * dt;
-            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
+            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
               m.pos.x = nx; m.pos.z = nz;
             }
           } else if (dist < 14 && m.attackCd <= 0 && !player.dead) {
@@ -2148,7 +2148,7 @@ function updateMobs(dt, isNight) {
           const speed = isNight ? 2.5 : 1.7;
           const nx = m.pos.x + (dx / dist) * speed * dt;
           const nz = m.pos.z + (dz / dist) * speed * dt;
-          if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
+          if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
             m.pos.x = nx; m.pos.z = nz;
           }
           m.mesh.rotation.y = Math.atan2(-dx, -dz);
@@ -2165,7 +2165,7 @@ function updateMobs(dt, isNight) {
         const speed = 3.2;
         const nx = m.pos.x - (dx / Math.max(0.1, dist)) * speed * dt;
         const nz = m.pos.z - (dz / Math.max(0.1, dist)) * speed * dt;
-        if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) <= m.pos.y + 1.2) {
+        if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
           m.pos.x = nx; m.pos.z = nz;
         }
         m.mesh.rotation.y = Math.atan2(dx, dz);
@@ -2178,15 +2178,15 @@ function updateMobs(dt, isNight) {
         const vz = Math.sin(m.wanderAngle) * 1.1;
         const nx = m.pos.x + vx * dt;
         const nz = m.pos.z + vz * dt;
-        const ty = floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz));
-        if (ty > SEA_LEVEL && ty <= m.pos.y + 1.1) {
+        const ty = floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5;
+        if (ty > SEA_LEVEL + 0.4 && ty <= m.pos.y + 1.1) {
           m.pos.x = nx; m.pos.z = nz;
         }
         m.mesh.rotation.y = Math.atan2(-vx, -vz);
       }
     }
 
-    const floorY = floorHeightBelow(Math.round(m.pos.x), m.pos.y + 0.5, Math.round(m.pos.z));
+    const floorY = floorHeightBelow(Math.round(m.pos.x), m.pos.y + 0.5, Math.round(m.pos.z)) - 0.5;
     m.vy -= 22 * dt;
     m.pos.y += m.vy * dt;
     if (m.pos.y <= floorY) {
