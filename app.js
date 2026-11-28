@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=22';
+import { MultiplayerManager } from './multiplayer.js?v=23';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=22';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=22';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=22';
+} from './world-defs.js?v=23';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=23';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=23';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -503,7 +503,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=22');
+    const w = new Worker('./chunk-worker.js?v=23');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -746,7 +746,7 @@ function collectChunkEdits(cx, cz) {
 function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = false) {
   const pcx = chunkCoord(Math.round(px));
   const pcz = chunkCoord(Math.round(pz));
-  const effR = inMainMenu ? Math.min(renderRadius, 10) : renderRadius;
+  const effR = renderRadius;
   const centerKey = `${pcx},${pcz},${effR}`;
 
   const maxDistSq = (effR + 0.5) * (effR + 0.5);
@@ -765,7 +765,7 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
   const fwdX = -Math.sin(yaw);
   const fwdZ = -Math.cos(yaw);
   const missingQueue = [];
-  const maxPending = effR > 14 ? 48 : 28;
+  const maxPending = effR > 14 ? 64 : 28;
   const canQueueMore = pendingWorkerChunks.size < maxPending;
 
   for (let dx = -effR; dx <= effR; dx++) {
