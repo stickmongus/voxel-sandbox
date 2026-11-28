@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=5';
+import { MultiplayerManager } from './multiplayer.js?v=17';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=13';
-import { createTextureAtlas, createBlockTexture, createMobMesh } from './visuals.js?v=13';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=15';
+} from './world-defs.js?v=17';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=17';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=17';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -21,6 +21,10 @@ let isMobile = Boolean(
 
 let renderRadius = isMobile ? 3 : 5;
 let touchSensitivity = 1.0;
+let mouseSensitivity = 1.0;
+let baseFov = 72;
+let graphicsQuality = isMobile ? 'low' : 'medium';
+let showFps = false;
 let autoJumpEnabled = isMobile;
 try {
   const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
@@ -30,14 +34,29 @@ try {
   if (typeof savedSettings.touchSensitivity === 'number' && savedSettings.touchSensitivity >= 0.5 && savedSettings.touchSensitivity <= 2.2) {
     touchSensitivity = savedSettings.touchSensitivity;
   }
+  if (typeof savedSettings.mouseSensitivity === 'number' && savedSettings.mouseSensitivity >= 0.4 && savedSettings.mouseSensitivity <= 2.5) {
+    mouseSensitivity = savedSettings.mouseSensitivity;
+  }
+  if (typeof savedSettings.baseFov === 'number' && savedSettings.baseFov >= 60 && savedSettings.baseFov <= 100) {
+    baseFov = savedSettings.baseFov;
+  }
+  if (['low', 'medium', 'high'].includes(savedSettings.graphicsQuality)) {
+    graphicsQuality = savedSettings.graphicsQuality;
+  }
+  if (typeof savedSettings.showFps === 'boolean') {
+    showFps = savedSettings.showFps;
+  }
   if (typeof savedSettings.autoJumpEnabled === 'boolean') {
     autoJumpEnabled = savedSettings.autoJumpEnabled;
   }
 } catch {}
+document.body.classList.toggle('is-mobile', isMobile);
 
 function saveSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ renderRadius, touchSensitivity, autoJumpEnabled }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      renderRadius, touchSensitivity, mouseSensitivity, baseFov, graphicsQuality, showFps, autoJumpEnabled,
+    }));
   } catch {}
 }
 
@@ -61,7 +80,17 @@ scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight('#ffffff', 1.05);
 sunLight.position.set(28, 64, 24);
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 140;
+const shRange = 34;
+sunLight.shadow.camera.left = -shRange;
+sunLight.shadow.camera.right = shRange;
+sunLight.shadow.camera.top = shRange;
+sunLight.shadow.camera.bottom = -shRange;
+sunLight.shadow.bias = -0.0015;
 scene.add(sunLight);
+scene.add(sunLight.target);
 
 // Voxel Sky (Sun, Moon, Stars, Drifting Clouds) & 3D Drop System
 const skySystem = createSkySystem(scene);
@@ -70,9 +99,9 @@ const dropSystem = createDropSystem(scene);
 function applyRenderDistance(newRadius) {
   renderRadius = Math.max(2, Math.min(12, Math.round(newRadius)));
   const viewDist = (renderRadius + 0.6) * CHUNK_SIZE;
-  scene.fog.near = Math.max(20, viewDist * 0.5);
-  scene.fog.far = viewDist;
-  camera.far = Math.max(160, viewDist + 48);
+  scene.fog.near = Math.max(24, viewDist * 0.68);
+  scene.fog.far = viewDist * 1.06;
+  camera.far = Math.max(240, viewDist + 64);
   camera.updateProjectionMatrix();
   lastCenterChunkKey = '';
   saveSettings();
@@ -99,6 +128,7 @@ const isActivePlay = () => !inMainMenu && (isLocked || (isMobile && touchPlaying
 function enableMobileAuto() {
   if (isMobile) return;
   isMobile = true;
+  document.body.classList.add('is-mobile');
   updateDeviceHint();
   if (!inMainMenu && !player.dead && !chatOpen && !isAnyModalOpen()) {
     touchPlaying = true;
@@ -153,8 +183,9 @@ document.addEventListener('pointerlockchange', () => {
 
 document.addEventListener('mousemove', (e) => {
   if (!isLocked || inMainMenu) return;
-  yaw -= e.movementX * 0.0022;
-  pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * 0.0022));
+  const ms = 0.0022 * mouseSensitivity;
+  yaw -= e.movementX * ms;
+  pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * ms));
 });
 
 // Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook (v13)
@@ -214,6 +245,28 @@ for (const id of BLOCK_KEYS) {
   );
 }
 
+// 16x16 Pixel-Art Item Icons & Textures (Zero Emojis for Items in v14)
+const itemIcons = new Map();
+const itemTextures = new Map();
+for (const [id, def] of Object.entries(ITEM_DEFS)) {
+  if (def.kind === 'block') {
+    itemIcons.set(id, blockSwatches.get(def.block));
+  } else {
+    const { texture, dataUrl } = createItemIcon(id, def);
+    itemIcons.set(id, dataUrl);
+    itemTextures.set(id, texture);
+  }
+}
+
+const hudIcons = createHudIcons();
+
+function itemIconImg(id, cls = 'slot-swatch') {
+  const def = ITEM_DEFS[id];
+  const src = itemIcons.get(id);
+  if (src) return `<img class="${cls} pixel-icon" src="${src}" alt="${def?.name || id}" />`;
+  return `<span class="slot-emoji">${def?.emoji || '?'}</span>`;
+}
+
 // 6-stage Mining Crack Overlay Textures
 const crackTextures = [];
 for (let stage = 0; stage < 6; stage++) {
@@ -253,6 +306,7 @@ const particles = [];
 const particleGeo = new THREE.BoxGeometry(0.13, 0.13, 0.13);
 const particleMatCache = new Map();
 function spawnParticles(x, y, z, colorHex, count = 9) {
+  if (graphicsQuality === 'low') count = Math.max(2, Math.floor(count * 0.45));
   let mat = particleMatCache.get(colorHex);
   if (!mat) {
     mat = new THREE.MeshLambertMaterial({ color: colorHex });
@@ -332,6 +386,12 @@ toolGroup.add(pickHead, swordHead);
 toolGroup.visible = false;
 heldMesh.add(toolGroup);
 
+const heldSpriteMat = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide });
+const heldSpriteMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.04), heldSpriteMat);
+heldSpriteMesh.rotation.set(0.05, -0.35, 0.08);
+heldSpriteMesh.visible = false;
+heldMesh.add(heldSpriteMesh);
+
 camera.add(heldMesh);
 let swingTimer = 0;
 
@@ -373,6 +433,7 @@ const chunks = new Map();
 const worldEdits = new Map();
 const chestData = new Map();
 const fallingBlocks = [];
+const primedTnts = [];
 let worldSeed = 1337;
 let lastCenterChunkKey = '';
 let bedSpawn = null;
@@ -412,7 +473,7 @@ function attachChunkGeometry(chunk, geomData) {
   chunk.meshes.length = 0;
 
   const opMesh = buildMeshFromArrays(geomData.opaque, chunkOpaqueMat, true);
-  if (opMesh) { scene.add(opMesh); chunk.meshes.push(opMesh); }
+  if (opMesh) { opMesh.castShadow = true; opMesh.receiveShadow = true; scene.add(opMesh); chunk.meshes.push(opMesh); }
   const trMesh = buildMeshFromArrays(geomData.trans, chunkTransMat, false);
   if (trMesh) { scene.add(trMesh); chunk.meshes.push(trMesh); }
   const crMesh = buildMeshFromArrays(geomData.cross, chunkCrossMat, false);
@@ -428,7 +489,7 @@ const WORKER_COUNT = isMobile ? 2 : 3;
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=14');
+    const w = new Worker('./chunk-worker.js?v=17');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -634,6 +695,8 @@ function clearAllChunks() {
   pendingWorkerChunks.clear();
   for (const fb of fallingBlocks) scene.remove(fb.mesh);
   fallingBlocks.length = 0;
+  for (const pt of primedTnts) scene.remove(pt.mesh);
+  primedTnts.length = 0;
   dropSystem.clear();
   torchCoords.clear();
   for (const pl of torchLights) pl.visible = false;
@@ -681,37 +744,55 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
   }
 
   let built = 0;
-  for (let r = 0; r <= renderRadius && built < maxBuildPerFrame; r++) {
-    for (let dx = -r; dx <= r && built < maxBuildPerFrame; dx++) {
-      for (let dz = -r; dz <= r && built < maxBuildPerFrame; dz++) {
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  const missingQueue = [];
+
+  for (let r = 0; r <= renderRadius; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
         const cx = pcx + dx, cz = pcz + dz;
         const k = chunkKeyOf(cx, cz);
         let c = chunks.get(k);
         if (!c) {
           if (chunkWorkers.length > 0 && !(forceSyncCenter && r === 0)) {
-            if (!pendingWorkerChunks.has(k) && pendingWorkerChunks.size < 12) {
-              pendingWorkerChunks.add(k);
-              const w = chunkWorkers[nextWorkerIdx];
-              nextWorkerIdx = (nextWorkerIdx + 1) % chunkWorkers.length;
-              w.postMessage({
-                cx, cz,
-                seed: worldSeed,
-                blockIds: BLOCK_ID,
-                idToTiles: ID_TO_TILES,
-                edits: collectChunkEdits(cx, cz),
-              });
+            if (!pendingWorkerChunks.has(k)) {
+              const d = Math.hypot(dx, dz) || 1;
+              const dot = (dx * fwdX + dz * fwdZ) / d;
+              missingQueue.push({ cx, cz, k, score: r - dot * 2.2 });
             }
             continue;
           }
-          c = generateChunkData(cx, cz);
-          chunks.set(k, c);
+          if (built < maxBuildPerFrame) {
+            c = generateChunkData(cx, cz);
+            chunks.set(k, c);
+          } else {
+            continue;
+          }
         }
-        if (c.dirty) {
+        if (c && c.dirty && built < maxBuildPerFrame) {
           buildChunkMeshes(c);
           built++;
         }
       }
+    }
+  }
+
+  if (missingQueue.length > 0 && pendingWorkerChunks.size < 28) {
+    missingQueue.sort((a, b) => a.score - b.score);
+    for (const item of missingQueue) {
+      if (pendingWorkerChunks.size >= 28) break;
+      pendingWorkerChunks.add(item.k);
+      const w = chunkWorkers[nextWorkerIdx];
+      nextWorkerIdx = (nextWorkerIdx + 1) % chunkWorkers.length;
+      w.postMessage({
+        cx: item.cx, cz: item.cz,
+        seed: worldSeed,
+        blockIds: BLOCK_ID,
+        idToTiles: ID_TO_TILES,
+        edits: collectChunkEdits(item.cx, item.cz),
+      });
     }
   }
 }
@@ -780,7 +861,7 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
     if (Array.isArray(savedSlots)) {
       for (const s of savedSlots) {
         if (s && s.id && s.count > 0) {
-          dropSystem.spawn(x, y + 0.2, z, s.id, s.count, blockMaterials, ITEM_DEFS);
+          dropSystem.spawn(x, y + 0.2, z, s.id, s.count, blockMaterials, ITEM_DEFS, itemTextures);
         }
       }
     }
@@ -917,7 +998,8 @@ function addItem(id, count = 1) {
   for (let i = 0; i < INV_SIZE && rem > 0; i++) {
     if (!inventory[i]) {
       const add = Math.min(maxStack, rem);
-      inventory[i] = { id, count: add };
+      const maxD = ITEM_DEFS[id].maxDur;
+      inventory[i] = maxD ? { id, count: add, dur: maxD, maxDur: maxD } : { id, count: add };
       rem -= add;
     }
   }
@@ -955,6 +1037,32 @@ function consumeSelectedSlot(amount = 1) {
   renderHotbar();
 }
 
+function damageSelectedTool(cost = 1) {
+  const slot = inventory[selectedSlot];
+  if (!slot) return;
+  const maxD = slot.maxDur || ITEM_DEFS[slot.id]?.maxDur;
+  if (!maxD) return;
+  if (typeof slot.dur !== 'number') slot.dur = maxD;
+  slot.maxDur = maxD;
+  slot.dur -= cost;
+  if (slot.dur <= 0) {
+    const name = ITEM_DEFS[slot.id]?.name || '도구';
+    inventory[selectedSlot] = null;
+    playSfx('break', 'stone');
+    showToast(`${name}의 내구도가 다해 부서졌습니다!`);
+  }
+  renderHotbar();
+}
+
+function slotDurBarHtml(slot) {
+  if (!slot) return '';
+  const maxD = slot.maxDur || ITEM_DEFS[slot.id]?.maxDur;
+  if (!maxD || typeof slot.dur !== 'number' || slot.dur >= maxD) return '';
+  const pct = Math.max(0, Math.min(100, (slot.dur / maxD) * 100));
+  const col = pct > 50 ? '#4ade80' : pct > 22 ? '#facc15' : '#ef4444';
+  return `<div class="slot-dur-bar"><div class="slot-dur-fill" style="width:${pct}%;background:${col}"></div></div>`;
+}
+
 // --- HUD & Menu DOM ---
 const mainMenuEl = document.getElementById('main-menu');
 const menuWorldNameInput = document.getElementById('menu-world-name');
@@ -967,7 +1075,14 @@ const pauseRenderRange = document.getElementById('pause-render-range');
 const pauseRenderVal = document.getElementById('pause-render-val');
 const pauseSensRange = document.getElementById('pause-sens-range');
 const pauseSensVal = document.getElementById('pause-sens-val');
+const pauseMouseRange = document.getElementById('pause-mouse-range');
+const pauseMouseVal = document.getElementById('pause-mouse-val');
+const pauseFovRange = document.getElementById('pause-fov-range');
+const pauseFovVal = document.getElementById('pause-fov-val');
+const pauseGfxSelect = document.getElementById('pause-gfx-select');
+const pauseFpsChk = document.getElementById('pause-fps-chk');
 const pauseAutoJumpChk = document.getElementById('pause-autojump');
+const fpsBadgeEl = document.getElementById('fps-badge');
 const topbarEl = document.getElementById('topbar');
 const bottomHudEl = document.getElementById('bottom-hud');
 const chatBoxEl = document.getElementById('chat-box');
@@ -988,10 +1103,57 @@ const biomeBadgeEl = document.getElementById('biome-badge');
 const coordsBadgeEl = document.getElementById('coords-badge');
 const seedBadgeEl = document.getElementById('seed-badge');
 
+function applyGraphicsQuality(q) {
+  graphicsQuality = ['low', 'medium', 'high'].includes(q) ? q : 'medium';
+  const maxDpr = graphicsQuality === 'low' ? 1.0 : graphicsQuality === 'high' ? 2.0 : 1.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+  const shadowsOn = graphicsQuality === 'high';
+  renderer.shadowMap.enabled = shadowsOn;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sunLight.castShadow = shadowsOn;
+  skySystem.setCloudsVisible(graphicsQuality !== 'low');
+  if (pauseGfxSelect) pauseGfxSelect.value = graphicsQuality;
+  saveSettings();
+}
+
 function syncMobileSettingsUi() {
   if (pauseSensRange) pauseSensRange.value = String(touchSensitivity);
   if (pauseSensVal) pauseSensVal.textContent = `${touchSensitivity.toFixed(1)}x`;
+  if (pauseMouseRange) pauseMouseRange.value = String(mouseSensitivity);
+  if (pauseMouseVal) pauseMouseVal.textContent = `${mouseSensitivity.toFixed(1)}x`;
+  if (pauseFovRange) pauseFovRange.value = String(baseFov);
+  if (pauseFovVal) pauseFovVal.textContent = `${baseFov}°`;
+  if (pauseGfxSelect) pauseGfxSelect.value = graphicsQuality;
+  if (pauseFpsChk) pauseFpsChk.checked = showFps;
+  if (fpsBadgeEl) fpsBadgeEl.classList.toggle('hidden', !showFps);
   if (pauseAutoJumpChk) pauseAutoJumpChk.checked = autoJumpEnabled;
+}
+
+if (pauseMouseRange) {
+  pauseMouseRange.addEventListener('input', (e) => {
+    mouseSensitivity = Number(e.target.value);
+    syncMobileSettingsUi();
+    saveSettings();
+  });
+}
+if (pauseFovRange) {
+  pauseFovRange.addEventListener('input', (e) => {
+    baseFov = Number(e.target.value);
+    camera.fov = baseFov;
+    camera.updateProjectionMatrix();
+    syncMobileSettingsUi();
+    saveSettings();
+  });
+}
+if (pauseGfxSelect) {
+  pauseGfxSelect.addEventListener('change', (e) => applyGraphicsQuality(e.target.value));
+}
+if (pauseFpsChk) {
+  pauseFpsChk.addEventListener('change', (e) => {
+    showFps = e.target.checked;
+    syncMobileSettingsUi();
+    saveSettings();
+  });
 }
 
 menuRenderRange.addEventListener('input', (e) => applyRenderDistance(Number(e.target.value)));
@@ -1021,12 +1183,16 @@ function updateDeviceHint() {
 function renderStatusBars() {
   const hearts = Math.ceil(player.hp / 2);
   let hpHtml = '';
-  for (let i = 0; i < 10; i++) hpHtml += `<span class="stat-icon${i < hearts ? '' : ' empty'}">❤️</span>`;
+  for (let i = 0; i < 10; i++) {
+    hpHtml += `<img class="hud-px-icon" src="${i < hearts ? hudIcons.heartFull : hudIcons.heartEmpty}" alt="" />`;
+  }
   hpBarEl.innerHTML = hpHtml;
 
   const foods = Math.ceil(player.hunger / 2);
   let foodHtml = '';
-  for (let i = 0; i < 10; i++) foodHtml += `<span class="stat-icon${i < foods ? '' : ' empty'}">🍖</span>`;
+  for (let i = 0; i < 10; i++) {
+    foodHtml += `<img class="hud-px-icon" src="${i < foods ? hudIcons.hungerFull : hudIcons.hungerEmpty}" alt="" />`;
+  }
   hungerBarEl.innerHTML = foodHtml;
 
   if (armorBarEl) {
@@ -1034,7 +1200,9 @@ function renderStatusBars() {
       const def = ITEM_DEFS[player.armor];
       const shields = def.tier === 'diamond' ? 10 : 6;
       let aHtml = '';
-      for (let i = 0; i < 10; i++) aHtml += `<span class="stat-icon${i < shields ? '' : ' empty'}">🛡️</span>`;
+      for (let i = 0; i < 10; i++) {
+        aHtml += `<img class="hud-px-icon" src="${i < shields ? hudIcons.armorFull : hudIcons.armorEmpty}" alt="" />`;
+      }
       armorBarEl.innerHTML = aHtml;
       armorBarEl.classList.remove('hidden');
     } else {
@@ -1045,7 +1213,9 @@ function renderStatusBars() {
   if (oxygenBarEl) {
     const bubbles = Math.ceil(player.oxygen);
     let oHtml = '';
-    for (let i = 0; i < 10; i++) oHtml += `<span class="stat-icon${i < bubbles ? '' : ' empty'}">🫧</span>`;
+    for (let i = 0; i < 10; i++) {
+      oHtml += `<img class="hud-px-icon" src="${i < bubbles ? hudIcons.bubbleFull : hudIcons.bubbleEmpty}" alt="" />`;
+    }
     oxygenBarEl.innerHTML = oHtml;
   }
 }
@@ -1055,6 +1225,7 @@ function updateHeldVisual() {
   if (!slot) {
     heldCube.visible = true;
     toolGroup.visible = false;
+    heldSpriteMesh.visible = false;
     heldCube.material = handMat;
     heldCube.scale.set(0.65, 1.1, 0.65);
     heldLabelEl.textContent = '맨손';
@@ -1065,17 +1236,19 @@ function updateHeldVisual() {
   if (def.kind === 'block') {
     heldCube.visible = true;
     toolGroup.visible = false;
+    heldSpriteMesh.visible = false;
     heldCube.material = blockMaterials.get(def.block);
     heldCube.scale.set(1, 1, 1);
-  } else if (def.kind === 'tool') {
+  } else if (itemTextures.has(slot.id)) {
     heldCube.visible = false;
-    toolGroup.visible = true;
-    toolHeadMat.color.set(def.tierColor || '#94a3b8');
-    pickHead.visible = def.toolType === 'pick';
-    swordHead.visible = def.toolType === 'sword';
+    toolGroup.visible = false;
+    heldSpriteMesh.visible = true;
+    heldSpriteMat.map = itemTextures.get(slot.id);
+    heldSpriteMat.needsUpdate = true;
   } else {
     heldCube.visible = true;
     toolGroup.visible = false;
+    heldSpriteMesh.visible = false;
     heldCube.material = handMat;
     heldCube.scale.set(0.55, 0.7, 0.55);
   }
@@ -1089,13 +1262,9 @@ function renderHotbar() {
     div.className = `slot${i === selectedSlot ? ' active' : ''}`;
     let inner = `<span class="slot-key">${i + 1}</span>`;
     if (slot) {
-      const def = ITEM_DEFS[slot.id];
-      if (def.kind === 'block') {
-        inner += `<img class="slot-swatch" src="${blockSwatches.get(def.block)}" alt="${def.name}" />`;
-      } else {
-        inner += `<span class="slot-emoji">${def.emoji}</span>`;
-      }
+      inner += itemIconImg(slot.id, 'slot-swatch');
       if (slot.count > 1) inner += `<span class="slot-count">${slot.count}</span>`;
+      inner += slotDurBarHtml(slot);
     }
     div.innerHTML = inner;
     div.addEventListener('click', () => selectSlot(i));
@@ -1401,13 +1570,29 @@ function makeInvSlotEl(idx, isHotbar) {
   div.className = `slot inv-slot${invSelectedIdx === idx ? ' inv-picked' : ''}${isHotbar && idx === selectedSlot ? ' active' : ''}`;
   let inner = isHotbar ? `<span class="slot-key">${idx + 1}</span>` : '';
   if (slot) {
-    const def = ITEM_DEFS[slot.id];
-    if (def.kind === 'block') inner += `<img class="slot-swatch" src="${blockSwatches.get(def.block)}" alt="${def.name}" />`;
-    else inner += `<span class="slot-emoji">${def.emoji}</span>`;
+    inner += itemIconImg(slot.id, 'slot-swatch');
     if (slot.count > 1) inner += `<span class="slot-count">${slot.count}</span>`;
+    inner += slotDurBarHtml(slot);
   }
   div.innerHTML = inner;
-  div.addEventListener('click', () => handleInvSlotClick(idx));
+  div.addEventListener('click', (e) => {
+    if (e.shiftKey && inventory[idx]) {
+      const start = idx < 9 ? 9 : 0;
+      const end = idx < 9 ? INV_SIZE : 9;
+      let target = -1;
+      for (let t = start; t < end; t++) { if (!inventory[t]) { target = t; break; } }
+      if (target !== -1) {
+        inventory[target] = inventory[idx];
+        inventory[idx] = null;
+        invSelectedIdx = null;
+        playSfx('place');
+        renderHotbar();
+        renderInventoryModal();
+        return;
+      }
+    }
+    handleInvSlotClick(idx);
+  });
   div.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     invSelectedIdx = idx;
@@ -1437,7 +1622,7 @@ function renderCrafting() {
     row.className = `craft-row${canCraft ? ' craftable' : ''}`;
     row.innerHTML = `
       <div class="craft-info">
-        <strong>${outDef.emoji ? `${outDef.emoji} ` : ''}${outDef.name} ×${r.count} <small>${r.note}</small></strong>
+        <strong>${itemIconImg(r.out, 'craft-icon')}${outDef.name} ×${r.count} <small>${r.note}</small></strong>
         <div class="cost-row">${costHtml}</div>
       </div>
       <button class="${canCraft ? 'primary' : ''}" ${canCraft ? '' : 'disabled'}>제작</button>
@@ -1520,7 +1705,7 @@ function renderFurnaceModal() {
     row.className = `craft-row${canSmelt ? ' craftable' : ''}`;
     row.innerHTML = `
       <div class="craft-info">
-        <strong>${outDef.emoji ? `${outDef.emoji} ` : ''}${outDef.name} ×${r.outCount} <span class="furnace-badge">제련</span></strong>
+        <strong>${itemIconImg(r.outId, 'craft-icon')}${outDef.name} ×${r.outCount} <span class="furnace-badge">제련</span></strong>
         <div class="cost-row">
           <span class="cost-chip ${haveIn >= r.inCount ? 'ok' : 'lack'}">${inDef.name} ${haveIn}/${r.inCount}</span>
           <span class="cost-chip ${fuel ? 'ok' : 'lack'}">연료 ${fuel ? '준비됨' : '부족'}</span>
@@ -1593,9 +1778,7 @@ function makeTransferSlotEl(slot, onClick) {
   div.className = 'slot inv-slot';
   if (slot && ITEM_DEFS[slot.id]) {
     const def = ITEM_DEFS[slot.id];
-    let inner = def.kind === 'block'
-      ? `<img class="slot-swatch" src="${blockSwatches.get(def.block)}" alt="${def.name}" />`
-      : `<span class="slot-emoji">${def.emoji}</span>`;
+    let inner = itemIconImg(slot.id, 'slot-swatch');
     if (slot.count > 1) inner += `<span class="slot-count">${slot.count}</span>`;
     div.innerHTML = inner;
     div.title = def.name;
@@ -1678,6 +1861,8 @@ function spawnMob(kind) {
     pos: new THREE.Vector3(x, y, z),
     targetPos: new THREE.Vector3(x, y, z),
     hp: maxHp,
+    maxHp,
+    hurtFlash: 0,
     vy: 0,
     attackCd: 0,
     fuseTimer: 0,
@@ -1776,15 +1961,15 @@ function killMobAndDrop(mob) {
   if (idx !== -1) mobs.splice(idx, 1);
 
   if (mob.kind === 'zombie') {
-    dropSystem.spawn(mx, my, mz, 'raw_meat', 1, blockMaterials, ITEM_DEFS);
+    dropSystem.spawn(mx, my, mz, 'raw_meat', 1, blockMaterials, ITEM_DEFS, itemTextures);
   } else if (mob.kind === 'skeleton') {
-    dropSystem.spawn(mx, my, mz, 'bone', 1, blockMaterials, ITEM_DEFS);
-    dropSystem.spawn(mx + 0.3, my, mz, 'coal', 1, blockMaterials, ITEM_DEFS);
+    dropSystem.spawn(mx, my, mz, 'bone', 1, blockMaterials, ITEM_DEFS, itemTextures);
+    dropSystem.spawn(mx + 0.3, my, mz, 'coal', 1, blockMaterials, ITEM_DEFS, itemTextures);
   } else if (mob.kind === 'creeper') {
-    dropSystem.spawn(mx, my, mz, 'gunpowder', 2, blockMaterials, ITEM_DEFS);
+    dropSystem.spawn(mx, my, mz, 'gunpowder', 2, blockMaterials, ITEM_DEFS, itemTextures);
     showToast('크리퍼 처치! 💥 화약 드롭');
   } else {
-    dropSystem.spawn(mx, my, mz, 'raw_meat', 2, blockMaterials, ITEM_DEFS);
+    dropSystem.spawn(mx, my, mz, 'raw_meat', 2, blockMaterials, ITEM_DEFS, itemTextures);
   }
 }
 
@@ -1799,7 +1984,18 @@ function hitMob(mob) {
     return;
   }
 
+  damageSelectedTool(1);
   mob.hp -= dmg;
+  mob.hurtFlash = 0.18;
+  mob.mesh.traverse((ch) => {
+    if (ch.isMesh && ch.material?.emissive) ch.material.emissive.set('#dc2626');
+  });
+  if (mob.mesh.userData.hpBar) {
+    mob.mesh.userData.hpBar.visible = true;
+    const ratio = Math.max(0.01, mob.hp / (mob.maxHp || 14));
+    mob.mesh.userData.hpFill.scale.x = ratio;
+    mob.mesh.userData.hpFillMat.color.set(ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#facc15' : '#ef4444');
+  }
   const kb = mob.pos.clone().sub(player.pos);
   kb.y = 0;
   if (kb.lengthSq() > 0.001) kb.normalize();
@@ -1995,6 +2191,17 @@ function updateMobs(dt, isNight) {
       m.pos.y = floorY;
       m.vy = 0;
     }
+    if (m.hurtFlash > 0) {
+      m.hurtFlash = Math.max(0, m.hurtFlash - dt);
+      if (m.hurtFlash === 0) {
+        m.mesh.traverse((ch) => {
+          if (ch.isMesh && ch.material?.emissive) ch.material.emissive.set('#000000');
+        });
+      }
+    }
+    if (m.mesh.userData.hpBar?.visible) {
+      m.mesh.userData.hpBar.lookAt(camera.position);
+    }
     m.mesh.position.copy(m.pos);
   }
 
@@ -2041,7 +2248,11 @@ function updateDayNight(dt) {
 
   scene.background.copy(curSky);
   scene.fog.color.copy(curSky);
-  timeBadgeEl.textContent = isNight ? `🌙 밤 (${dayCount}일차)` : `☀️ 낮 (${dayCount}일차)`;
+  timeBadgeEl.innerHTML = `<img class="time-px-icon" src="${isNight ? hudIcons.moon : hudIcons.sun}" alt="" />${isNight ? '밤' : '낮'} (${dayCount}일차)`;
+  if (sunLight.castShadow && !inMainMenu) {
+    sunLight.position.set(player.pos.x + 26, player.pos.y + 46, player.pos.z + 20);
+    sunLight.target.position.set(player.pos.x, player.pos.y, player.pos.z);
+  }
   return isNight;
 }
 
@@ -2119,9 +2330,25 @@ let isMining = false;
 let miningKey = null;
 let miningProgress = 0;
 
+function igniteTntAt(x, y, z, broadcast = false) {
+  removeBlock(x, y, z, { withSound: false, broadcast });
+  const mat = new THREE.MeshLambertMaterial({ map: blockMaterials.get('tnt')?.map || null, color: '#ffffff' });
+  const mesh = new THREE.Mesh(blockGeo, mat);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  primedTnts.push({ x, y, z, mesh, mat, timer: 2.0 });
+  playSfx('fuse');
+  if (broadcast) mp.sendTntIgnite(x, y, z);
+}
+
 function handleRightClick() {
   const interactHit = raycastVoxel(5.5);
   if (interactHit) {
+    if (interactHit.type === 'tnt') {
+      igniteTntAt(interactHit.x, interactHit.y, interactHit.z, true);
+      showToast('TNT 점화! 2초 뒤 폭발합니다!');
+      return;
+    }
     if (interactHit.type === 'furnace') { openFurnaceModal(); return; }
     if (interactHit.type === 'chest') { openChestModal(keyOf(interactHit.x, interactHit.y, interactHit.z)); return; }
     if (interactHit.type === 'bed') {
@@ -2153,6 +2380,43 @@ function handleRightClick() {
     playSfx('chest');
     renderStatusBars();
     showToast(`🛡️ ${def.name} 장착 완료! (받는 피해 ${Math.round(def.defense * 100)}% 감소)`);
+    return;
+  }
+
+  if (slot.id === 'bonemeal') {
+    const hit = raycastVoxel(5.5);
+    if (!hit || hit.type !== 'grass') {
+      showToast('잔디 블록에 사용해 주세요.');
+      return;
+    }
+    consumeSelectedSlot(1);
+    playSfx('place', 'dirt');
+    spawnParticles(hit.x, hit.y + 1, hit.z, '#4ade80', 10);
+    if (Math.random() < 0.25 && !getBlock(hit.x, hit.y + 1, hit.z) && !getBlock(hit.x, hit.y + 4, hit.z)) {
+      for (let dy = 1; dy <= 4; dy++) setBlock(hit.x, hit.y + dy, hit.z, 'log', { checkGravity: false, broadcast: true });
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let ly = 4; ly <= 5; ly++) {
+            if (dx === 0 && dz === 0 && ly === 4) continue;
+            if (!getBlock(hit.x + dx, hit.y + ly, hit.z + dz)) {
+              setBlock(hit.x + dx, hit.y + ly, hit.z + dz, 'leaves', { checkGravity: false, broadcast: true });
+            }
+          }
+        }
+      }
+      showToast('뼛가루로 나무가 자랐습니다!');
+    } else {
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          if (Math.random() > 0.45) continue;
+          const gx = hit.x + dx, gz = hit.z + dz;
+          const gy = floorHeightBelow(gx, hit.y + 2, gz) - 1;
+          if (getBlock(gx, gy, gz) === 'grass' && !getBlock(gx, gy + 1, gz)) {
+            setBlock(gx, gy + 1, gz, Math.random() < 0.35 ? 'flower' : 'tall_grass', { checkGravity: false, broadcast: true });
+          }
+        }
+      }
+    }
     return;
   }
 
@@ -2238,10 +2502,11 @@ function updateMining(dt) {
 
   if (miningProgress >= 1) {
     removeBlock(hit.x, hit.y, hit.z, { withSound: true, broadcast: true });
+    if (def.pickaxe) damageSelectedTool(1);
     if ((hit.type === 'leaves' || hit.type === 'snow_leaves') && Math.random() < 0.25) {
-      dropSystem.spawn(hit.x, hit.y, hit.z, 'apple', 1, blockMaterials, ITEM_DEFS);
+      dropSystem.spawn(hit.x, hit.y, hit.z, 'apple', 1, blockMaterials, ITEM_DEFS, itemTextures);
     } else if (def.drop) {
-      dropSystem.spawn(hit.x, hit.y, hit.z, def.drop, 1, blockMaterials, ITEM_DEFS);
+      dropSystem.spawn(hit.x, hit.y, hit.z, def.drop, 1, blockMaterials, ITEM_DEFS, itemTextures);
     }
     player.hunger = Math.max(0, player.hunger - 0.15);
     renderStatusBars();
@@ -2336,6 +2601,10 @@ const mp = new MultiplayerManager({
       chestData.set(key, slots.slice(0, 18));
       if (activeChestKey === key && !chestModal.classList.contains('hidden')) renderChestModal();
     }
+  },
+  onRemoteTntIgnite: (x, y, z) => igniteTntAt(x, y, z, false),
+  onRemoteItemDrop: (x, y, z, id, count) => {
+    dropSystem.spawn(x, y, z, id, count, blockMaterials, ITEM_DEFS, itemTextures);
   },
   onChat: addChatMessage,
   onStatusChange: ({ connected, role, roomCode, count }) => {
@@ -2503,15 +2772,29 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' && isActivePlay() && inventory[selectedSlot]) {
     const id = inventory[selectedSlot].id;
     consumeSelectedSlot(1);
-    dropSystem.spawn(player.pos.x - Math.sin(yaw) * 1.4, player.pos.y + 1, player.pos.z - Math.cos(yaw) * 1.4, id, 1, blockMaterials, ITEM_DEFS);
+    const dx = player.pos.x - Math.sin(yaw) * 1.4;
+    const dy = player.pos.y + 1;
+    const dz = player.pos.z - Math.cos(yaw) * 1.4;
+    dropSystem.spawn(dx, dy, dz, id, 1, blockMaterials, ITEM_DEFS, itemTextures);
+    mp.sendItemDrop(dx, dy, dz, id, 1);
     playSfx('break');
     return;
+  }
+  if (e.code === 'KeyW' && !keys.has('KeyW')) {
+    const now = performance.now();
+    if (now - lastWTapTime < 280) sprintActive = true;
+    lastWTapTime = now;
   }
   if (e.key >= '1' && e.key <= '9') selectSlot(Number(e.key) - 1);
   keys.add(e.code);
 });
 
-window.addEventListener('keyup', (e) => keys.delete(e.code));
+let lastWTapTime = 0;
+let sprintActive = false;
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'KeyW') sprintActive = false;
+});
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -2556,7 +2839,13 @@ function updatePlayer(dt) {
   const inWater = isWaterAt(Math.round(player.pos.x), Math.round(player.pos.y + 0.3), Math.round(player.pos.z));
   const moveLen = Math.hypot(moveX, moveZ);
   const sneaking = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchSneak;
-  const speed = inWater ? 3.2 : (sneaking ? 2.8 : 5.8);
+  const sprinting = !sneaking && !inWater && (keys.has('KeyW') || joyY < -0.7) && (sprintActive || keys.has('ControlLeft') || keys.has('ControlRight')) && player.hunger > 4;
+  const speed = inWater ? 3.2 : (sneaking ? 2.8 : (sprinting ? 8.2 : 5.8));
+  const targetFov = sprinting ? Math.min(110, baseFov + 8) : baseFov;
+  if (Math.abs(camera.fov - targetFov) > 0.08) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+    camera.updateProjectionMatrix();
+  }
   if (moveLen > 0) {
     moveX = (moveX / moveLen) * speed;
     moveZ = (moveZ / moveLen) * speed;
@@ -2915,11 +3204,62 @@ function animate() {
     }
   }
 
+  for (let i = primedTnts.length - 1; i >= 0; i--) {
+    const pt = primedTnts[i];
+    pt.timer -= dt;
+    const flash = Math.floor(pt.timer * 10) % 2 === 0;
+    pt.mat.color.set(flash ? '#ffffff' : '#ff6b6b');
+    const sc = 1 + (2.0 - Math.max(0, pt.timer)) * 0.08;
+    pt.mesh.scale.setScalar(sc);
+    if (pt.timer <= 0) {
+      scene.remove(pt.mesh);
+      pt.mat.dispose();
+      primedTnts.splice(i, 1);
+      playSfx('explode');
+      spawnParticles(pt.x, pt.y + 0.5, pt.z, '#f97316', 22);
+      spawnParticles(pt.x, pt.y + 0.5, pt.z, '#e2e8f0', 16);
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dy = -2; dy <= 3; dy++) {
+          for (let dz = -3; dz <= 3; dz++) {
+            if (dx * dx + dy * dy + dz * dz <= 9) {
+              removeBlock(pt.x + dx, pt.y + dy, pt.z + dz, { withSound: false, broadcast: true });
+            }
+          }
+        }
+      }
+      const pDist = Math.hypot(player.pos.x - pt.x, player.pos.y - pt.y, player.pos.z - pt.z);
+      if (pDist < 6.5 && !player.dead) {
+        hurtPlayer(Math.max(2, Math.round((1 - pDist / 6.8) * 14)), 'TNT 폭발에 휘말렸습니다.');
+      }
+      for (let mi = mobs.length - 1; mi >= 0; mi--) {
+        const m = mobs[mi];
+        if (Math.hypot(m.pos.x - pt.x, m.pos.y - pt.y, m.pos.z - pt.z) < 6.5) {
+          m.hp -= 16;
+          if (m.hp <= 0) killMobAndDrop(m);
+        }
+      }
+    }
+  }
+
+  if (showFps && fpsBadgeEl) {
+    fpsFrames++;
+    fpsAccum += dt;
+    if (fpsAccum >= 0.5) {
+      fpsBadgeEl.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+      fpsFrames = 0;
+      fpsAccum = 0;
+    }
+  }
+
   renderer.render(scene, camera);
 }
+let fpsFrames = 0;
+let fpsAccum = 0;
 
 // --- Init ---
 function init() {
+  camera.fov = baseFov;
+  applyGraphicsQuality(graphicsQuality);
   applyRenderDistance(renderRadius);
   updateDeviceHint();
   renderSavedWorldsList();
