@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=17';
+import { MultiplayerManager } from './multiplayer.js?v=18';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=17';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=17';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=17';
+} from './world-defs.js?v=18';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=18';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=18';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -75,10 +75,10 @@ const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerH
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#475569', 0.9);
+const hemiLight = new THREE.HemisphereLight('#dbeafe', '#475569', 0.58);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight('#ffffff', 1.05);
+const sunLight = new THREE.DirectionalLight('#fffbeb', 0.72);
 sunLight.position.set(28, 64, 24);
 sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.near = 10;
@@ -88,7 +88,8 @@ sunLight.shadow.camera.left = -shRange;
 sunLight.shadow.camera.right = shRange;
 sunLight.shadow.camera.top = shRange;
 sunLight.shadow.camera.bottom = -shRange;
-sunLight.shadow.bias = -0.0015;
+sunLight.shadow.bias = -0.0006;
+sunLight.shadow.normalBias = 0.14;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
@@ -386,9 +387,10 @@ toolGroup.add(pickHead, swordHead);
 toolGroup.visible = false;
 heldMesh.add(toolGroup);
 
-const heldSpriteMat = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide });
-const heldSpriteMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.04), heldSpriteMat);
-heldSpriteMesh.rotation.set(0.05, -0.35, 0.08);
+const heldSpriteMat = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+const heldSpriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), heldSpriteMat);
+heldSpriteMesh.position.set(0.02, 0.02, 0);
+heldSpriteMesh.rotation.set(0.04, -0.22, 0.06);
 heldSpriteMesh.visible = false;
 heldMesh.add(heldSpriteMesh);
 
@@ -489,7 +491,7 @@ const WORKER_COUNT = isMobile ? 2 : 3;
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=17');
+    const w = new Worker('./chunk-worker.js?v=18');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -2228,30 +2230,33 @@ function updateDayNight(dt) {
   const isNight = worldTime >= 0.55 && worldTime < 0.92;
   if (worldTime < 0.45) {
     curSky.copy(daySky);
-    sunLight.intensity = 1.05;
-    hemiLight.intensity = 0.9;
+    sunLight.intensity = 0.72;
+    hemiLight.intensity = 0.58;
   } else if (worldTime < 0.55) {
     const t = (worldTime - 0.45) / 0.1;
     curSky.copy(daySky).lerp(sunsetSky, t);
-    sunLight.intensity = 1.05 - t * 0.65;
-    hemiLight.intensity = 0.9 - t * 0.42;
+    sunLight.intensity = 0.72 - t * 0.44;
+    hemiLight.intensity = 0.58 - t * 0.24;
   } else if (worldTime < 0.92) {
     curSky.copy(nightSky);
-    sunLight.intensity = 0.25;
-    hemiLight.intensity = 0.38;
+    sunLight.intensity = 0.22;
+    hemiLight.intensity = 0.32;
   } else {
     const t = (worldTime - 0.92) / 0.08;
     curSky.copy(nightSky).lerp(daySky, t);
-    sunLight.intensity = 0.25 + t * 0.8;
-    hemiLight.intensity = 0.38 + t * 0.52;
+    sunLight.intensity = 0.22 + t * 0.50;
+    hemiLight.intensity = 0.32 + t * 0.26;
   }
 
   scene.background.copy(curSky);
   scene.fog.color.copy(curSky);
   timeBadgeEl.innerHTML = `<img class="time-px-icon" src="${isNight ? hudIcons.moon : hudIcons.sun}" alt="" />${isNight ? '밤' : '낮'} (${dayCount}일차)`;
   if (sunLight.castShadow && !inMainMenu) {
-    sunLight.position.set(player.pos.x + 26, player.pos.y + 46, player.pos.z + 20);
-    sunLight.target.position.set(player.pos.x, player.pos.y, player.pos.z);
+    const sx = Math.round(player.pos.x / 2) * 2;
+    const sy = Math.round(player.pos.y / 2) * 2;
+    const sz = Math.round(player.pos.z / 2) * 2;
+    sunLight.position.set(sx + 26, sy + 48, sz + 20);
+    sunLight.target.position.set(sx, sy, sz);
   }
   return isNight;
 }
