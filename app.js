@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=21';
+import { MultiplayerManager } from './multiplayer.js?v=22';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=21';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=21';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=21';
+} from './world-defs.js?v=22';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=22';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=22';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -495,7 +495,7 @@ function attachChunkGeometry(chunk, geomData) {
   chunk.dirty = false;
 }
 
-// Multi-Worker Pool (up to 4 workers for stutter-free 32-chunk streaming)
+// Multi-Worker Pool (3 workers for stutter-free 12-chunk streaming)
 const chunkWorkers = [];
 let nextWorkerIdx = 0;
 const pendingWorkerChunks = new Set();
@@ -503,7 +503,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=21');
+    const w = new Worker('./chunk-worker.js?v=22');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -746,10 +746,11 @@ function collectChunkEdits(cx, cz) {
 function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = false) {
   const pcx = chunkCoord(Math.round(px));
   const pcz = chunkCoord(Math.round(pz));
-  const centerKey = `${pcx},${pcz},${renderRadius}`;
+  const effR = inMainMenu ? Math.min(renderRadius, 10) : renderRadius;
+  const centerKey = `${pcx},${pcz},${effR}`;
 
-  const maxDistSq = (renderRadius + 0.5) * (renderRadius + 0.5);
-  const unloadDistSq = (renderRadius + 2) * (renderRadius + 2);
+  const maxDistSq = (effR + 0.5) * (effR + 0.5);
+  const unloadDistSq = (effR + 2) * (effR + 2);
   if (centerKey !== lastCenterChunkKey) {
     lastCenterChunkKey = centerKey;
     for (const [k, c] of chunks.entries()) {
@@ -764,36 +765,35 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
   const fwdX = -Math.sin(yaw);
   const fwdZ = -Math.cos(yaw);
   const missingQueue = [];
-  const maxPending = renderRadius > 14 ? 48 : 28;
+  const maxPending = effR > 14 ? 48 : 28;
+  const canQueueMore = pendingWorkerChunks.size < maxPending;
 
-  for (let r = 0; r <= renderRadius; r++) {
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-        if (dx * dx + dz * dz > maxDistSq) continue;
-        const cx = pcx + dx, cz = pcz + dz;
-        const k = chunkKeyOf(cx, cz);
-        let c = chunks.get(k);
-        if (!c) {
-          if (chunkWorkers.length > 0 && !(forceSyncCenter && r === 0)) {
-            if (!pendingWorkerChunks.has(k)) {
-              const d = Math.hypot(dx, dz) || 1;
-              const dot = (dx * fwdX + dz * fwdZ) / d;
-              missingQueue.push({ cx, cz, k, score: d - dot * 2.4 });
-            }
-            continue;
+  for (let dx = -effR; dx <= effR; dx++) {
+    for (let dz = -effR; dz <= effR; dz++) {
+      const distSq = dx * dx + dz * dz;
+      if (distSq > maxDistSq) continue;
+      const cx = pcx + dx, cz = pcz + dz;
+      const k = chunkKeyOf(cx, cz);
+      let c = chunks.get(k);
+      if (!c) {
+        if (chunkWorkers.length > 0 && !(forceSyncCenter && dx === 0 && dz === 0)) {
+          if (canQueueMore && !pendingWorkerChunks.has(k)) {
+            const d = Math.sqrt(distSq) || 1;
+            const dot = (dx * fwdX + dz * fwdZ) / d;
+            missingQueue.push({ cx, cz, k, score: d - dot * 2.4 });
           }
-          if (built < maxBuildPerFrame) {
-            c = generateChunkData(cx, cz);
-            chunks.set(k, c);
-          } else {
-            continue;
-          }
+          continue;
         }
-        if (c && c.dirty && built < maxBuildPerFrame) {
-          buildChunkMeshes(c);
-          built++;
+        if (built < maxBuildPerFrame) {
+          c = generateChunkData(cx, cz);
+          chunks.set(k, c);
+        } else {
+          continue;
         }
+      }
+      if (c && c.dirty && built < maxBuildPerFrame) {
+        buildChunkMeshes(c);
+        built++;
       }
     }
   }

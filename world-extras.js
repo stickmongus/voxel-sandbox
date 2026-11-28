@@ -59,7 +59,7 @@ export function createSkySystem(scene) {
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.random() * Math.PI * 0.48;
-    const r = 560;
+    const r = 585;
     starPos[i * 3] = Math.cos(theta) * Math.sin(phi) * r;
     starPos[i * 3 + 1] = Math.cos(phi) * r + 10;
     starPos[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * r;
@@ -90,7 +90,7 @@ export function createSkySystem(scene) {
     update(dt, worldTime, px, pz) {
       skyGroup.position.set(px, 24, pz);
       const ang = (worldTime - 0.05) * Math.PI * 2;
-      const dist = 520;
+      const dist = 560;
       sunMesh.position.set(Math.cos(ang) * dist, Math.sin(ang) * dist, -28);
       moonMesh.position.set(-Math.cos(ang) * dist, -Math.sin(ang) * dist, 28);
 
