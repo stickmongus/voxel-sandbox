@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=27" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -68,7 +68,7 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v17.0</span>
+      <span class="menu-ver">Voxel Survival v18.0</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
@@ -239,6 +239,17 @@
       <div id="panel-inv">
         <div id="inv-detail" class="inv-detail">슬롯을 눌러 이동/맞바꾸기 · Shift+클릭으로 핫바↔가방 빠른 이동</div>
 
+        <div class="inv-equip-bar">
+          <div class="inv-equip-left">
+            <div class="inv-section-label">장착 방어구</div>
+            <button type="button" id="inv-armor-slot" class="slot inv-armor-slot" title="방어구 클릭 장착/해제"></button>
+          </div>
+          <div class="inv-equip-info">
+            <strong id="inv-armor-name">장착된 방어구 없음</strong>
+            <small id="inv-armor-desc">가방에서 갑옷을 선택한 뒤 방어구 슬롯을 누르거나 우클릭해 장착하세요.</small>
+          </div>
+        </div>
+
         <div class="inv-section-label">가방 (27칸)</div>
         <div id="inv-backpack" class="inv-grid"></div>
 
@@ -336,6 +347,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="app.js?v=27"></script>
 </body>
 </html>
