@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=27';
+import { MultiplayerManager } from './multiplayer.js?v=28';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=27';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=27';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=27';
+} from './world-defs.js?v=28';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=28';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=28';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -196,7 +196,6 @@ document.addEventListener('mousemove', (e) => {
   if (performance.now() - pointerLockedAt < 70) return;
   const dx = e.movementX || 0;
   const dy = e.movementY || 0;
-  // Filter Chromium Pointer Lock cursor-warp spike events
   if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
   const cdx = Math.max(-140, Math.min(140, dx));
   const cdy = Math.max(-140, Math.min(140, dy));
@@ -205,7 +204,7 @@ document.addEventListener('mousemove', (e) => {
   pitch = Math.max(-1.48, Math.min(1.48, pitch - cdy * ms));
 });
 
-// Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook (v13)
+// Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook
 const atlasTexture = createTextureAtlas();
 const chunkOpaqueMat = new THREE.MeshLambertMaterial({
   map: atlasTexture,
@@ -262,7 +261,7 @@ for (const id of BLOCK_KEYS) {
   );
 }
 
-// 16x16 Pixel-Art Item Icons & Textures (Zero Emojis for Items in v14)
+// 16x16 Pixel-Art Item Icons & Textures
 const itemIcons = new Map();
 const itemTextures = new Map();
 for (const [id, def] of Object.entries(ITEM_DEFS)) {
@@ -425,7 +424,7 @@ let heldMode = 'block';
 camera.add(heldMesh);
 let swingTimer = 0;
 
-// Dynamic Torch PointLight Pool
+// Dynamic Torch/Glowstone/Jack-o-Lantern PointLight Pool
 const torchCoords = new Set();
 const torchLights = [];
 for (let i = 0; i < 6; i++) {
@@ -457,7 +456,7 @@ function updateTorchLights(px, py, pz) {
   }
 }
 
-// --- Greedy-Meshed Multi-Worker Chunk Engine (v13) ---
+// --- Greedy-Meshed Multi-Worker Chunk Engine ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
 const chunks = new Map();
 const worldEdits = new Map();
@@ -512,7 +511,7 @@ function attachChunkGeometry(chunk, geomData) {
   chunk.dirty = false;
 }
 
-// Multi-Worker Pool (3 workers for stutter-free 12-chunk streaming)
+// Multi-Worker Pool
 const chunkWorkers = [];
 let nextWorkerIdx = 0;
 const pendingWorkerChunks = new Set();
@@ -520,7 +519,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=27');
+    const w = new Worker('./chunk-worker.js?v=28');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -534,7 +533,6 @@ for (let wi = 0; wi < WORKER_COUNT; wi++) {
       attachChunkGeometry(chunk, { opaque, trans, cross });
       chunks.set(k, chunk);
 
-      // Register treasure chests from generated structures (if not already populated)
       if (Array.isArray(structureChests)) {
         for (const sc of structureChests) {
           if (!chestData.has(sc.key)) {
@@ -873,7 +871,7 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
 
   const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, type);
-  if (type === 'torch') torchCoords.add(k);
+  if (type === 'torch' || type === 'glowstone' || type === 'jack_o_lantern') torchCoords.add(k);
   writeChunkBlock(x, y, z, type);
   return true;
 }
@@ -895,7 +893,7 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
   if (!t || t === 'bedrock' || (t === 'water' && !allowWater)) return false;
   const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, null);
-  if (t === 'torch') torchCoords.delete(k);
+  if (t === 'torch' || t === 'glowstone' || t === 'jack_o_lantern') torchCoords.delete(k);
   if (t === 'chest') {
     const savedSlots = chestData.get(k);
     if (Array.isArray(savedSlots)) {
@@ -942,7 +940,7 @@ function loadInfiniteWorld(seed, editsList = [], spawnPos = null, savedChests = 
 
   for (const [k, t] of editsList) {
     worldEdits.set(k, t);
-    if (t === 'torch') torchCoords.add(k);
+    if (t === 'torch' || t === 'glowstone' || t === 'jack_o_lantern') torchCoords.add(k);
   }
   if (savedChests && typeof savedChests === 'object') {
     for (const [ck, slots] of Object.entries(savedChests)) {
@@ -1944,7 +1942,7 @@ function closeChestModal() {
 document.getElementById('btn-furnace-close').addEventListener('click', closeFurnaceModal);
 document.getElementById('btn-chest-close').addEventListener('click', closeChestModal);
 
-// --- Animals (Pig, Cow) & Hostile Mobs (Zombie, Skeleton + Arrows, Creeper + Explosion) ---
+// --- Animals & Hostile Mobs ---
 const mobs = [];
 const projectiles = [];
 let mobSpawnTimer = 0;
@@ -2154,6 +2152,7 @@ function tryMoveMob(m, nx, nz, avoidWater = false) {
   const ty = floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5;
   if (avoidWater && ty <= SEA_LEVEL + 0.4) return;
   if (ty > m.pos.y + 1.1) return;
+  if (getBlock(Math.round(nx), Math.floor(m.pos.y + 0.5), Math.round(nz)) === 'fence') return;
   const checkY = Math.max(m.pos.y, ty) + 0.05;
   if (!mobOverlapsSolid(nx, checkY, m.pos.z, 0.34, mobH)) m.pos.x = nx;
   if (!mobOverlapsSolid(m.pos.x, checkY, nz, 0.34, mobH)) m.pos.z = nz;
@@ -2529,6 +2528,15 @@ function igniteTntAt(x, y, z, broadcast = false) {
 function handleRightClick() {
   const interactHit = raycastVoxel(5.5);
   if (interactHit) {
+    if (interactHit.type === 'door_closed' || interactHit.type === 'door_open') {
+      const nextDoor = interactHit.type === 'door_closed' ? 'door_open' : 'door_closed';
+      const dx = interactHit.x, dy = interactHit.y, dz = interactHit.z;
+      worldEdits.set(keyOf(dx, dy, dz), nextDoor);
+      writeChunkBlock(dx, dy, dz, nextDoor);
+      playSfx('place', 'wood');
+      mp.sendBlockAdd(dx, dy, dz, nextDoor);
+      return;
+    }
     if (interactHit.type === 'tnt') {
       igniteTntAt(interactHit.x, interactHit.y, interactHit.z, true);
       showToast('TNT 점화! 2초 뒤 폭발합니다!');
@@ -2656,7 +2664,7 @@ function handleRightClick() {
     const tx = hit.x + hit.nx;
     const ty = hit.y + hit.ny;
     const tz = hit.z + hit.nz;
-    if (!BLOCK_DEFS[def.block]?.cross && blockOverlapsPlayer(tx, ty, tz)) return;
+    if (BLOCK_DEFS[def.block]?.solid && blockOverlapsPlayer(tx, ty, tz)) return;
     if (setBlock(tx, ty, tz, def.block, { checkGravity: true, withSound: true, broadcast: true })) {
       consumeSelectedSlot(1);
       swingTimer = 0.16;
@@ -3057,6 +3065,8 @@ function updatePlayer(dt) {
   }
 
   const inWater = isWaterAt(Math.round(player.pos.x), Math.round(player.pos.y + 0.3), Math.round(player.pos.z));
+  const onLadder = getBlock(Math.round(player.pos.x), Math.round(player.pos.y + 0.2), Math.round(player.pos.z)) === 'ladder'
+    || getBlock(Math.round(player.pos.x), Math.round(player.pos.y + 1.1), Math.round(player.pos.z)) === 'ladder';
   const moveLen = Math.hypot(moveX, moveZ);
   const sneaking = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchSneak;
   const sprinting = !sneaking && !inWater && (keys.has('KeyW') || joyY < -0.7) && (sprintActive || keys.has('ControlLeft') || keys.has('ControlRight')) && player.hunger > 4;
@@ -3071,7 +3081,12 @@ function updatePlayer(dt) {
     moveZ = (moveZ / moveLen) * speed;
   }
 
-  if (inWater) {
+  if (onLadder) {
+    player.fallStartY = player.pos.y;
+    if (isActivePlay() && (keys.has('Space') || touchJump || keys.has('KeyW') || joyY < -0.35)) player.vel.y = 4.6;
+    else if (sneaking) player.vel.y = 0;
+    else player.vel.y = -2.4;
+  } else if (inWater) {
     player.fallStartY = player.pos.y;
     if (isActivePlay() && (keys.has('Space') || touchJump)) player.vel.y = 4.2;
     else player.vel.y = Math.max(-3.0, player.vel.y - 8 * dt);
