@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=20';
+import { MultiplayerManager } from './multiplayer.js?v=21';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=20';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=20';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=20';
+} from './world-defs.js?v=21';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=21';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=21';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -28,7 +28,7 @@ let showFps = false;
 let autoJumpEnabled = isMobile;
 try {
   const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 12) {
+  if (Number.isInteger(savedSettings.renderRadius) && savedSettings.renderRadius >= 2 && savedSettings.renderRadius <= 32) {
     renderRadius = savedSettings.renderRadius;
   }
   if (typeof savedSettings.touchSensitivity === 'number' && savedSettings.touchSensitivity >= 0.5 && savedSettings.touchSensitivity <= 2.2) {
@@ -71,7 +71,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
 scene.fog = new THREE.Fog('#87ceeb', 34, 96);
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 240);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 720);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -98,11 +98,11 @@ const skySystem = createSkySystem(scene);
 const dropSystem = createDropSystem(scene);
 
 function applyRenderDistance(newRadius) {
-  renderRadius = Math.max(2, Math.min(12, Math.round(newRadius)));
+  renderRadius = Math.max(2, Math.min(32, Math.round(newRadius)));
   const viewDist = (renderRadius + 0.6) * CHUNK_SIZE;
   scene.fog.near = Math.max(24, viewDist * 0.68);
   scene.fog.far = viewDist * 1.06;
-  camera.far = Math.max(240, viewDist + 64);
+  camera.far = Math.max(720, viewDist + 160);
   camera.updateProjectionMatrix();
   lastCenterChunkKey = '';
   saveSettings();
@@ -495,15 +495,15 @@ function attachChunkGeometry(chunk, geomData) {
   chunk.dirty = false;
 }
 
-// Multi-Worker Pool (3 workers for stutter-free 12-chunk streaming)
+// Multi-Worker Pool (up to 4 workers for stutter-free 32-chunk streaming)
 const chunkWorkers = [];
 let nextWorkerIdx = 0;
 const pendingWorkerChunks = new Set();
-const WORKER_COUNT = isMobile ? 2 : 3;
+const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency || 4);
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=20');
+    const w = new Worker('./chunk-worker.js?v=21');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -748,10 +748,13 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
   const pcz = chunkCoord(Math.round(pz));
   const centerKey = `${pcx},${pcz},${renderRadius}`;
 
+  const maxDistSq = (renderRadius + 0.5) * (renderRadius + 0.5);
+  const unloadDistSq = (renderRadius + 2) * (renderRadius + 2);
   if (centerKey !== lastCenterChunkKey) {
     lastCenterChunkKey = centerKey;
     for (const [k, c] of chunks.entries()) {
-      if (Math.abs(c.cx - pcx) > renderRadius + 1 || Math.abs(c.cz - pcz) > renderRadius + 1) {
+      const ddx = c.cx - pcx, ddz = c.cz - pcz;
+      if (ddx * ddx + ddz * ddz > unloadDistSq) {
         unloadChunk(k);
       }
     }
@@ -761,11 +764,13 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
   const fwdX = -Math.sin(yaw);
   const fwdZ = -Math.cos(yaw);
   const missingQueue = [];
+  const maxPending = renderRadius > 14 ? 48 : 28;
 
   for (let r = 0; r <= renderRadius; r++) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        if (dx * dx + dz * dz > maxDistSq) continue;
         const cx = pcx + dx, cz = pcz + dz;
         const k = chunkKeyOf(cx, cz);
         let c = chunks.get(k);
@@ -774,7 +779,7 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
             if (!pendingWorkerChunks.has(k)) {
               const d = Math.hypot(dx, dz) || 1;
               const dot = (dx * fwdX + dz * fwdZ) / d;
-              missingQueue.push({ cx, cz, k, score: r - dot * 2.2 });
+              missingQueue.push({ cx, cz, k, score: d - dot * 2.4 });
             }
             continue;
           }
@@ -793,10 +798,10 @@ function streamChunksAround(px, pz, maxBuildPerFrame = 3, forceSyncCenter = fals
     }
   }
 
-  if (missingQueue.length > 0 && pendingWorkerChunks.size < 28) {
+  if (missingQueue.length > 0 && pendingWorkerChunks.size < maxPending) {
     missingQueue.sort((a, b) => a.score - b.score);
     for (const item of missingQueue) {
-      if (pendingWorkerChunks.size >= 28) break;
+      if (pendingWorkerChunks.size >= maxPending) break;
       pendingWorkerChunks.add(item.k);
       const w = chunkWorkers[nextWorkerIdx];
       nextWorkerIdx = (nextWorkerIdx + 1) % chunkWorkers.length;
@@ -2835,10 +2840,11 @@ window.addEventListener('resize', () => {
 // --- Player Physics & Survival Loop ---
 function updatePlayer(dt) {
   if (inMainMenu) {
-    menuOrbitAngle += dt * 0.14;
-    const r = 20;
-    camera.position.set(Math.cos(menuOrbitAngle) * r, SEA_LEVEL + 16, Math.sin(menuOrbitAngle) * r);
-    camera.lookAt(0, SEA_LEVEL + 5, 0);
+    menuOrbitAngle += dt * 0.11;
+    const r = 26;
+    const camY = SEA_LEVEL + 11.5 + Math.sin(menuOrbitAngle * 0.8) * 2.2;
+    camera.position.set(Math.cos(menuOrbitAngle) * r, camY, Math.sin(menuOrbitAngle) * r);
+    camera.lookAt(Math.cos(menuOrbitAngle + 1.4) * 14, SEA_LEVEL + 7.5, Math.sin(menuOrbitAngle + 1.4) * 14);
     return;
   }
   if (player.dead) return;
@@ -3305,6 +3311,32 @@ function init() {
   updateDeviceHint();
   renderSavedWorldsList();
   menuSeedInput.value = String(Math.floor(10000 + Math.random() * 899999));
+
+  const emL = document.getElementById('menu-emblem-left');
+  const emR = document.getElementById('menu-emblem-right');
+  if (emL) emL.innerHTML = itemIconImg('diamond_pick', 'pixel-icon');
+  if (emR) emR.innerHTML = itemIconImg('diamond_sword', 'pixel-icon');
+
+  const splashEl = document.getElementById('menu-splash');
+  if (splashEl) {
+    const splashes = [
+      '무한 시드 서바이벌!',
+      '16×16 픽셀 아트!',
+      '크리퍼 폭발 주의!',
+      'P2P 멀티플레이 지원!',
+      'TNT 점화 가능!',
+      '뼛가루로 숲 만들기!',
+      '실시간 태양 그림자!',
+    ];
+    splashEl.textContent = splashes[Math.floor(Math.random() * splashes.length)];
+  }
+  document.querySelectorAll('.preset-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      menuSeedInput.value = btn.dataset.seed || '1337';
+      if (menuWorldNameInput) menuWorldNameInput.value = btn.dataset.name || '';
+      playSfx('place', 'wood');
+    });
+  });
 
   loadInfiniteWorld(1337, []);
   resetStarterInventory();
