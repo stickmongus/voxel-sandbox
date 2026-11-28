@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=23';
+import { MultiplayerManager } from './multiplayer.js?v=24';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=23';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=23';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=23';
+} from './world-defs.js?v=24';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=24';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=24';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -150,7 +150,14 @@ function lockPointer() {
     return;
   }
   if (canvas.requestPointerLock) {
-    try { canvas.requestPointerLock(); } catch {}
+    try {
+      const p = canvas.requestPointerLock({ unadjustedMovement: true });
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => { try { canvas.requestPointerLock(); } catch {} });
+      }
+    } catch {
+      try { canvas.requestPointerLock(); } catch {}
+    }
   }
 }
 
@@ -167,8 +174,10 @@ function unlockPointer() {
   touchControlsEl.classList.add('hidden');
 }
 
+let pointerLockedAt = 0;
 document.addEventListener('pointerlockchange', () => {
   isLocked = document.pointerLockElement === canvas;
+  if (isLocked) pointerLockedAt = performance.now();
   if (inMainMenu) return;
   if (isLocked) {
     pauseOverlay.classList.add('hidden');
@@ -184,9 +193,16 @@ document.addEventListener('pointerlockchange', () => {
 
 document.addEventListener('mousemove', (e) => {
   if (!isLocked || inMainMenu) return;
+  if (performance.now() - pointerLockedAt < 70) return;
+  const dx = e.movementX || 0;
+  const dy = e.movementY || 0;
+  // Filter Chromium Pointer Lock cursor-warp spike events
+  if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
+  const cdx = Math.max(-140, Math.min(140, dx));
+  const cdy = Math.max(-140, Math.min(140, dy));
   const ms = 0.0022 * mouseSensitivity;
-  yaw -= e.movementX * ms;
-  pitch = Math.max(-1.48, Math.min(1.48, pitch - e.movementY * ms));
+  yaw -= cdx * ms;
+  pitch = Math.max(-1.48, Math.min(1.48, pitch - cdy * ms));
 });
 
 // Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook (v13)
@@ -503,7 +519,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=23');
+    const w = new Worker('./chunk-worker.js?v=24');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
