@@ -1,5 +1,5 @@
 export const CHUNK_SIZE = 16;
-export const MAX_Y = 48;
+export const MAX_Y = 64;
 export const SEA_LEVEL = 24;
 
 // --- Block & Item Definitions (v13: Vegetation, Armor, Gunpowder) ---
@@ -139,6 +139,13 @@ export function parseSeedInput(raw) {
   return (h >>> 0) % 2147483647 || 1337;
 }
 
+export function mixSeed(seed, salt) {
+  let z = ((seed | 0) + Math.imul(salt | 0, 0x9e3779b9)) | 0;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
+  return ((z ^ (z >>> 16)) >>> 0) % 2147483647 || 1337;
+}
+
 export function hash2(ix, iz, seed) {
   let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) | 0;
@@ -160,15 +167,15 @@ export function valueNoise2D(x, z, seed) {
 
 export function fbm2D(x, z, seed) {
   return (
-    valueNoise2D(x * 0.014, z * 0.014, seed) * 0.54 +
-    valueNoise2D(x * 0.036, z * 0.036, seed + 101) * 0.30 +
-    valueNoise2D(x * 0.085, z * 0.085, seed + 211) * 0.16
+    valueNoise2D(x * 0.014, z * 0.014, mixSeed(seed, 11)) * 0.54 +
+    valueNoise2D(x * 0.036, z * 0.036, mixSeed(seed, 101)) * 0.30 +
+    valueNoise2D(x * 0.085, z * 0.085, mixSeed(seed, 211)) * 0.16
   );
 }
 
 export function ridge2D(x, z, seed) {
-  const n1 = 1 - Math.abs(valueNoise2D(x * 0.012, z * 0.012, seed + 409) * 2 - 1);
-  const n2 = 1 - Math.abs(valueNoise2D(x * 0.032, z * 0.032, seed + 613) * 2 - 1);
+  const n1 = 1 - Math.abs(valueNoise2D(x * 0.012, z * 0.012, mixSeed(seed, 409)) * 2 - 1);
+  const n2 = 1 - Math.abs(valueNoise2D(x * 0.032, z * 0.032, mixSeed(seed, 613)) * 2 - 1);
   return n1 * n1 * 0.72 + n2 * n2 * 0.28;
 }
 
@@ -177,19 +184,25 @@ export function smoothstep(e0, e1, x) {
   return t * t * (3 - 2 * t);
 }
 
-export function isCaveAt(wx, wy, wz, seed) {
-  if (wy < 3 || wy > SEA_LEVEL - 3) return false;
-  const warpX = wx * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1701) * 2.2;
-  const warpZ = wz * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, seed + 1801) * 2.2;
-  const a = valueNoise2D(warpX + wy * 0.09, warpZ - wy * 0.07, seed + 2101) - 0.5;
-  const b = valueNoise2D(warpZ * 0.9 - wy * 0.08, warpX * 0.9 + wy * 0.06, seed + 2309) - 0.5;
-  return (a * a + b * b) < 0.0135;
+export function isCaveAt(wx, wy, wz, seed, surfaceH = 0) {
+  if (wy < 3) return false;
+  const isUpper = wy > SEA_LEVEL - 3;
+  if (isUpper) {
+    if (surfaceH < SEA_LEVEL + 2 || wy > surfaceH) return false;
+    const mouth = valueNoise2D(wx * 0.013, wz * 0.013, mixSeed(seed, 2501));
+    if (mouth < 0.76) return false;
+  }
+  const warpX = wx * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, mixSeed(seed, 1701)) * 2.2;
+  const warpZ = wz * 0.065 + valueNoise2D(wx * 0.03, wz * 0.03, mixSeed(seed, 1801)) * 2.2;
+  const a = valueNoise2D(warpX + wy * 0.09, warpZ - wy * 0.07, mixSeed(seed, 2101)) - 0.5;
+  const b = valueNoise2D(warpZ * 0.9 - wy * 0.08, warpX * 0.9 + wy * 0.06, mixSeed(seed, 2309)) - 0.5;
+  return (a * a + b * b) < (isUpper ? 0.018 : 0.0135);
 }
 
 export function getColumnInfo(wx, wz, seed) {
-  const temp = valueNoise2D(wx * 0.0055, wz * 0.0055, seed + 777);
-  const moist = valueNoise2D(wx * 0.0062, wz * 0.0062, seed + 1999);
-  const cont = valueNoise2D(wx * 0.0075, wz * 0.0075, seed + 303);
+  const temp = valueNoise2D(wx * 0.0055, wz * 0.0055, mixSeed(seed, 777));
+  const moist = valueNoise2D(wx * 0.0062, wz * 0.0062, mixSeed(seed, 1999));
+  const cont = valueNoise2D(wx * 0.0075, wz * 0.0075, mixSeed(seed, 303));
   const detail = fbm2D(wx, wz, seed);
   const ridge = ridge2D(wx, wz, seed);
 
@@ -198,14 +211,14 @@ export function getColumnInfo(wx, wz, seed) {
   const mtnMask = smoothstep(0.48, 0.72, cont) * smoothstep(0.40, 0.76, ridge) * (1 - desertW * 0.75);
   const oceanW = 1 - smoothstep(0.20, 0.38, cont);
 
-  const riverField = Math.abs(valueNoise2D(wx * 0.0085, wz * 0.0085, seed + 1313) - 0.5);
+  const riverField = Math.abs(valueNoise2D(wx * 0.0085, wz * 0.0085, mixSeed(seed, 1313)) - 0.5);
   const riverW = (1 - smoothstep(0.016, 0.052, riverField)) * (1 - mtnMask * 0.85) * (1 - oceanW);
 
-  const baseLand = SEA_LEVEL + 1.5 + (cont - 0.35) * 6.5 + (detail - 0.45) * 6.0;
+  const baseLand = SEA_LEVEL + 1.5 + (cont - 0.35) * 7.2 + (detail - 0.45) * 6.5;
   const desertFlat = SEA_LEVEL + 1.2 + (detail - 0.45) * 3.8;
   let hFloat = baseLand * (1 - desertW) + desertFlat * desertW;
 
-  hFloat += mtnMask * (7.5 + ridge * 9.5);
+  hFloat += mtnMask * (11.5 + ridge * 17.5);
   hFloat = hFloat * (1 - oceanW) + (SEA_LEVEL - 4.5 + detail * 2.5) * oceanW;
   hFloat -= riverW * 4.6;
 
@@ -214,10 +227,29 @@ export function getColumnInfo(wx, wz, seed) {
   let biome = 'plains';
   if (snowW > 0.5) biome = 'snow';
   else if (desertW > 0.5) biome = 'desert';
-  else if (mtnMask > 0.38 || h >= SEA_LEVEL + 10) biome = 'mountain';
+  else if (mtnMask > 0.38 || h >= SEA_LEVEL + 12) biome = 'mountain';
   else if (moist > 0.50) biome = 'forest';
 
   return { h, biome, mtnMask, riverW };
+}
+
+export function findSafeSpawn(seed) {
+  const c0 = getColumnInfo(0, 0, seed);
+  if (c0.h >= SEA_LEVEL + 1 && c0.h <= SEA_LEVEL + 16 && !isCaveAt(0, c0.h, 0, seed, c0.h)) {
+    return { x: 0, z: 0, h: c0.h, biome: c0.biome };
+  }
+  for (let r = 4; r <= 160; r += 4) {
+    for (let dx = -r; dx <= r; dx += 4) {
+      for (let dz = -r; dz <= r; dz += 4) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const info = getColumnInfo(dx, dz, seed);
+        if (info.h >= SEA_LEVEL + 1 && info.h <= SEA_LEVEL + 16 && !isCaveAt(dx, info.h, dz, seed, info.h)) {
+          return { x: dx, z: dz, h: info.h, biome: info.biome };
+        }
+      }
+    }
+  }
+  return { x: 0, z: 0, h: Math.max(SEA_LEVEL + 1, c0.h), biome: c0.biome };
 }
 
 // --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v13) ---
