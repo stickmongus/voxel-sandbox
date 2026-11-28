@@ -1,4 +1,4 @@
-// --- Procedural 16x16 Pixel Art Texture Atlas (v18: Savanna, Jungle, Sandstone, Bow/Arrow/Bucket) ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v19: Building & Functional Survival Blocks) ---
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 8;
 
@@ -10,6 +10,8 @@ export const TILE_NAMES = [
   'tnt_side', 'tnt_top',
   'savanna_grass_top', 'savanna_grass_side', 'jungle_grass_top', 'jungle_grass_side',
   'acacia_log_side', 'acacia_log_top', 'acacia_leaves', 'jungle_log_side', 'jungle_leaves', 'sandstone',
+  'stone_bricks', 'clay', 'bricks', 'bookshelf', 'glowstone',
+  'pumpkin_side', 'pumpkin_top', 'jack_front', 'ladder', 'door',
 ];
 
 function drawTile16(ctx, ox, oy, tileName) {
@@ -192,7 +194,6 @@ function drawTile16(ctx, ox, oy, tileName) {
       for (let x = 0; x < 16; x += 2) px(x, 0, 1, 16, '#b91c1c');
       px(0, 5, 16, 6, '#f8fafc');
       px(0, 5, 16, 1, '#cbd5e1'); px(0, 10, 16, 1, '#cbd5e1');
-      // Pixel 'T N T'
       px(1, 6, 3, 1, '#0f172a'); px(2, 7, 1, 3, '#0f172a');
       px(6, 6, 1, 4, '#0f172a'); px(7, 7, 1, 1, '#0f172a'); px(8, 8, 1, 1, '#0f172a'); px(9, 6, 1, 4, '#0f172a');
       px(12, 6, 3, 1, '#0f172a'); px(13, 7, 1, 3, '#0f172a');
@@ -263,6 +264,76 @@ function drawTile16(ctx, ox, oy, tileName) {
       px(0, 8, 16, 1, '#b5a062');
       px(0, 15, 16, 1, '#b5a062');
       break;
+    case 'stone_bricks':
+      noiseDots('#7a8392', '#646d7b', '#919aa8', 8);
+      for (const y of [0, 8]) px(0, y, 16, 1, '#475569');
+      px(7, 0, 1, 8, '#475569'); px(15, 0, 1, 8, '#475569');
+      px(3, 8, 1, 8, '#475569'); px(11, 8, 1, 8, '#475569');
+      break;
+    case 'clay':
+      noiseDots('#9aa7b8', '#8391a3', '#b0bccb', 6);
+      break;
+    case 'bricks':
+      px(0, 0, 16, 16, '#cbd5e1');
+      for (let row = 0; row < 4; row++) {
+        const y = row * 4;
+        const off = (row % 2) * 4;
+        for (let bx = -4; bx < 16; bx += 8) {
+          const x0 = Math.max(0, bx + off);
+          const w = Math.min(16, bx + off + 7) - x0;
+          if (w > 0) {
+            px(x0, y, w, 3, row % 2 === 0 ? '#a84c3a' : '#993f2e');
+            px(x0, y, w, 1, '#c0614e');
+          }
+        }
+      }
+      break;
+    case 'bookshelf':
+      px(0, 0, 16, 16, '#a67642');
+      px(0, 0, 16, 2, '#c4935a'); px(0, 7, 16, 2, '#8c5f30'); px(0, 14, 16, 2, '#c4935a');
+      const cols = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4', '#e11d48'];
+      for (let i = 0; i < 7; i++) {
+        px(1 + i * 2, 2, 2, 5, cols[i]);
+        px(1 + i * 2, 9, 2, 5, cols[(i + 3) % cols.length]);
+      }
+      break;
+    case 'glowstone':
+      noiseDots('#f59e0b', '#b45309', '#fef08a', 4);
+      px(3, 3, 4, 4, '#fef9c3'); px(9, 8, 4, 4, '#fef9c3');
+      px(5, 10, 3, 3, '#fde047'); px(10, 2, 3, 3, '#fde047');
+      break;
+    case 'pumpkin_side':
+      px(0, 0, 16, 16, '#ea580c');
+      for (let x = 0; x < 16; x += 4) px(x, 0, 1, 16, '#c2410c');
+      for (let x = 2; x < 16; x += 4) px(x, 1, 1, 14, '#f97316');
+      break;
+    case 'pumpkin_top':
+      px(0, 0, 16, 16, '#ea580c');
+      px(2, 2, 12, 12, '#f97316');
+      px(6, 6, 4, 4, '#3f6212');
+      px(7, 7, 2, 2, '#65a30d');
+      break;
+    case 'jack_front':
+      px(0, 0, 16, 16, '#ea580c');
+      for (let x = 0; x < 16; x += 4) px(x, 0, 1, 16, '#c2410c');
+      px(3, 4, 3, 3, '#fef08a'); px(10, 4, 3, 3, '#fef08a');
+      px(7, 7, 2, 2, '#fde047');
+      px(3, 11, 10, 2, '#fef08a');
+      px(5, 10, 2, 1, '#fef08a'); px(9, 10, 2, 1, '#fef08a');
+      break;
+    case 'ladder':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(2, 0, 2, 16, '#8c5f30'); px(12, 0, 2, 16, '#8c5f30');
+      for (const y of [2, 6, 10, 14]) px(2, y, 12, 2, '#c4935a');
+      break;
+    case 'door':
+      px(0, 0, 16, 16, '#a87542');
+      px(0, 0, 16, 1, '#6b4423'); px(0, 15, 16, 1, '#6b4423');
+      px(0, 0, 1, 16, '#6b4423'); px(15, 0, 1, 16, '#6b4423');
+      px(3, 2, 4, 4, '#334155'); px(9, 2, 4, 4, '#334155');
+      px(3, 9, 10, 5, '#8c5f30');
+      px(12, 8, 2, 2, '#facc15');
+      break;
     case 'flower':
       ctx.clearRect(ox, oy, 16, 16);
       px(7, 8, 2, 8, '#2e7d32');
@@ -308,6 +379,10 @@ const SWATCH_TILE_MAP = {
   savanna_grass: 'savanna_grass_side', jungle_grass: 'jungle_grass_side',
   acacia_log: 'acacia_log_side', acacia_leaves: 'acacia_leaves',
   jungle_log: 'jungle_log_side', jungle_leaves: 'jungle_leaves', sandstone: 'sandstone',
+  stone_bricks: 'stone_bricks', clay: 'clay', bricks: 'bricks',
+  bookshelf: 'bookshelf', glowstone: 'glowstone', pumpkin: 'pumpkin_side',
+  jack_o_lantern: 'jack_front', ladder: 'ladder', fence: 'plank',
+  door_closed: 'door', door_open: 'door',
 };
 
 export function createBlockTexture(id) {
@@ -397,7 +472,6 @@ export function createMobMesh(kind) {
     const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); rEye.position.set(0.14, 1.0, -0.92);
     g.add(body, patch, head, lEye, rEye);
   }
-  // Enable shadow casting & attach overhead 3D HP bar (v15)
   g.traverse((ch) => {
     if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; }
   });
@@ -420,7 +494,7 @@ export function createMobMesh(kind) {
 }
 
 
-// --- 16x16 Pixel-Art Item Icons (Replaces Emojis Everywhere in v14) ---
+// --- 16x16 Pixel-Art Item Icons ---
 export function createItemIcon(id, def = {}) {
   const c = document.createElement('canvas');
   c.width = 16;
@@ -587,7 +661,7 @@ export function createItemIcon(id, def = {}) {
 }
 
 
-// --- 16x16 Pixel-Art HUD Status Icons (Replaces Heart/Hunger/Armor/Oxygen/Time Emojis in v15) ---
+// --- 16x16 Pixel-Art HUD Status Icons ---
 export function createHudIcons() {
   const make = (drawFn) => {
     const c = document.createElement('canvas');
