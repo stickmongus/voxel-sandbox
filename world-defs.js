@@ -2,7 +2,7 @@ export const CHUNK_SIZE = 16;
 export const MAX_Y = 64;
 export const SEA_LEVEL = 24;
 
-// --- Block & Item Definitions (v19: Building & Functional Survival Blocks) ---
+// --- Block & Item Definitions (v13: Vegetation, Armor, Gunpowder) ---
 export const BLOCK_DEFS = {
   grass:       { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [0, 2, 1, 1] },
   dirt:        { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true, mat: 'dirt', tiles: [2, 2, 2, 2] },
@@ -74,12 +74,12 @@ export const GLOWSTONE_ID = BLOCK_ID.glowstone;
 export const JACK_ID = BLOCK_ID.jack_o_lantern;
 
 export const ITEM_DEFS = {
-  dirt:           { name: '흙', kind: 'block', block: 'dirt' },
-  stone:          { name: '돌', kind: 'block', block: 'stone' },
-  log:            { name: '참나무 원목', kind: 'block', block: 'log' },
-  birch_log:      { name: '자작나무 원목', kind: 'block', block: 'birch_log' },
-  acacia_log:     { name: '아카시아 원목', kind: 'block', block: 'acacia_log' },
-  jungle_log:     { name: '정글 원목', kind: 'block', block: 'jungle_log' },
+  dirt:        { name: '흙', kind: 'block', block: 'dirt' },
+  stone:       { name: '돌', kind: 'block', block: 'stone' },
+  log:         { name: '참나무 원목', kind: 'block', block: 'log' },
+  birch_log:   { name: '자작나무 원목', kind: 'block', block: 'birch_log' },
+  acacia_log:  { name: '아카시아 원목', kind: 'block', block: 'acacia_log' },
+  jungle_log:  { name: '정글 원목', kind: 'block', block: 'jungle_log' },
   sandstone:      { name: '사암', kind: 'block', block: 'sandstone' },
   stone_bricks:   { name: '석재 벽돌', kind: 'block', block: 'stone_bricks' },
   clay:           { name: '점토', kind: 'block', block: 'clay' },
@@ -91,44 +91,44 @@ export const ITEM_DEFS = {
   ladder:         { name: '사다리', kind: 'block', block: 'ladder' },
   fence:          { name: '울타리', kind: 'block', block: 'fence' },
   door_closed:    { name: '나무 문', kind: 'block', block: 'door_closed' },
-  plank:          { name: '판자', kind: 'block', block: 'plank' },
-  sand:           { name: '모래', kind: 'block', block: 'sand' },
-  snow:           { name: '눈', kind: 'block', block: 'snow' },
-  cactus:         { name: '선인장', kind: 'block', block: 'cactus' },
-  torch:          { name: '횃불 블록', kind: 'block', block: 'torch' },
-  leaves:         { name: '나뭇잎', kind: 'block', block: 'leaves' },
-  furnace:        { name: '화로', kind: 'block', block: 'furnace' },
-  chest:          { name: '상자', kind: 'block', block: 'chest' },
-  bed:            { name: '침대', kind: 'block', block: 'bed' },
-  glass:          { name: '유리', kind: 'block', block: 'glass' },
-  flower:         { name: '붉은 꽃', kind: 'block', block: 'flower' },
-  tnt:            { name: 'TNT', kind: 'block', block: 'tnt' },
-  coal:           { name: '석탄', kind: 'mat', emoji: '🪨' },
-  iron:           { name: '철 원석', kind: 'mat', emoji: '⚙️' },
-  iron_ingot:     { name: '철 주괴', kind: 'mat', emoji: '🔩' },
-  diamond:        { name: '다이아몬드', kind: 'mat', emoji: '💎' },
-  stick:          { name: '막대기', kind: 'mat', emoji: '🥢' },
-  bone:           { name: '뼈', kind: 'mat', emoji: '🦴' },
-  gunpowder:      { name: '화약', kind: 'mat', emoji: '💥' },
-  bonemeal:       { name: '뼛가루', kind: 'mat', emoji: '✨' },
-  arrow:          { name: '화살', kind: 'mat', emoji: '🏹' },
-  wood_pick:      { name: '나무 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#b08968', emoji: '⛏️', mineSpeed: 2.6, damage: 3, maxDur: 60 },
-  stone_pick:     { name: '돌 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#94a3b8', emoji: '⛏️', mineSpeed: 4.2, damage: 4, maxDur: 130 },
-  iron_pick:      { name: '철 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#e2e8f0', emoji: '⚒️', mineSpeed: 5.4, damage: 5, maxDur: 250 },
-  diamond_pick:   { name: '다이아 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#38bdf8', emoji: '💎', mineSpeed: 6.5, damage: 6, maxDur: 600 },
-  wood_sword:     { name: '나무 검', kind: 'tool', toolType: 'sword', tierColor: '#b08968', emoji: '🗡️', mineSpeed: 1.2, damage: 6, maxDur: 60 },
-  stone_sword:    { name: '돌 검', kind: 'tool', toolType: 'sword', tierColor: '#94a3b8', emoji: '⚔️', mineSpeed: 1.2, damage: 9, maxDur: 130 },
-  iron_sword:     { name: '철 검', kind: 'tool', toolType: 'sword', tierColor: '#e2e8f0', emoji: '🗡️', mineSpeed: 1.3, damage: 11, maxDur: 250 },
-  diamond_sword:  { name: '다이아 검', kind: 'tool', toolType: 'sword', tierColor: '#38bdf8', emoji: '⚔️', mineSpeed: 1.5, damage: 14, maxDur: 600 },
-  bow:            { name: '활', kind: 'tool', toolType: 'bow', tierColor: '#b08968', emoji: '🏹', mineSpeed: 1.0, damage: 9, maxDur: 180 },
-  bucket:         { name: '빈 양동이', kind: 'tool', toolType: 'bucket', tierColor: '#e2e8f0', emoji: '🪣', mineSpeed: 1.0, damage: 2 },
-  water_bucket:   { name: '물 양동이', kind: 'tool', toolType: 'water_bucket', tierColor: '#38bdf8', emoji: '💧', mineSpeed: 1.0, damage: 2 },
-  iron_armor:     { name: '철 갑옷', kind: 'armor', defense: 0.40, tier: 'iron', emoji: '🛡️' },
-  diamond_armor:  { name: '다이아 갑옷', kind: 'armor', defense: 0.65, tier: 'diamond', emoji: '💠' },
-  apple:          { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
-  raw_meat:       { name: '생고기', kind: 'food', emoji: '🥩', hunger: 3, heal: 1 },
-  cooked_meat:    { name: '구운 고기', kind: 'food', emoji: '🍖', hunger: 8, heal: 6 },
-  meat:           { name: '고기', kind: 'food', emoji: '🍖', hunger: 6, heal: 4 },
+  plank:       { name: '판자', kind: 'block', block: 'plank' },
+  sand:        { name: '모래', kind: 'block', block: 'sand' },
+  snow:        { name: '눈', kind: 'block', block: 'snow' },
+  cactus:      { name: '선인장', kind: 'block', block: 'cactus' },
+  torch:       { name: '횃불 블록', kind: 'block', block: 'torch' },
+  leaves:      { name: '나뭇잎', kind: 'block', block: 'leaves' },
+  furnace:     { name: '화로', kind: 'block', block: 'furnace' },
+  chest:       { name: '상자', kind: 'block', block: 'chest' },
+  bed:         { name: '침대', kind: 'block', block: 'bed' },
+  glass:       { name: '유리', kind: 'block', block: 'glass' },
+  flower:      { name: '붉은 꽃', kind: 'block', block: 'flower' },
+  tnt:         { name: 'TNT', kind: 'block', block: 'tnt' },
+  coal:        { name: '석탄', kind: 'mat', emoji: '🪨' },
+  iron:        { name: '철 원석', kind: 'mat', emoji: '⚙️' },
+  iron_ingot:  { name: '철 주괴', kind: 'mat', emoji: '🔩' },
+  diamond:     { name: '다이아몬드', kind: 'mat', emoji: '💎' },
+  stick:       { name: '막대기', kind: 'mat', emoji: '🥢' },
+  bone:        { name: '뼈', kind: 'mat', emoji: '🦴' },
+  gunpowder:   { name: '화약', kind: 'mat', emoji: '💥' },
+  bonemeal:    { name: '뼛가루', kind: 'mat', emoji: '✨' },
+  arrow:       { name: '화살', kind: 'mat', emoji: '🏹' },
+  wood_pick:    { name: '나무 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#b08968', emoji: '⛏️', mineSpeed: 2.6, damage: 3, maxDur: 60 },
+  stone_pick:   { name: '돌 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#94a3b8', emoji: '⛏️', mineSpeed: 4.2, damage: 4, maxDur: 130 },
+  iron_pick:    { name: '철 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#e2e8f0', emoji: '⚒️', mineSpeed: 5.4, damage: 5, maxDur: 250 },
+  diamond_pick: { name: '다이아 곡괭이', kind: 'tool', toolType: 'pick', tierColor: '#38bdf8', emoji: '💎', mineSpeed: 6.5, damage: 6, maxDur: 600 },
+  wood_sword:   { name: '나무 검', kind: 'tool', toolType: 'sword', tierColor: '#b08968', emoji: '🗡️', mineSpeed: 1.2, damage: 6, maxDur: 60 },
+  stone_sword:  { name: '돌 검', kind: 'tool', toolType: 'sword', tierColor: '#94a3b8', emoji: '⚔️', mineSpeed: 1.2, damage: 9, maxDur: 130 },
+  iron_sword:   { name: '철 검', kind: 'tool', toolType: 'sword', tierColor: '#e2e8f0', emoji: '🗡️', mineSpeed: 1.3, damage: 11, maxDur: 250 },
+  diamond_sword:{ name: '다이아 검', kind: 'tool', toolType: 'sword', tierColor: '#38bdf8', emoji: '⚔️', mineSpeed: 1.5, damage: 14, maxDur: 600 },
+  bow:          { name: '활', kind: 'tool', toolType: 'bow', tierColor: '#b08968', emoji: '🏹', mineSpeed: 1.0, damage: 9, maxDur: 180 },
+  bucket:       { name: '빈 양동이', kind: 'tool', toolType: 'bucket', tierColor: '#e2e8f0', emoji: '🪣', mineSpeed: 1.0, damage: 2 },
+  water_bucket: { name: '물 양동이', kind: 'tool', toolType: 'water_bucket', tierColor: '#38bdf8', emoji: '💧', mineSpeed: 1.0, damage: 2 },
+  iron_armor:   { name: '철 갑옷', kind: 'armor', defense: 0.40, tier: 'iron', emoji: '🛡️' },
+  diamond_armor:{ name: '다이아 갑옷', kind: 'armor', defense: 0.65, tier: 'diamond', emoji: '💠' },
+  apple:       { name: '사과', kind: 'food', emoji: '🍎', hunger: 4, heal: 2 },
+  raw_meat:    { name: '생고기', kind: 'food', emoji: '🥩', hunger: 3, heal: 1 },
+  cooked_meat: { name: '구운 고기', kind: 'food', emoji: '🍖', hunger: 8, heal: 6 },
+  meat:        { name: '고기', kind: 'food', emoji: '🍖', hunger: 6, heal: 4 },
 };
 
 export const RECIPES = [
@@ -310,7 +310,7 @@ export function findSafeSpawn(seed) {
   return { x: 0, z: 0, h: Math.max(SEA_LEVEL + 1, c0.h), biome: c0.biome };
 }
 
-// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v19) ---
+// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v13) ---
 function vertexAO(s1, s2, c) {
   if (s1 && s2) return 0.62;
   const occ = (s1 ? 1 : 0) + (s2 ? 1 : 0) + (c ? 1 : 0);
@@ -401,7 +401,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
           const idx2 = j * sp.w + i;
           maskId[idx2] = id;
           let a0 = 1, a1 = 1, a2 = 1, a3 = 1;
-          if (id !== TORCH_ID && id !== GLOWSTONE_ID && id !== JACK_ID) {
+          if (id !== TORCH_ID) {
             if (ny > 0) {
               a0 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
               a1 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
@@ -489,7 +489,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     }
   }
 
-  // Emit water, glass, special 3D blocks, and cross-quad vegetation
+  // Emit water, glass, and cross-quad vegetation (tall_grass, flower)
   const pushSimpleQuad = (arrs, p0, p1, p2, p3, nx, ny, nz, tile, light) => {
     const [posA, norA, uvA, colA, idxA] = arrs;
     const col = tile & 7, row = tile >> 3;
@@ -580,7 +580,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
           if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
             pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.98);
           }
-          const wOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n === 0 || isCrossId(n) || isSpecialId(n); };
+          const wOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n === 0 || n === GLASS_ID || isCrossId(n) || isSpecialId(n); };
           if (wOpen(1, 0)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, wy, wz - 0.5], [wx + 0.5, wy, wz + 0.5], 1, 0, 0, tile, 0.85);
           if (wOpen(-1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz - 0.5], -1, 0, 0, tile, 0.85);
           if (wOpen(0, 1)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz + 0.5], 0, 0, 1, tile, 0.90);
