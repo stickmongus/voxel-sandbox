@@ -2,7 +2,7 @@ export const CHUNK_SIZE = 16;
 export const MAX_Y = 48;
 export const SEA_LEVEL = 24;
 
-// --- Block & Item Definitions (v15: Vegetation, Armor, TNT, Bonemeal, Tool Durability) ---
+// --- Block & Item Definitions (v13: Vegetation, Armor, Gunpowder) ---
 export const BLOCK_DEFS = {
   grass:       { name: '잔디', base: '#4ea832', accent: '#3c8924', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [0, 2, 1, 1] },
   dirt:        { name: '흙', base: '#8b5a2b', accent: '#6e4520', hardness: 0.4, drop: 'dirt', solid: true, mat: 'dirt', tiles: [2, 2, 2, 2] },
@@ -220,7 +220,7 @@ export function getColumnInfo(wx, wz, seed) {
   return { h, biome, mtnMask, riverW };
 }
 
-// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v14) ---
+// --- True 2D-Slice Greedy Mesher + Baked AO + Cross-Quad Vegetation (v13) ---
 function vertexAO(s1, s2, c) {
   if (s1 && s2) return 0.62;
   const occ = (s1 ? 1 : 0) + (s2 ? 1 : 0) + (c ? 1 : 0);
@@ -277,6 +277,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     }
   };
 
+  // Sweep 6 directions with Greedy Merging for uniform-AO opaque faces
   const sweepSpecs = [
     { fi: 0, dir: [0, 1, 0], shade: 1.0, slot: 0, slices: MAX_Y, w: 16, h: 16 },
     { fi: 1, dir: [0, -1, 0], shade: 0.58, slot: 1, slices: MAX_Y, w: 16, h: 16 },
@@ -398,6 +399,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     }
   }
 
+  // Emit water, glass, and cross-quad vegetation (tall_grass, flower)
   const pushSimpleQuad = (arrs, p0, p1, p2, p3, nx, ny, nz, tile, light) => {
     const [posA, norA, uvA, colA, idxA] = arrs;
     const col = tile & 7, row = tile >> 3;
@@ -472,7 +474,9 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
         } else if (isCrossId(id)) {
           const d = 0.36;
           pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz - d], [wx + d, y - 0.5, wz + d], [wx + d, y + 0.45, wz + d], [wx - d, y + 0.45, wz - d], 0, 1, 0, tile, 0.96);
+          pushSimpleQuad(crArrs, [wx + d, y - 0.5, wz + d], [wx - d, y - 0.5, wz - d], [wx - d, y + 0.45, wz - d], [wx + d, y + 0.45, wz + d], 0, 1, 0, tile, 0.96);
           pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz + d], [wx + d, y - 0.5, wz - d], [wx + d, y + 0.45, wz - d], [wx - d, y + 0.45, wz + d], 0, 1, 0, tile, 0.96);
+          pushSimpleQuad(crArrs, [wx + d, y - 0.5, wz - d], [wx - d, y - 0.5, wz + d], [wx - d, y + 0.45, wz + d], [wx + d, y + 0.45, wz - d], 0, 1, 0, tile, 0.96);
         }
       }
     }

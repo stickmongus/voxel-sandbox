@@ -1,4 +1,4 @@
-// Web Worker v14: Greedy Meshing + 3D Sub-Box Models + Water Side Faces + Structures
+// Web Worker v13.1: Greedy Meshing + Vegetation + Cabin/Ruin Structures (with treasure chests & glowing torches)
 const CHUNK_SIZE = 16;
 const MAX_Y = 48;
 const SEA_LEVEL = 24;
@@ -526,7 +526,9 @@ self.onmessage = (e) => {
         } else if (isCrossId(id)) {
           const d = 0.36;
           pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz - d], [wx + d, y - 0.5, wz + d], [wx + d, y + 0.45, wz + d], [wx - d, y + 0.45, wz - d], 0, 1, 0, tile, 0.96);
+          pushSimpleQuad(crArrs, [wx + d, y - 0.5, wz + d], [wx - d, y - 0.5, wz - d], [wx - d, y + 0.45, wz - d], [wx + d, y + 0.45, wz + d], 0, 1, 0, tile, 0.96);
           pushSimpleQuad(crArrs, [wx - d, y - 0.5, wz + d], [wx + d, y - 0.5, wz - d], [wx + d, y + 0.45, wz - d], [wx - d, y + 0.45, wz + d], 0, 1, 0, tile, 0.96);
+          pushSimpleQuad(crArrs, [wx + d, y - 0.5, wz - d], [wx - d, y - 0.5, wz + d], [wx - d, y + 0.45, wz + d], [wx + d, y + 0.45, wz - d], 0, 1, 0, tile, 0.96);
         }
       }
     }
