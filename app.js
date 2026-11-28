@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=18';
+import { MultiplayerManager } from './multiplayer.js?v=20';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=18';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=18';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=18';
+} from './world-defs.js?v=20';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=20';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=20';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -224,7 +224,7 @@ const chunkCrossMat = new THREE.MeshLambertMaterial({
   map: atlasTexture,
   vertexColors: true,
   alphaTest: 0.45,
-  side: THREE.DoubleSide,
+  side: THREE.FrontSide,
 });
 
 const blockMaterials = new Map();
@@ -387,12 +387,24 @@ toolGroup.add(pickHead, swordHead);
 toolGroup.visible = false;
 heldMesh.add(toolGroup);
 
-const heldSpriteMat = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
-const heldSpriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), heldSpriteMat);
-heldSpriteMesh.position.set(0.02, 0.02, 0);
-heldSpriteMesh.rotation.set(0.04, -0.22, 0.06);
+const heldSpriteMat = new THREE.MeshLambertMaterial({
+  transparent: true,
+  alphaTest: 0.5,
+  side: THREE.FrontSide,
+  emissive: new THREE.Color('#334155'),
+  emissiveIntensity: 0.35,
+});
+const heldItemGeo = new THREE.PlaneGeometry(0.36, 0.36);
+const heldToolGeo = new THREE.PlaneGeometry(0.46, 0.46);
+{
+  const uv = heldToolGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  uv.needsUpdate = true;
+}
+const heldSpriteMesh = new THREE.Mesh(heldItemGeo, heldSpriteMat);
 heldSpriteMesh.visible = false;
 heldMesh.add(heldSpriteMesh);
+let heldMode = 'block';
 
 camera.add(heldMesh);
 let swingTimer = 0;
@@ -491,7 +503,7 @@ const WORKER_COUNT = isMobile ? 2 : 3;
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=18');
+    const w = new Worker('./chunk-worker.js?v=20');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -1225,6 +1237,7 @@ function renderStatusBars() {
 function updateHeldVisual() {
   const slot = inventory[selectedSlot];
   if (!slot) {
+    heldMode = 'block';
     heldCube.visible = true;
     toolGroup.visible = false;
     heldSpriteMesh.visible = false;
@@ -1236,18 +1249,30 @@ function updateHeldVisual() {
   const def = ITEM_DEFS[slot.id];
   heldLabelEl.textContent = `${def.name}${slot.count > 1 ? ` ×${slot.count}` : ''}`;
   if (def.kind === 'block') {
+    heldMode = 'block';
     heldCube.visible = true;
     toolGroup.visible = false;
     heldSpriteMesh.visible = false;
     heldCube.material = blockMaterials.get(def.block);
     heldCube.scale.set(1, 1, 1);
   } else if (itemTextures.has(slot.id)) {
+    const isTool = def.kind === 'tool';
+    heldMode = isTool ? 'tool' : 'item';
     heldCube.visible = false;
     toolGroup.visible = false;
     heldSpriteMesh.visible = true;
+    heldSpriteMesh.geometry = isTool ? heldToolGeo : heldItemGeo;
+    if (isTool) {
+      heldSpriteMesh.position.set(0, 0, 0);
+      heldSpriteMesh.rotation.set(-0.14, -1.05, 0.14);
+    } else {
+      heldSpriteMesh.position.set(0, 0, 0);
+      heldSpriteMesh.rotation.set(0.05, -0.32, 0.04);
+    }
     heldSpriteMat.map = itemTextures.get(slot.id);
     heldSpriteMat.needsUpdate = true;
   } else {
+    heldMode = 'block';
     heldCube.visible = true;
     toolGroup.visible = false;
     heldSpriteMesh.visible = false;
@@ -2977,14 +3002,25 @@ function updatePlayer(dt) {
   }
   camera.position.set(player.pos.x, player.pos.y + eyeOffset + bob, player.pos.z);
 
+  const bx = heldMode === 'tool' ? 0.44 : heldMode === 'item' ? 0.40 : 0.44;
+  const by = heldMode === 'tool' ? -0.30 : heldMode === 'item' ? -0.33 : -0.36;
+  const bz = heldMode === 'tool' ? -0.58 : heldMode === 'item' ? -0.58 : -0.64;
+  const rx = heldMode === 'block' ? 0.25 : 0;
+  const ry = heldMode === 'block' ? 0.55 : 0;
+  const rz = heldMode === 'block' ? 0.08 : 0;
   if (swingTimer > 0) {
     swingTimer = Math.max(0, swingTimer - dt);
     const p = Math.sin((swingTimer / 0.16) * Math.PI);
-    heldMesh.position.set(0.44 - p * 0.1, -0.36 - p * 0.08, -0.64 - p * 0.12);
-    heldMesh.rotation.set(0.25 + p * 0.65, 0.55, 0.08 + p * 0.25);
+    if (heldMode === 'tool') {
+      heldMesh.position.set(bx - p * 0.10, by - p * 0.10, bz - p * 0.14);
+      heldMesh.rotation.set(-p * 0.85, p * 0.15, p * 0.18);
+    } else {
+      heldMesh.position.set(bx - p * 0.1, by - p * 0.08, bz - p * 0.12);
+      heldMesh.rotation.set(rx + p * 0.55, ry, rz + p * 0.2);
+    }
   } else {
-    heldMesh.position.set(0.44, -0.36 + bob * 0.5, -0.64);
-    heldMesh.rotation.set(0.25, 0.55, 0.08);
+    heldMesh.position.set(bx, by + bob * 0.5, bz);
+    heldMesh.rotation.set(rx, ry, rz);
   }
 
   if (isActivePlay()) {
