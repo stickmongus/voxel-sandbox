@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=24';
+import { MultiplayerManager } from './multiplayer.js?v=25';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=24';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=24';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=24';
+} from './world-defs.js?v=25';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=25';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=25';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -519,7 +519,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=24');
+    const w = new Worker('./chunk-worker.js?v=25');
     w.onmessage = (e) => {
       const { cx, cz, seed, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -2021,6 +2021,33 @@ function killMobAndDrop(mob) {
   }
 }
 
+function mobOverlapsSolid(mx, my, mz, halfW = 0.34, height = 1.65) {
+  const minX = Math.floor(mx - halfW + 0.5);
+  const maxX = Math.floor(mx + halfW + 0.5);
+  const minY = Math.floor(my + 0.5);
+  const maxY = Math.floor(my + height - 0.05 + 0.5);
+  const minZ = Math.floor(mz - halfW + 0.5);
+  const maxZ = Math.floor(mz + halfW + 0.5);
+  for (let x = minX; x <= maxX; x++) {
+    for (let y = minY; y <= maxY; y++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        if (isSolidBlock(x, y, z)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function tryMoveMob(m, nx, nz, avoidWater = false) {
+  const mobH = (m.kind === 'pig' || m.kind === 'cow') ? 1.1 : 1.75;
+  const ty = floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5;
+  if (avoidWater && ty <= SEA_LEVEL + 0.4) return;
+  if (ty > m.pos.y + 1.1) return;
+  const checkY = Math.max(m.pos.y, ty) + 0.05;
+  if (!mobOverlapsSolid(nx, checkY, m.pos.z, 0.34, mobH)) m.pos.x = nx;
+  if (!mobOverlapsSolid(m.pos.x, checkY, nz, 0.34, mobH)) m.pos.z = nz;
+}
+
 function hitMob(mob) {
   const slot = inventory[selectedSlot];
   const dmg = (slot && ITEM_DEFS[slot.id]?.damage) || 2;
@@ -2047,8 +2074,15 @@ function hitMob(mob) {
   const kb = mob.pos.clone().sub(player.pos);
   kb.y = 0;
   if (kb.lengthSq() > 0.001) kb.normalize();
-  mob.pos.x += kb.x * 0.85;
-  mob.pos.z += kb.z * 0.85;
+  const kbSteps = 4;
+  const stepDist = 0.85 / kbSteps;
+  const mobH = (mob.kind === 'pig' || mob.kind === 'cow') ? 1.1 : 1.75;
+  for (let s = 0; s < kbSteps; s++) {
+    const nx = mob.pos.x + kb.x * stepDist;
+    if (!mobOverlapsSolid(nx, mob.pos.y + 0.15, mob.pos.z, 0.34, mobH)) mob.pos.x = nx;
+    const nz = mob.pos.z + kb.z * stepDist;
+    if (!mobOverlapsSolid(mob.pos.x, mob.pos.y + 0.15, nz, 0.34, mobH)) mob.pos.z = nz;
+  }
   mob.vy = 4.5;
   if (!isHostileMob(mob.kind)) mob.fleeTimer = 3.0;
 
@@ -2169,9 +2203,7 @@ function updateMobs(dt, isNight) {
           if (dist > 1.2 && dist < 24) {
             const nx = m.pos.x + (dx / dist) * 2.2 * dt;
             const nz = m.pos.z + (dz / dist) * 2.2 * dt;
-            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
-              m.pos.x = nx; m.pos.z = nz;
-            }
+            tryMoveMob(m, nx, nz, false);
             m.mesh.rotation.y = Math.atan2(-dx, -dz);
           }
         }
@@ -2181,9 +2213,7 @@ function updateMobs(dt, isNight) {
           if (dist > 9.5) {
             const nx = m.pos.x + (dx / dist) * 2.1 * dt;
             const nz = m.pos.z + (dz / dist) * 2.1 * dt;
-            if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
-              m.pos.x = nx; m.pos.z = nz;
-            }
+            tryMoveMob(m, nx, nz, false);
           } else if (dist < 14 && m.attackCd <= 0 && !player.dead) {
             m.attackCd = 2.2;
             spawnSkeletonArrow(m);
@@ -2194,9 +2224,7 @@ function updateMobs(dt, isNight) {
           const speed = isNight ? 2.5 : 1.7;
           const nx = m.pos.x + (dx / dist) * speed * dt;
           const nz = m.pos.z + (dz / dist) * speed * dt;
-          if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
-            m.pos.x = nx; m.pos.z = nz;
-          }
+          tryMoveMob(m, nx, nz, false);
           m.mesh.rotation.y = Math.atan2(-dx, -dz);
         }
         if (dist < 1.25 && Math.abs(player.pos.y - m.pos.y) < 1.5 && m.attackCd <= 0 && !player.dead) {
@@ -2211,9 +2239,7 @@ function updateMobs(dt, isNight) {
         const speed = 3.2;
         const nx = m.pos.x - (dx / Math.max(0.1, dist)) * speed * dt;
         const nz = m.pos.z - (dz / Math.max(0.1, dist)) * speed * dt;
-        if (floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5 <= m.pos.y + 1.1) {
-          m.pos.x = nx; m.pos.z = nz;
-        }
+        tryMoveMob(m, nx, nz, false);
         m.mesh.rotation.y = Math.atan2(dx, dz);
       } else {
         if (m.wanderTimer <= 0) {
@@ -2224,10 +2250,7 @@ function updateMobs(dt, isNight) {
         const vz = Math.sin(m.wanderAngle) * 1.1;
         const nx = m.pos.x + vx * dt;
         const nz = m.pos.z + vz * dt;
-        const ty = floorHeightBelow(Math.round(nx), m.pos.y + 1.1, Math.round(nz)) - 0.5;
-        if (ty > SEA_LEVEL + 0.4 && ty <= m.pos.y + 1.1) {
-          m.pos.x = nx; m.pos.z = nz;
-        }
+        tryMoveMob(m, nx, nz, true);
         m.mesh.rotation.y = Math.atan2(-vx, -vz);
       }
     }
@@ -3244,7 +3267,7 @@ function animate() {
   const czTarget = inMainMenu ? 0 : player.pos.z;
   skySystem.update(dt, worldTime, cxTarget, czTarget);
   if (!inMainMenu) {
-    dropSystem.update(dt, player.pos, floorHeightBelow, (id, count) => {
+    dropSystem.update(dt, player.pos, floorHeightBelow, isSolidBlock, (id, count) => {
       const ok = addItem(id, count);
       if (ok) playSfx('pickup');
       return ok;
