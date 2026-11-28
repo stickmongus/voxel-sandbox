@@ -171,7 +171,7 @@ export function createDropSystem(scene) {
       for (const d of drops) scene.remove(d.mesh);
       drops.length = 0;
     },
-    update(dt, playerPos, floorHeightBelow, onPickup) {
+    update(dt, playerPos, floorHeightBelow, isSolidBlock, onPickup) {
       for (let i = drops.length - 1; i >= 0; i--) {
         const d = drops[i];
         d.age += dt;
@@ -181,11 +181,23 @@ export function createDropSystem(scene) {
           continue;
         }
 
-        const floorY = floorHeightBelow(Math.round(d.pos.x), d.pos.y, Math.round(d.pos.z)) - 0.3;
         d.vy -= 14 * dt;
-        d.pos.x += d.vx * dt;
-        d.pos.y += d.vy * dt;
-        d.pos.z += d.vz * dt;
+        const nx = d.pos.x + d.vx * dt;
+        const nz = d.pos.z + d.vz * dt;
+        const curY = Math.round(d.pos.y);
+        if (!isSolidBlock(Math.round(nx), curY, Math.round(d.pos.z))) d.pos.x = nx;
+        else d.vx = 0;
+        if (!isSolidBlock(Math.round(d.pos.x), curY, Math.round(nz))) d.pos.z = nz;
+        else d.vz = 0;
+
+        // Check floor strictly below the drop center so it never snaps up onto adjacent/overhead blocks
+        const floorY = floorHeightBelow(Math.round(d.pos.x), d.pos.y - 1.05, Math.round(d.pos.z)) - 0.28;
+        const nextY = d.pos.y + d.vy * dt;
+        if (d.vy > 0 && isSolidBlock(Math.round(d.pos.x), Math.round(nextY + 0.16), Math.round(d.pos.z))) {
+          d.vy = 0;
+        } else {
+          d.pos.y = nextY;
+        }
         d.vx *= 0.9;
         d.vz *= 0.9;
         if (d.pos.y < floorY) {
