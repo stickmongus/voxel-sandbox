@@ -10,7 +10,7 @@ export function createSkySystem(scene) {
     bottomColor: { value: new THREE.Color('#bae6fd') },
   };
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(180, 16, 12),
+    new THREE.SphereGeometry(620, 16, 12),
     new THREE.ShaderMaterial({
       uniforms: skyUniforms,
       vertexShader: `
@@ -45,11 +45,11 @@ export function createSkySystem(scene) {
   const nightBot = new THREE.Color('#0f172a');
 
   const sunMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(8, 8, 8),
+    new THREE.BoxGeometry(30, 30, 30),
     new THREE.MeshBasicMaterial({ color: '#fef08a', fog: false })
   );
   const moonMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(5.5, 5.5, 5.5),
+    new THREE.BoxGeometry(22, 22, 22),
     new THREE.MeshBasicMaterial({ color: '#e2e8f0', fog: false })
   );
   skyGroup.add(sunMesh, moonMesh);
@@ -59,14 +59,14 @@ export function createSkySystem(scene) {
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.random() * Math.PI * 0.48;
-    const r = 115;
+    const r = 560;
     starPos[i * 3] = Math.cos(theta) * Math.sin(phi) * r;
     starPos[i * 3 + 1] = Math.cos(phi) * r + 10;
     starPos[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * r;
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  const starMat = new THREE.PointsMaterial({ color: '#ffffff', size: 1.4, transparent: true, opacity: 0, fog: false });
+  const starMat = new THREE.PointsMaterial({ color: '#ffffff', size: 3.2, transparent: true, opacity: 0, fog: false });
   const stars = new THREE.Points(starGeo, starMat);
   skyGroup.add(stars);
 
@@ -90,7 +90,7 @@ export function createSkySystem(scene) {
     update(dt, worldTime, px, pz) {
       skyGroup.position.set(px, 24, pz);
       const ang = (worldTime - 0.05) * Math.PI * 2;
-      const dist = 105;
+      const dist = 520;
       sunMesh.position.set(Math.cos(ang) * dist, Math.sin(ang) * dist, -28);
       moonMesh.position.set(-Math.cos(ang) * dist, -Math.sin(ang) * dist, 28);
 

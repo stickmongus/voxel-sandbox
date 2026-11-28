@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="style.css?v=21" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -15,25 +15,42 @@
   <div id="damage-flash"></div>
   <div id="underwater-tint"></div>
 
-  <!-- Main Menu (Multi-World Save Slots) -->
+  <!-- Main Menu (v16 Game Title Screen) -->
   <div id="main-menu">
-    <div class="menu-card">
-      <div class="menu-logo">VOXEL SURVIVAL</div>
-      <p class="subtitle">무한 시드 1인칭 서바이벌 · 구조물 · 크리퍼/갑옷 · P2P 멀티플레이</p>
+    <div class="menu-hero">
+      <div class="menu-title-wrap">
+        <div class="menu-logo-row">
+          <span id="menu-emblem-left" class="menu-emblem"></span>
+          <div class="menu-logo">VOXEL SURVIVAL</div>
+          <span id="menu-emblem-right" class="menu-emblem"></span>
+        </div>
+        <div id="menu-splash" class="menu-splash">무한 시드 서바이벌!</div>
+      </div>
+      <p class="menu-tagline">무한 지형 · 구조물 탐험 · 크리퍼 &amp; TNT · P2P 멀티플레이</p>
+    </div>
 
+    <div class="menu-card">
       <div id="saved-worlds-list" class="saved-worlds-list hidden"></div>
 
-      <div class="seed-box">
-        <label for="menu-world-name">새 월드 이름</label>
-        <input id="menu-world-name" type="text" maxlength="24" placeholder="예: 나의 서바이벌 월드" />
+      <div class="menu-grid-2">
+        <div class="seed-box">
+          <label for="menu-world-name">월드 이름</label>
+          <input id="menu-world-name" type="text" maxlength="24" placeholder="나의 서바이벌 월드" />
+        </div>
+        <div class="seed-box">
+          <label for="menu-seed">월드 시드</label>
+          <div class="seed-row">
+            <input id="menu-seed" type="text" maxlength="24" placeholder="랜덤 시드" />
+            <button id="btn-seed-random" class="btn-dice" title="랜덤 시드">랜덤</button>
+          </div>
+        </div>
       </div>
 
-      <div class="seed-box">
-        <label for="menu-seed">월드 시드 (숫자 또는 문자)</label>
-        <div class="seed-row">
-          <input id="menu-seed" type="text" maxlength="24" placeholder="비워두면 랜덤 생성" />
-          <button id="btn-seed-random" title="랜덤 시드">🎲 랜덤</button>
-        </div>
+      <div class="seed-presets" id="seed-presets">
+        <button type="button" class="preset-chip" data-seed="1337" data-name="초원 마을">초원·숲</button>
+        <button type="button" class="preset-chip" data-seed="77777" data-name="고산 계곡">고산·계곡</button>
+        <button type="button" class="preset-chip" data-seed="40404" data-name="사막 유적">사막·유적</button>
+        <button type="button" class="preset-chip" data-seed="99911" data-name="겨울 설원">겨울·설원</button>
       </div>
 
       <div class="setting-box">
@@ -41,15 +58,18 @@
           <label for="menu-render-range">렌더 거리</label>
           <span id="menu-render-val">5 청크</span>
         </div>
-        <input id="menu-render-range" type="range" min="2" max="12" step="1" value="5" />
+        <input id="menu-render-range" type="range" min="2" max="32" step="1" value="5" />
       </div>
 
       <div class="menu-buttons">
-        <button id="btn-menu-new" class="primary">새 서바이벌 월드 시작</button>
-        <button id="btn-menu-mp">멀티플레이 (방 만들기 / 참가)</button>
+        <button id="btn-menu-new" class="btn-game-play">▶ 새 서바이벌 월드 시작</button>
+        <button id="btn-menu-mp" class="btn-game-mp">멀티플레이 (방 만들기 / 참가)</button>
       </div>
+    </div>
 
-      <div id="menu-device-hint" class="device-hint"></div>
+    <div class="menu-footer">
+      <span class="menu-ver">Voxel Survival v16</span>
+      <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
 
@@ -69,7 +89,7 @@
           <label for="pause-render-range">렌더 거리</label>
           <span id="pause-render-val">5 청크</span>
         </div>
-        <input id="pause-render-range" type="range" min="2" max="12" step="1" value="5" />
+        <input id="pause-render-range" type="range" min="2" max="32" step="1" value="5" />
       </div>
 
       <div class="setting-box pc-only">
@@ -316,6 +336,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=20"></script>
+  <script type="module" src="app.js?v=21"></script>
 </body>
 </html>
