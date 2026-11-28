@@ -734,6 +734,55 @@ button.full {
   padding: 8px 10px;
 }
 
+.inv-equip-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.inv-equip-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.inv-armor-slot {
+  width: 48px !important;
+  height: 48px !important;
+  flex-shrink: 0;
+  border-color: rgba(56, 189, 248, 0.55) !important;
+}
+
+.inv-armor-slot.equipped {
+  background: rgba(14, 165, 233, 0.18) !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.inv-equip-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.inv-equip-info strong {
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.inv-equip-info small {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
 /* Chat */
 #chat-box {
   position: fixed;
