@@ -79,7 +79,7 @@ export function createSkySystem(scene) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(cw, 1.3, cd), cloudMat);
     const ox = (Math.random() - 0.5) * 200;
     const oz = (Math.random() - 0.5) * 200;
-    const oy = 52 + Math.random() * 6;
+    const oy = 64 + Math.random() * 6;
     mesh.position.set(ox, oy, oz);
     cloudGroup.add(mesh);
     clouds.push({ mesh, ox, oy, oz, speed: 1.1 + Math.random() * 0.7 });
