@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=30';
+import { MultiplayerManager } from './multiplayer.js?v=31';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=30';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=30';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=30';
+} from './world-defs.js?v=31';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=31';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=31';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -520,7 +520,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=30');
+    const w = new Worker('./chunk-worker.js?v=31');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -671,6 +671,10 @@ function generateChunkData(cx, cz) {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = WATER_ID;
       }
 
+      if (data[localIdx(lx, h, lz)] !== 0 && h <= SEA_LEVEL + 1 && h >= SEA_LEVEL - 3 && !rockySurface) {
+        if (hash2(wx * 3 + 7, wz * 5 - 3, worldSeed + 3137) < 0.18) data[localIdx(lx, h, lz)] = BLOCK_ID.clay;
+      }
+
       if (data[localIdx(lx, h, lz)] !== 0 && h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, worldSeed + 999);
         let placedTree = false;
@@ -678,6 +682,57 @@ function generateChunkData(cx, cz) {
           if (biome === 'desert' && topId === BLOCK_ID.sand && r < 0.012) {
             const cH = 2 + (r < 0.005 ? 1 : 0);
             for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = BLOCK_ID.cactus;
+            placedTree = true;
+          } else if (biome === 'savanna' && topId === BLOCK_ID.savanna_grass && r < 0.011 && lx >= 3 && lx <= CHUNK_SIZE - 4 && lz >= 3 && lz <= CHUNK_SIZE - 4) {
+            const leanX = hash2(wx + 19, wz - 5, worldSeed + 411) < 0.5 ? 1 : -1;
+            for (let dy = 1; dy <= 3 && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = BLOCK_ID.acacia_log;
+            const cx2 = lx + leanX;
+            for (let dy = 4; dy <= 5 && h + dy < MAX_Y; dy++) data[localIdx(cx2, h + dy, lz)] = BLOCK_ID.acacia_log;
+            for (let dx = -2; dx <= 2; dx++) {
+              for (let dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                const nx = cx2 + dx, nz = lz + dz, ty = h + 5;
+                if (nx >= 0 && nx < CHUNK_SIZE && nz >= 0 && nz < CHUNK_SIZE && ty < MAX_Y && data[localIdx(nx, ty, nz)] === 0) {
+                  data[localIdx(nx, ty, nz)] = BLOCK_ID.acacia_leaves;
+                }
+              }
+            }
+            if (h + 6 < MAX_Y) {
+              for (let dx = -1; dx <= 1; dx++) {
+                for (let dz = -1; dz <= 1; dz++) {
+                  const nx = cx2 + dx, nz = lz + dz;
+                  if (nx >= 0 && nx < CHUNK_SIZE && nz >= 0 && nz < CHUNK_SIZE && data[localIdx(nx, h + 6, nz)] === 0) {
+                    data[localIdx(nx, h + 6, nz)] = BLOCK_ID.acacia_leaves;
+                  }
+                }
+              }
+            }
+            placedTree = true;
+          } else if (biome === 'jungle' && topId === BLOCK_ID.jungle_grass && r < 0.044) {
+            const trunkH = 7 + (r < 0.018 ? 3 : r < 0.032 ? 2 : 0);
+            for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = BLOCK_ID.jungle_log;
+            for (let dx = -2; dx <= 2; dx++) {
+              for (let dz = -2; dz <= 2; dz++) {
+                for (let ly = trunkH - 1; ly <= trunkH + 1; ly++) {
+                  if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && ly !== trunkH) continue;
+                  if (dx === 0 && dz === 0 && ly <= trunkH) continue;
+                  const ty = h + ly;
+                  if (ty < MAX_Y) {
+                    const idx = localIdx(lx + dx, ty, lz + dz);
+                    if (data[idx] === 0) data[idx] = BLOCK_ID.jungle_leaves;
+                  }
+                }
+              }
+            }
+            const topY = h + trunkH + 2;
+            if (topY < MAX_Y) {
+              for (let dx = -1; dx <= 1; dx++) {
+                for (let dz = -1; dz <= 1; dz++) {
+                  const idx = localIdx(lx + dx, topY, lz + dz);
+                  if (data[idx] === 0) data[idx] = BLOCK_ID.jungle_leaves;
+                }
+              }
+            }
             placedTree = true;
           } else if (topId === BLOCK_ID.grass || topId === BLOCK_ID.snow) {
             const treeChance = biome === 'forest' ? 0.032 : (biome === 'snow' ? 0.015 : 0.008);
@@ -713,10 +768,13 @@ function generateChunkData(cx, cz) {
             }
           }
         }
-        if (!placedTree && topId === BLOCK_ID.grass && data[localIdx(lx, h + 1, lz)] === 0) {
+        if (!placedTree && (topId === BLOCK_ID.grass || topId === BLOCK_ID.savanna_grass || topId === BLOCK_ID.jungle_grass) && data[localIdx(lx, h + 1, lz)] === 0) {
           const v = hash2(wx * 5 + 3, wz * 7 - 11, worldSeed + 2222);
-          if (v < 0.025) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.flower;
-          else if (v < 0.14) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.tall_grass;
+          const grassLimit = biome === 'jungle' ? 0.28 : (biome === 'savanna' ? 0.22 : 0.14);
+          const flowerLimit = biome === 'jungle' ? 0.055 : 0.025;
+          if ((biome === 'plains' || biome === 'forest') && v < 0.012) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.pumpkin;
+          else if (v < flowerLimit) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.flower;
+          else if (v < grassLimit) data[localIdx(lx, h + 1, lz)] = BLOCK_ID.tall_grass;
         }
       }
     }
@@ -885,7 +943,8 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
   z = Math.round(z);
   if (!BLOCK_DEFS[type]) return false;
   const existing = getBlock(x, y, z);
-  if (existing && existing !== 'water' && !BLOCK_DEFS[existing]?.cross) return false;
+  const isDoorToggle = (existing === 'door_closed' && type === 'door_open') || (existing === 'door_open' && type === 'door_closed');
+  if (existing && existing !== 'water' && !BLOCK_DEFS[existing]?.cross && !isDoorToggle) return false;
 
   if (withSound) playSfx('place', BLOCK_DEFS[type]?.mat || 'dirt');
   if (broadcast) mp.sendBlockAdd(x, y, z, type);
@@ -2663,7 +2722,8 @@ function handleRightClick() {
           if (Math.random() > 0.45) continue;
           const gx = hit.x + dx, gz = hit.z + dz;
           const gy = floorHeightBelow(gx, hit.y + 2, gz) - 1;
-          if (getBlock(gx, gy, gz) === 'grass' && !getBlock(gx, gy + 1, gz)) {
+          const gType = getBlock(gx, gy, gz);
+          if ((gType === 'grass' || gType === 'savanna_grass' || gType === 'jungle_grass') && !getBlock(gx, gy + 1, gz)) {
             setBlock(gx, gy + 1, gz, Math.random() < 0.35 ? 'flower' : 'tall_grass', { checkGravity: false, broadcast: true });
           }
         }
@@ -2755,7 +2815,7 @@ function updateMining(dt) {
   if (miningProgress >= 1) {
     removeBlock(hit.x, hit.y, hit.z, { withSound: true, broadcast: true });
     if (def.pickaxe) damageSelectedTool(1);
-    if ((hit.type === 'leaves' || hit.type === 'snow_leaves') && Math.random() < 0.25) {
+    if ((hit.type === 'leaves' || hit.type === 'snow_leaves' || hit.type === 'acacia_leaves' || hit.type === 'jungle_leaves') && Math.random() < 0.25) {
       dropSystem.spawn(hit.x, hit.y, hit.z, 'apple', 1, blockMaterials, ITEM_DEFS, itemTextures);
     } else if (def.drop) {
       dropSystem.spawn(hit.x, hit.y, hit.z, def.drop, 1, blockMaterials, ITEM_DEFS, itemTextures);
