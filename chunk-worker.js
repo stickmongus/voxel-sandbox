@@ -1,4 +1,4 @@
-// Web Worker v13.1: Greedy Meshing + Vegetation + Cabin/Ruin Structures (with treasure chests & glowing torches)
+// Web Worker v18.0: Greedy Meshing + Savanna/Jungle Biomes + Pyramid/Shipwreck/Mineshaft Structures
 const CHUNK_SIZE = 16;
 const MAX_Y = 64;
 const SEA_LEVEL = 24;
@@ -92,6 +92,8 @@ function getColumnInfo(wx, wz, seed) {
   if (snowW > 0.5) biome = 'snow';
   else if (desertW > 0.5) biome = 'desert';
   else if (mtnMask > 0.38 || h >= SEA_LEVEL + 12) biome = 'mountain';
+  else if (temp > 0.58 && moist >= 0.56) biome = 'jungle';
+  else if (temp > 0.54 && moist >= 0.30 && moist < 0.56) biome = 'savanna';
   else if (moist > 0.50) biome = 'forest';
 
   return { h, biome };
@@ -161,6 +163,8 @@ self.onmessage = (e) => {
       if (rockySurface) topId = h >= SEA_LEVEL + 16 ? ID.snow : ID.stone;
       else if (sandySurface) topId = ID.sand;
       else if (biome === 'snow' || h >= SEA_LEVEL + 16) topId = ID.snow;
+      else if (biome === 'savanna') topId = ID.savanna_grass;
+      else if (biome === 'jungle') topId = ID.jungle_grass;
       const openCaveTop = !isDistant && h >= SEA_LEVEL + 2 && isCaveAt(wx, h, wz, seed, h);
       if (!openCaveTop) data[localIdx(lx, h, lz)] = topId;
 
@@ -175,6 +179,57 @@ self.onmessage = (e) => {
           if (biome === 'desert' && topId === ID.sand && r < 0.012) {
             const cH = 2 + (r < 0.005 ? 1 : 0);
             for (let dy = 1; dy <= cH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = ID.cactus;
+            placedTree = true;
+          } else if (biome === 'savanna' && topId === ID.savanna_grass && r < 0.011 && lx >= 3 && lx <= CHUNK_SIZE - 4 && lz >= 3 && lz <= CHUNK_SIZE - 4) {
+            const leanX = hash2(wx + 19, wz - 5, seed + 411) < 0.5 ? 1 : -1;
+            for (let dy = 1; dy <= 3 && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = ID.acacia_log;
+            const cx2 = lx + leanX;
+            for (let dy = 4; dy <= 5 && h + dy < MAX_Y; dy++) data[localIdx(cx2, h + dy, lz)] = ID.acacia_log;
+            for (let dx = -2; dx <= 2; dx++) {
+              for (let dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                const nx = cx2 + dx, nz = lz + dz, ty = h + 5;
+                if (nx >= 0 && nx < CHUNK_SIZE && nz >= 0 && nz < CHUNK_SIZE && ty < MAX_Y && data[localIdx(nx, ty, nz)] === 0) {
+                  data[localIdx(nx, ty, nz)] = ID.acacia_leaves;
+                }
+              }
+            }
+            if (h + 6 < MAX_Y) {
+              for (let dx = -1; dx <= 1; dx++) {
+                for (let dz = -1; dz <= 1; dz++) {
+                  const nx = cx2 + dx, nz = lz + dz;
+                  if (nx >= 0 && nx < CHUNK_SIZE && nz >= 0 && nz < CHUNK_SIZE && data[localIdx(nx, h + 6, nz)] === 0) {
+                    data[localIdx(nx, h + 6, nz)] = ID.acacia_leaves;
+                  }
+                }
+              }
+            }
+            placedTree = true;
+          } else if (biome === 'jungle' && topId === ID.jungle_grass && r < 0.044) {
+            const trunkH = 7 + (r < 0.018 ? 3 : r < 0.032 ? 2 : 0);
+            for (let dy = 1; dy <= trunkH && h + dy < MAX_Y; dy++) data[localIdx(lx, h + dy, lz)] = ID.jungle_log;
+            for (let dx = -2; dx <= 2; dx++) {
+              for (let dz = -2; dz <= 2; dz++) {
+                for (let ly = trunkH - 1; ly <= trunkH + 1; ly++) {
+                  if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && ly !== trunkH) continue;
+                  if (dx === 0 && dz === 0 && ly <= trunkH) continue;
+                  const ty = h + ly;
+                  if (ty < MAX_Y) {
+                    const idx = localIdx(lx + dx, ty, lz + dz);
+                    if (data[idx] === 0) data[idx] = ID.jungle_leaves;
+                  }
+                }
+              }
+            }
+            const topY = h + trunkH + 2;
+            if (topY < MAX_Y) {
+              for (let dx = -1; dx <= 1; dx++) {
+                for (let dz = -1; dz <= 1; dz++) {
+                  const idx = localIdx(lx + dx, topY, lz + dz);
+                  if (data[idx] === 0) data[idx] = ID.jungle_leaves;
+                }
+              }
+            }
             placedTree = true;
           } else if (topId === ID.grass || topId === ID.snow) {
             const treeChance = biome === 'forest' ? 0.032 : (biome === 'snow' ? 0.015 : 0.008);
@@ -210,10 +265,12 @@ self.onmessage = (e) => {
             }
           }
         }
-        if (!isDistant && !openCaveTop && !placedTree && topId === ID.grass && data[localIdx(lx, h + 1, lz)] === 0) {
+        if (!isDistant && !openCaveTop && !placedTree && (topId === ID.grass || topId === ID.savanna_grass || topId === ID.jungle_grass) && data[localIdx(lx, h + 1, lz)] === 0) {
           const v = hash2(wx * 5 + 3, wz * 7 - 11, seed + 2222);
-          if (v < 0.025) data[localIdx(lx, h + 1, lz)] = ID.flower;
-          else if (v < 0.14) data[localIdx(lx, h + 1, lz)] = ID.tall_grass;
+          const grassLimit = biome === 'jungle' ? 0.28 : (biome === 'savanna' ? 0.22 : 0.14);
+          const flowerLimit = biome === 'jungle' ? 0.055 : 0.025;
+          if (v < flowerLimit) data[localIdx(lx, h + 1, lz)] = ID.flower;
+          else if (v < grassLimit) data[localIdx(lx, h + 1, lz)] = ID.tall_grass;
         }
       }
     }
@@ -259,33 +316,139 @@ self.onmessage = (e) => {
           ],
         });
       } else if (centerBiome === 'desert') {
-        for (let dx = -3; dx <= 3; dx++) {
-          for (let dz = -3; dz <= 3; dz++) {
+        // Expanded 9x9 Sandstone Desert Pyramid with inner chamber, torches & hidden TNT trap
+        for (let dx = -4; dx <= 4; dx++) {
+          for (let dz = -4; dz <= 4; dz++) {
             const lx = scx + dx, lz = scz + dz;
-            for (let y = baseH - 2; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.stone;
+            for (let y = baseH - 3; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.sandstone;
             const ring = Math.max(Math.abs(dx), Math.abs(dz));
-            for (let dy = 1; dy <= 4; dy++) {
+            for (let dy = 1; dy <= 5; dy++) {
               let bid = 0;
-              if (dy === 1 && ring === 3 && !(dz === 3 && dx === 0)) bid = ID.sand;
-              else if (dy === 2 && ring === 2 && !(dz === 2 && dx === 0)) bid = ID.stone;
-              else if (dy === 3 && ring === 1) bid = ID.sand;
-              else if (dy === 4 && ring === 0) bid = ID.torch;
+              const isEntrance = dz >= 2 && Math.abs(dx) === 0 && dy <= 2;
+              if (!isEntrance) {
+                if (dy === 1 && ring === 4) bid = ID.sandstone;
+                else if (dy === 2 && ring === 3) bid = ID.sandstone;
+                else if (dy === 3 && ring === 2) bid = ID.sandstone;
+                else if (dy === 4 && ring === 1) bid = ID.sandstone;
+                else if (dy === 5 && ring === 0) bid = ID.torch;
+              }
               data[localIdx(lx, baseH + dy, lz)] = bid;
             }
           }
         }
+        // Corner pillars & interior torches
+        for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+          data[localIdx(scx + px, baseH + 1, scz + pz)] = ID.sandstone;
+          data[localIdx(scx + px, baseH + 2, scz + pz)] = ID.torch;
+          structureTorches.push(`${x0 + scx + px},${baseH + 2},${z0 + scz + pz}`);
+        }
+        // Hidden TNT beneath center floor
+        if (baseH >= 4) {
+          data[localIdx(scx, baseH - 1, scz)] = ID.tnt;
+          data[localIdx(scx + 1, baseH - 1, scz)] = ID.tnt;
+        }
         data[localIdx(scx, baseH + 1, scz)] = ID.chest;
-        structureTorches.push(`${x0 + scx},${baseH + 4},${z0 + scz}`);
+        structureTorches.push(`${x0 + scx},${baseH + 5},${z0 + scz}`);
         structureChests.push({
           key: `${x0 + scx},${baseH + 1},${z0 + scz}`,
           loot: [
             { id: 'diamond', count: 2 },
-            { id: 'iron_ingot', count: 4 },
+            { id: 'iron_ingot', count: 5 },
+            { id: 'arrow', count: 12 },
             { id: 'cooked_meat', count: 3 },
           ],
         });
       }
     }
+  }
+
+  // Coastal / Shallow-Ocean Shipwreck (v18)
+  const shipRoll = hash2(cx + 71, cz - 53, seed + 6666);
+  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && shipRoll < 0.055) {
+    const scx = 8, scz = 8;
+    const baseH = heights[(scx + 1) * 18 + (scz + 1)];
+    if (baseH >= SEA_LEVEL - 4 && baseH <= SEA_LEVEL + 1) {
+      const deckY = Math.max(baseH + 1, SEA_LEVEL - 1);
+      for (let dx = -4; dx <= 4; dx++) {
+        const halfW = Math.abs(dx) >= 4 ? 0 : Math.abs(dx) >= 3 ? 1 : 2;
+        for (let dz = -halfW; dz <= halfW; dz++) {
+          const lx = scx + dx, lz = scz + dz;
+          const isRim = Math.abs(dz) === halfW || Math.abs(dx) === 4;
+          data[localIdx(lx, deckY - 1, lz)] = ID.log;
+          data[localIdx(lx, deckY, lz)] = isRim ? ID.log : ID.plank;
+          data[localIdx(lx, deckY + 1, lz)] = isRim ? ID.plank : 0;
+          data[localIdx(lx, deckY + 2, lz)] = 0;
+        }
+      }
+      // Mast & tattered sail
+      for (let dy = 1; dy <= 6 && deckY + dy < MAX_Y; dy++) {
+        data[localIdx(scx, deckY + dy, scz)] = ID.log;
+      }
+      if (deckY + 5 < MAX_Y) {
+        data[localIdx(scx, deckY + 4, scz - 1)] = ID.snow;
+        data[localIdx(scx, deckY + 4, scz + 1)] = ID.snow;
+        data[localIdx(scx, deckY + 5, scz - 1)] = ID.snow;
+      }
+      data[localIdx(scx - 2, deckY + 1, scz)] = ID.chest;
+      data[localIdx(scx + 2, deckY + 2, scz)] = ID.torch;
+      structureTorches.push(`${x0 + scx + 2},${deckY + 2},${z0 + scz}`);
+      structureChests.push({
+        key: `${x0 + scx - 2},${deckY + 1},${z0 + scz}`,
+        loot: [
+          { id: 'iron_ingot', count: 4 },
+          { id: 'diamond', count: 1 },
+          { id: 'bucket', count: 1 },
+          { id: 'arrow', count: 8 },
+          { id: 'apple', count: 4 },
+        ],
+      });
+    }
+  }
+
+  // Underground Mineshaft (v18)
+  const mineRoll = hash2(cx - 37, cz + 91, seed + 7777);
+  if (!isDistant && (Math.abs(cx) > 0 || Math.abs(cz) > 0) && mineRoll < 0.085) {
+    const my = 11;
+    // Main X corridor
+    for (let lx = 1; lx <= 14; lx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const lz = 7 + dz;
+        if (data[localIdx(lx, my - 1, lz)] === 0) data[localIdx(lx, my - 1, lz)] = ID.plank;
+        for (let dy = 0; dy <= 2; dy++) data[localIdx(lx, my + dy, lz)] = 0;
+      }
+      if (lx === 3 || lx === 8 || lx === 13) {
+        data[localIdx(lx, my, 6)] = ID.log;
+        data[localIdx(lx, my + 1, 6)] = ID.log;
+        data[localIdx(lx, my, 8)] = ID.log;
+        data[localIdx(lx, my + 1, 8)] = ID.log;
+        data[localIdx(lx, my + 2, 6)] = ID.plank;
+        data[localIdx(lx, my + 2, 7)] = ID.plank;
+        data[localIdx(lx, my + 2, 8)] = ID.plank;
+        if (lx === 8) {
+          data[localIdx(lx, my + 1, 7)] = ID.torch;
+          structureTorches.push(`${x0 + lx},${my + 1},${z0 + 7}`);
+        }
+      }
+    }
+    // Cross Z branch
+    for (let lz = 2; lz <= 13; lz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const lx = 7 + dx;
+        if (data[localIdx(lx, my - 1, lz)] === 0) data[localIdx(lx, my - 1, lz)] = ID.plank;
+        for (let dy = 0; dy <= 2; dy++) data[localIdx(lx, my + dy, lz)] = 0;
+      }
+    }
+    data[localIdx(7, my, 3)] = ID.chest;
+    structureChests.push({
+      key: `${x0 + 7},${my},${z0 + 3}`,
+      loot: [
+        { id: 'iron_ingot', count: 3 },
+        { id: 'coal', count: 8 },
+        { id: 'torch', count: 8 },
+        { id: 'arrow', count: 8 },
+        { id: 'diamond', count: 1 },
+      ],
+    });
   }
 
   if (Array.isArray(edits)) {
