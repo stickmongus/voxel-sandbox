@@ -1,4 +1,4 @@
-// Web Worker v19.0: Greedy Meshing + Clay/Pumpkin Generation + 3D Ladder/Fence/Door Meshes
+// Web Worker v13.1: Greedy Meshing + Vegetation + Cabin/Ruin Structures (with treasure chests & glowing torches)
 const CHUNK_SIZE = 16;
 const MAX_Y = 64;
 const SEA_LEVEL = 24;
@@ -168,7 +168,7 @@ self.onmessage = (e) => {
       const openCaveTop = !isDistant && h >= SEA_LEVEL + 2 && isCaveAt(wx, h, wz, seed, h);
       if (!openCaveTop) data[localIdx(lx, h, lz)] = topId;
 
-      if (h <= SEA_LEVEL + 1 && h >= SEA_LEVEL - 3 && !rockySurface) {
+      if (!openCaveTop && h <= SEA_LEVEL + 1 && h >= SEA_LEVEL - 3 && !rockySurface) {
         const clayN = valueNoise2D(wx * 0.08, wz * 0.08, mixSeed(seed, 3137));
         if (clayN > 0.62) data[localIdx(lx, h, lz)] = ID.clay;
       }
@@ -176,7 +176,7 @@ self.onmessage = (e) => {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = ID.water;
       }
 
-      if (h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
+      if (!openCaveTop && data[localIdx(lx, h, lz)] !== 0 && h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, seed + 999);
         let placedTree = false;
         if (lx >= 2 && lx <= CHUNK_SIZE - 3 && lz >= 2 && lz <= CHUNK_SIZE - 3 && slope <= 1 && (Math.abs(wx) > 3 || Math.abs(wz) > 3)) {
@@ -273,7 +273,13 @@ self.onmessage = (e) => {
           const v = hash2(wx * 5 + 3, wz * 7 - 11, seed + 2222);
           const grassLimit = biome === 'jungle' ? 0.28 : (biome === 'savanna' ? 0.22 : 0.14);
           const flowerLimit = biome === 'jungle' ? 0.055 : 0.025;
-          if ((biome === 'plains' || biome === 'forest') && v < 0.012) data[localIdx(lx, h + 1, lz)] = ID.pumpkin;
+          if (biome === 'jungle' && lx >= 1 && lx <= CHUNK_SIZE - 2 && lz >= 1 && lz <= CHUNK_SIZE - 2 && slope <= 1 && v < 0.018 && h + 2 < MAX_Y) {
+            data[localIdx(lx, h + 1, lz)] = ID.jungle_log;
+            for (const [bx, by, bz] of [[0, 2, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1]]) {
+              const bIdx = localIdx(lx + bx, h + by, lz + bz);
+              if (data[bIdx] === 0) data[bIdx] = ID.jungle_leaves;
+            }
+          } else if ((biome === 'plains' || biome === 'forest') && v < 0.012) data[localIdx(lx, h + 1, lz)] = ID.pumpkin;
           else if (v < flowerLimit) data[localIdx(lx, h + 1, lz)] = ID.flower;
           else if (v < grassLimit) data[localIdx(lx, h + 1, lz)] = ID.tall_grass;
         }
@@ -291,7 +297,11 @@ self.onmessage = (e) => {
         for (let dx = -2; dx <= 2; dx++) {
           for (let dz = -2; dz <= 2; dz++) {
             const lx = scx + dx, lz = scz + dz;
-            for (let y = baseH - 2; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.plank;
+            for (let y = Math.max(1, baseH - 6); y < baseH; y++) {
+              if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.cobble;
+            }
+            data[localIdx(lx, baseH, lz)] = ID.plank;
+            for (let cy = baseH + 5; cy <= Math.min(MAX_Y - 1, baseH + 10); cy++) data[localIdx(lx, cy, lz)] = 0;
             for (let dy = 1; dy <= 3; dy++) {
               const isEdge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
               const isCorner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
@@ -325,7 +335,12 @@ self.onmessage = (e) => {
         for (let dx = -4; dx <= 4; dx++) {
           for (let dz = -4; dz <= 4; dz++) {
             const lx = scx + dx, lz = scz + dz;
-            for (let y = baseH - 3; y <= baseH; y++) data[localIdx(lx, y, lz)] = ID.sandstone;
+            for (let y = Math.max(1, baseH - 6); y <= baseH; y++) {
+              if (y >= baseH - 2 || data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) {
+                data[localIdx(lx, y, lz)] = ID.sandstone;
+              }
+            }
+            for (let cy = baseH + 6; cy <= Math.min(MAX_Y - 1, baseH + 10); cy++) data[localIdx(lx, cy, lz)] = 0;
             const ring = Math.max(Math.abs(dx), Math.abs(dz));
             for (let dy = 1; dy <= 5; dy++) {
               let bid = 0;
@@ -341,11 +356,13 @@ self.onmessage = (e) => {
             }
           }
         }
+        // Corner pillars & interior torches
         for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
           data[localIdx(scx + px, baseH + 1, scz + pz)] = ID.sandstone;
           data[localIdx(scx + px, baseH + 2, scz + pz)] = ID.torch;
           structureTorches.push(`${x0 + scx + px},${baseH + 2},${z0 + scz + pz}`);
         }
+        // Hidden TNT beneath center floor
         if (baseH >= 4) {
           data[localIdx(scx, baseH - 1, scz)] = ID.tnt;
           data[localIdx(scx + 1, baseH - 1, scz)] = ID.tnt;
@@ -383,6 +400,7 @@ self.onmessage = (e) => {
           data[localIdx(lx, deckY + 2, lz)] = 0;
         }
       }
+      // Mast & tattered sail
       for (let dy = 1; dy <= 6 && deckY + dy < MAX_Y; dy++) {
         data[localIdx(scx, deckY + dy, scz)] = ID.log;
       }
@@ -411,6 +429,7 @@ self.onmessage = (e) => {
   const mineRoll = hash2(cx - 37, cz + 91, seed + 7777);
   if (!isDistant && (Math.abs(cx) > 0 || Math.abs(cz) > 0) && mineRoll < 0.085) {
     const my = 11;
+    // Main X corridor
     for (let lx = 1; lx <= 14; lx++) {
       for (let dz = -1; dz <= 1; dz++) {
         const lz = 7 + dz;
@@ -431,6 +450,7 @@ self.onmessage = (e) => {
         }
       }
     }
+    // Cross Z branch
     for (let lz = 2; lz <= 13; lz++) {
       for (let dx = -1; dx <= 1; dx++) {
         const lx = 7 + dx;
@@ -476,7 +496,8 @@ self.onmessage = (e) => {
     if (lx >= -1 && lx <= 16 && lz >= -1 && lz <= 16) {
       const bh = heights[(lx + 1) * 18 + (lz + 1)];
       if (wy === 0) return ID.bedrock;
-      if (wy <= bh) return (wy < bh - 2 && isCaveAt(wx, wy, wz, seed)) ? 0 : ID.stone;
+      if (wy < bh) return (!isDistant && isCaveAt(wx, wy, wz, seed, bh)) ? 0 : ID.stone;
+      if (wy === bh) return (!isDistant && bh >= SEA_LEVEL + 2 && isCaveAt(wx, wy, wz, seed, bh)) ? 0 : ID.stone;
       if (wy <= SEA_LEVEL) return WATER_ID;
       return 0;
     }
@@ -545,7 +566,7 @@ self.onmessage = (e) => {
           const idx2 = j * sp.w + i;
           maskId[idx2] = id;
           let a0 = 1, a1 = 1, a2 = 1, a3 = 1;
-          if (id !== TORCH_ID && id !== GLOWSTONE_ID && id !== JACK_ID) {
+          if (id !== TORCH_ID) {
             if (ny > 0) {
               a0 = vertexAO(isOpaqueAt(wx - 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx - 1, y + 1, wz + 1));
               a1 = vertexAO(isOpaqueAt(wx + 1, y + 1, wz), isOpaqueAt(wx, y + 1, wz + 1), isOpaqueAt(wx + 1, y + 1, wz + 1));
@@ -723,7 +744,7 @@ self.onmessage = (e) => {
           if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
             pushSimpleQuad(trArrs, [wx - 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx + 0.5, wy, wz - 0.5], [wx - 0.5, wy, wz - 0.5], 0, 1, 0, tile, 0.98);
           }
-          const wOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n === 0 || isCrossId(n) || isSpecialId(n); };
+          const wOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n === 0 || n === GLASS_ID || isCrossId(n) || isSpecialId(n); };
           if (wOpen(1, 0)) pushSimpleQuad(trArrs, [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, wy, wz - 0.5], [wx + 0.5, wy, wz + 0.5], 1, 0, 0, tile, 0.85);
           if (wOpen(-1, 0)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz - 0.5], -1, 0, 0, tile, 0.85);
           if (wOpen(0, 1)) pushSimpleQuad(trArrs, [wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, wy, wz + 0.5], [wx - 0.5, wy, wz + 0.5], 0, 0, 1, tile, 0.90);
