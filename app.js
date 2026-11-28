@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=28';
+import { MultiplayerManager } from './multiplayer.js?v=30';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=28';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=28';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=28';
+} from './world-defs.js?v=30';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=30';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=30';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -196,6 +196,7 @@ document.addEventListener('mousemove', (e) => {
   if (performance.now() - pointerLockedAt < 70) return;
   const dx = e.movementX || 0;
   const dy = e.movementY || 0;
+  // Filter Chromium Pointer Lock cursor-warp spike events
   if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
   const cdx = Math.max(-140, Math.min(140, dx));
   const cdy = Math.max(-140, Math.min(140, dy));
@@ -204,7 +205,7 @@ document.addEventListener('mousemove', (e) => {
   pitch = Math.max(-1.48, Math.min(1.48, pitch - cdy * ms));
 });
 
-// Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook
+// Shared Atlas Materials with Greedy-Meshed Tiled UV Shader Hook (v13)
 const atlasTexture = createTextureAtlas();
 const chunkOpaqueMat = new THREE.MeshLambertMaterial({
   map: atlasTexture,
@@ -261,7 +262,7 @@ for (const id of BLOCK_KEYS) {
   );
 }
 
-// 16x16 Pixel-Art Item Icons & Textures
+// 16x16 Pixel-Art Item Icons & Textures (Zero Emojis for Items in v14)
 const itemIcons = new Map();
 const itemTextures = new Map();
 for (const [id, def] of Object.entries(ITEM_DEFS)) {
@@ -424,7 +425,7 @@ let heldMode = 'block';
 camera.add(heldMesh);
 let swingTimer = 0;
 
-// Dynamic Torch/Glowstone/Jack-o-Lantern PointLight Pool
+// Dynamic Torch PointLight Pool
 const torchCoords = new Set();
 const torchLights = [];
 for (let i = 0; i < 6; i++) {
@@ -456,7 +457,7 @@ function updateTorchLights(px, py, pz) {
   }
 }
 
-// --- Greedy-Meshed Multi-Worker Chunk Engine ---
+// --- Greedy-Meshed Multi-Worker Chunk Engine (v13) ---
 const blockGeo = new THREE.BoxGeometry(1, 1, 1);
 const chunks = new Map();
 const worldEdits = new Map();
@@ -511,7 +512,7 @@ function attachChunkGeometry(chunk, geomData) {
   chunk.dirty = false;
 }
 
-// Multi-Worker Pool
+// Multi-Worker Pool (3 workers for stutter-free 12-chunk streaming)
 const chunkWorkers = [];
 let nextWorkerIdx = 0;
 const pendingWorkerChunks = new Set();
@@ -519,20 +520,42 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=28');
+    const w = new Worker('./chunk-worker.js?v=30');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
       pendingWorkerChunks.delete(k);
       if (seed !== worldSeed) return;
       const existing = chunks.get(k);
+      const upgradedFromDistant = Boolean(existing && existing.isDistant && !isDistant);
       if (existing && (!existing.isDistant || isDistant)) return;
       if (existing) unloadChunk(k);
       const data = new Uint8Array(buffer);
       const chunk = { cx, cz, data, meshes: [], dirty: false, isDistant: Boolean(isDistant) };
       attachChunkGeometry(chunk, { opaque, trans, cross });
+      if (upgradedFromDistant) {
+        for (const [nx, nz] of [[cx - 1, cz], [cx + 1, cz], [cx, cz - 1], [cx, cz + 1]]) {
+          const nc = chunks.get(chunkKeyOf(nx, nz));
+          if (nc && !nc.isDistant) nc.dirty = true;
+        }
+      }
+      if (!isDistant && worldEdits.size > 0) {
+        const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+        for (const ek of worldEdits.keys()) {
+          const p = ek.split(',');
+          const ex = Number(p[0]), ez = Number(p[2]);
+          if (
+            ((ex === x0 - 1 || ex === x0 + CHUNK_SIZE) && ez >= z0 && ez < z0 + CHUNK_SIZE) ||
+            ((ez === z0 - 1 || ez === z0 + CHUNK_SIZE) && ex >= x0 && ex < x0 + CHUNK_SIZE)
+          ) {
+            chunk.dirty = true;
+            break;
+          }
+        }
+      }
       chunks.set(k, chunk);
 
+      // Register treasure chests from generated structures (if not already populated)
       if (Array.isArray(structureChests)) {
         for (const sc of structureChests) {
           if (!chestData.has(sc.key)) {
@@ -574,7 +597,8 @@ function getBlockId(x, y, z) {
   }
   const { h } = getColumnInfo(x, z, worldSeed);
   if (y === 0) return BLOCK_ID.bedrock;
-  if (y <= h) return (y < h - 2 && isCaveAt(x, y, z, worldSeed)) ? 0 : BLOCK_ID.stone;
+  if (y < h) return isCaveAt(x, y, z, worldSeed, h) ? 0 : BLOCK_ID.stone;
+  if (y === h) return (h >= SEA_LEVEL + 2 && isCaveAt(x, y, z, worldSeed, h)) ? 0 : BLOCK_ID.stone;
   if (y <= SEA_LEVEL) return WATER_ID;
   return 0;
 }
@@ -623,7 +647,7 @@ function generateChunkData(cx, cz) {
       data[localIdx(lx, 0, lz)] = BLOCK_ID.bedrock;
 
       for (let y = 1; y < h; y++) {
-        if (y < h - 2 && isCaveAt(wx, y, wz, worldSeed)) continue;
+        if (isCaveAt(wx, y, wz, worldSeed, h)) continue;
         let id = y <= 7 ? BLOCK_ID.deepslate : BLOCK_ID.stone;
         if (!rockySurface && y >= h - 3) id = sandySurface ? BLOCK_ID.sand : BLOCK_ID.dirt;
         else {
@@ -636,16 +660,18 @@ function generateChunkData(cx, cz) {
       }
 
       let topId = BLOCK_ID.grass;
-      if (rockySurface) topId = h >= SEA_LEVEL + 13 ? BLOCK_ID.snow : BLOCK_ID.stone;
+      if (rockySurface) topId = h >= SEA_LEVEL + 16 ? BLOCK_ID.snow : BLOCK_ID.stone;
       else if (sandySurface) topId = BLOCK_ID.sand;
-      else if (biome === 'snow' || h >= SEA_LEVEL + 12) topId = BLOCK_ID.snow;
-      data[localIdx(lx, h, lz)] = topId;
+      else if (biome === 'snow' || h >= SEA_LEVEL + 16) topId = BLOCK_ID.snow;
+      else if (biome === 'savanna') topId = BLOCK_ID.savanna_grass;
+      else if (biome === 'jungle') topId = BLOCK_ID.jungle_grass;
+      if (!(h >= SEA_LEVEL + 2 && isCaveAt(wx, h, wz, worldSeed, h))) data[localIdx(lx, h, lz)] = topId;
 
       if (h < SEA_LEVEL) {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = WATER_ID;
       }
 
-      if (h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
+      if (data[localIdx(lx, h, lz)] !== 0 && h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, worldSeed + 999);
         let placedTree = false;
         if (lx >= 2 && lx <= CHUNK_SIZE - 3 && lz >= 2 && lz <= CHUNK_SIZE - 3 && slope <= 1 && (Math.abs(wx) > 3 || Math.abs(wz) > 3)) {
@@ -1942,7 +1968,7 @@ function closeChestModal() {
 document.getElementById('btn-furnace-close').addEventListener('click', closeFurnaceModal);
 document.getElementById('btn-chest-close').addEventListener('click', closeChestModal);
 
-// --- Animals & Hostile Mobs ---
+// --- Animals (Pig, Cow) & Hostile Mobs (Zombie, Skeleton + Arrows, Creeper + Explosion) ---
 const mobs = [];
 const projectiles = [];
 let mobSpawnTimer = 0;
