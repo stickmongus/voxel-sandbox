@@ -1,6 +1,15 @@
-// PeerJS P2P Multiplayer Manager (v15: Seed + Edits + Time + Mobs + Held Tool + Chest + TNT + Item Drop sync)
+// PeerJS P2P Multiplayer Manager (v5: Seed + Edits + Time + Mobs + Held Tool + Chest sync)
 const ROOM_PREFIX = 'stick-voxel-surv-';
 const AVATAR_COLORS = ['#38bdf8', '#f472b6', '#4ade80', '#fb923c', '#a78bfa', '#facc15', '#2dd4bf'];
+const PEER_OPTIONS = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+    ],
+  },
+};
 
 const HELD_COLORS = {
   wood_pick: '#a67c52',
@@ -11,6 +20,9 @@ const HELD_COLORS = {
   stone_sword: '#94a3b8',
   iron_sword: '#e2e8f0',
   diamond_sword: '#38bdf8',
+  wood_hoe: '#a67c52',
+  stone_hoe: '#94a3b8',
+  bow: '#92400e',
   torch: '#facc15',
   furnace: '#64748b',
   chest: '#b45309',
@@ -19,10 +31,26 @@ const HELD_COLORS = {
   log: '#6b4423',
   birch_log: '#e2e8f0',
   stone: '#7c8594',
+  stone_bricks: '#7c8594',
+  bricks: '#b4533c',
+  bookshelf: '#92400e',
+  glowstone: '#fde047',
+  pumpkin: '#ea580c',
+  jack_o_lantern: '#f59e0b',
+  gravel: '#8c8a85',
   dirt: '#8b5a2b',
+  farmland: '#6b4423',
   sand: '#e2c779',
   snow: '#f1f5f9',
   glass: '#bae6fd',
+  ladder: '#b07d48',
+  door_closed: '#9a6838',
+  wood_slab: '#c4935a',
+  stone_slab: '#8c94a0',
+  wood_stairs: '#c4935a',
+  stone_stairs: '#8c94a0',
+  wheat: '#eab308',
+  bread: '#d97706',
 };
 
 function pickColor(seed) {
@@ -135,6 +163,7 @@ export class MultiplayerManager {
 
     this.peer = null;
     this.role = null;
+    this.connected = false;
     this.roomCode = null;
     this.nickname = `Steve_${Math.floor(100 + Math.random() * 900)}`;
     this.connections = new Map();
@@ -142,10 +171,11 @@ export class MultiplayerManager {
     this.lastSendTime = 0;
     this.lastMobSyncTime = 0;
     this.lastTimeSyncTime = 0;
+    this._joinTimer = null;
   }
 
   get isConnected() {
-    return Boolean(this.peer && !this.peer.destroyed && this.role);
+    return Boolean(this.connected && this.peer && !this.peer.destroyed && this.role);
   }
 
   get isHost() {
@@ -165,7 +195,7 @@ export class MultiplayerManager {
     if (clean) this.nickname = clean;
   }
 
-  hostRoom(onError) {
+  hostRoom(onError, retryCount = 0) {
     if (typeof window.Peer === 'undefined') {
       onError?.('PeerJS 라이브러리를 불러오지 못했습니다.');
       return;
@@ -173,16 +203,25 @@ export class MultiplayerManager {
     this.disconnect();
     const code = String(Math.floor(1000 + Math.random() * 9000));
     this.role = 'host';
+    this.connected = false;
     this.roomCode = code;
-    this.peer = new window.Peer(ROOM_PREFIX + code);
+    this.peer = new window.Peer(ROOM_PREFIX + code, PEER_OPTIONS);
 
     this.peer.on('open', () => {
+      this.connected = true;
       this.onStatusChange?.({ connected: true, role: 'host', roomCode: code, count: this.playerCount });
       this.onChat?.({ system: true, text: `서바이벌 방(${code})을 열었습니다!` });
     });
 
-    this.peer.on('connection', (conn) => this._setupConnection(conn));
-    this.peer.on('error', (err) => onError?.(`연결 오류: ${err.type || err.message}`));
+    this.peer.on('connection', (conn) => this._setupConnection(conn, onError));
+    this.peer.on('error', (err) => {
+      if (err?.type === 'unavailable-id' && retryCount < 3) {
+        this.hostRoom(onError, retryCount + 1);
+        return;
+      }
+      onError?.(`연결 오류: ${err.type || err.message}`);
+      if (!this.connected) this.disconnect();
+    });
   }
 
   joinRoom(codeInput, onError) {
@@ -198,8 +237,16 @@ export class MultiplayerManager {
 
     this.disconnect();
     this.role = 'guest';
+    this.connected = false;
     this.roomCode = code;
-    this.peer = new window.Peer();
+    this.peer = new window.Peer(PEER_OPTIONS);
+
+    this._joinTimer = setTimeout(() => {
+      if (!this.connected && this.role === 'guest') {
+        onError?.(`방(${code}) 연결 시간이 초과되었습니다. 방 코드와 호스트 상태를 확인해 주세요.`);
+        this.disconnect();
+      }
+    }, 12000);
 
     this.peer.on('open', () => {
       const conn = this.peer.connect(ROOM_PREFIX + code, { reliable: true });
@@ -207,14 +254,22 @@ export class MultiplayerManager {
     });
 
     this.peer.on('error', (err) => {
-      onError?.(`방(${code}) 연결 실패: ${err.type || err.message}`);
+      const msg = err?.type === 'peer-unavailable'
+        ? `방(${code})을 찾을 수 없습니다. 방 코드를 다시 확인해 주세요.`
+        : `방(${code}) 연결 실패: ${err.type || err.message}`;
+      onError?.(msg);
       this.disconnect();
     });
   }
 
   _setupConnection(conn, onError) {
     conn.on('open', () => {
+      if (this._joinTimer) {
+        clearTimeout(this._joinTimer);
+        this._joinTimer = null;
+      }
       this.connections.set(conn.peer, conn);
+      if (this.role === 'guest') this.connected = true;
       conn.send({
         type: 'hello',
         id: this.peer.id,
@@ -245,11 +300,13 @@ export class MultiplayerManager {
     conn.on('data', (msg) => this._handleMessage(conn, msg));
 
     conn.on('close', () => {
+      const currentRole = this.role;
       this.connections.delete(conn.peer);
       const left = this.remotePlayers.get(conn.peer);
       this._removeRemotePlayer(conn.peer);
+      if (!currentRole) return;
 
-      if (this.role === 'host') {
+      if (currentRole === 'host') {
         this._broadcast({ type: 'player_leave', id: conn.peer }, conn.peer);
         if (left) this.onChat?.({ system: true, text: `${left.name} 님이 나갔습니다.` });
         this.onStatusChange?.({ connected: true, role: 'host', roomCode: this.roomCode, count: this.playerCount });
@@ -354,7 +411,7 @@ export class MultiplayerManager {
       return;
     }
     heldItemMesh.visible = true;
-    const isTool = rp.heldId.includes('_pick') || rp.heldId.includes('_sword');
+    const isTool = rp.heldId.includes('_pick') || rp.heldId.includes('_sword') || rp.heldId.includes('_hoe') || rp.heldId === 'bow';
     heldItemMesh.scale.set(isTool ? 0.45 : 1, isTool ? 2.1 : 1, isTool ? 0.45 : 1);
     heldItemMat.color.set(HELD_COLORS[rp.heldId] || '#facc15');
     if (rightArmGroup) rightArmGroup.rotation.x = -0.45;
@@ -485,17 +542,23 @@ export class MultiplayerManager {
   }
 
   disconnect() {
-    for (const conn of this.connections.values()) {
+    if (this._joinTimer) {
+      clearTimeout(this._joinTimer);
+      this._joinTimer = null;
+    }
+    this.role = null;
+    this.connected = false;
+    this.roomCode = null;
+    const conns = Array.from(this.connections.values());
+    this.connections.clear();
+    for (const conn of conns) {
       try { conn.close(); } catch {}
     }
-    this.connections.clear();
     for (const id of Array.from(this.remotePlayers.keys())) this._removeRemotePlayer(id);
     if (this.peer) {
       try { this.peer.destroy(); } catch {}
       this.peer = null;
     }
-    this.role = null;
-    this.roomCode = null;
     this.onStatusChange?.({ connected: false, role: null, roomCode: null, count: 1 });
   }
 }
