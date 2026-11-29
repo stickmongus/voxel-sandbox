@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=31';
+import { MultiplayerManager } from './multiplayer.js?v=32';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=31';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=31';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=31';
+} from './world-defs.js?v=32';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=32';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=32';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -520,7 +520,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=31');
+    const w = new Worker('./chunk-worker.js?v=32');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
