@@ -86,8 +86,31 @@ export function createSkySystem(scene) {
   }
   scene.add(cloudGroup);
 
+  // --- v20.0 Dynamic Biome Weather (Rain & Snow Particles) ---
+  const weatherCount = 340;
+  const wPos = new Float32Array(weatherCount * 3);
+  const wVel = new Float32Array(weatherCount);
+  for (let i = 0; i < weatherCount; i++) {
+    wPos[i * 3] = (Math.random() - 0.5) * 34;
+    wPos[i * 3 + 1] = Math.random() * 22;
+    wPos[i * 3 + 2] = (Math.random() - 0.5) * 34;
+    wVel[i] = 0.8 + Math.random() * 0.4;
+  }
+  const weatherGeo = new THREE.BufferGeometry();
+  weatherGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+  const weatherMat = new THREE.PointsMaterial({ color: '#93c5fd', size: 0.22, transparent: true, opacity: 0.72, depthWrite: false });
+  const weatherPoints = new THREE.Points(weatherGeo, weatherMat);
+  weatherPoints.visible = false;
+  scene.add(weatherPoints);
+
+  const overcastTop = new THREE.Color('#475569');
+  const overcastBot = new THREE.Color('#94a3b8');
+  let weatherActive = false;
+  let weatherTimer = 95 + Math.random() * 75;
+  let weatherStrength = 0;
+
   return {
-    update(dt, worldTime, px, pz) {
+    update(dt, worldTime, px, pz, py = 28, biome = 'plains') {
       skyGroup.position.set(px, 24, pz);
       const ang = (worldTime - 0.05) * Math.PI * 2;
       const dist = 560;
@@ -117,6 +140,44 @@ export function createSkySystem(scene) {
       cloudMat.color.set(nightAlpha > 0.5 ? '#475569' : '#ffffff');
       cloudMat.opacity = nightAlpha > 0.5 ? 0.32 : 0.82;
 
+      // Weather cycle & biome-aware precipitation
+      weatherTimer -= dt;
+      if (weatherTimer <= 0) {
+        weatherActive = !weatherActive;
+        weatherTimer = weatherActive ? (45 + Math.random() * 35) : (120 + Math.random() * 80);
+      }
+      const isDry = biome === 'desert';
+      const isSnow = biome === 'snow' || biome === 'taiga';
+      const targetW = (weatherActive && !isDry) ? 1 : 0;
+      weatherStrength += (targetW - weatherStrength) * Math.min(1, dt * 0.8);
+
+      if (weatherStrength > 0.04) {
+        skyUniforms.topColor.value.lerp(overcastTop, weatherStrength * 0.45);
+        skyUniforms.bottomColor.value.lerp(overcastBot, weatherStrength * 0.45);
+        weatherPoints.visible = true;
+        weatherPoints.position.set(px, py - 4, pz);
+        weatherMat.color.set(isSnow ? '#f8fafc' : '#93c5fd');
+        weatherMat.size = isSnow ? 0.34 : 0.22;
+        weatherMat.opacity = weatherStrength * (isSnow ? 0.85 : 0.65);
+        const fallSpeed = isSnow ? 3.2 : 16.5;
+        const drift = isSnow ? 1.1 : 0.4;
+        const posAttr = weatherGeo.attributes.position;
+        for (let i = 0; i < weatherCount; i++) {
+          let y = posAttr.array[i * 3 + 1] - fallSpeed * wVel[i] * dt;
+          let x = posAttr.array[i * 3] + Math.sin(worldTime * 80 + i) * drift * dt;
+          if (y < 0) {
+            y = 20 + Math.random() * 4;
+            x = (Math.random() - 0.5) * 34;
+            posAttr.array[i * 3 + 2] = (Math.random() - 0.5) * 34;
+          }
+          posAttr.array[i * 3] = x;
+          posAttr.array[i * 3 + 1] = y;
+        }
+        posAttr.needsUpdate = true;
+      } else {
+        weatherPoints.visible = false;
+      }
+
       if (cloudGroup.visible) {
         for (const c of clouds) {
           c.ox += c.speed * dt;
@@ -127,6 +188,9 @@ export function createSkySystem(scene) {
     },
     setCloudsVisible(v) {
       cloudGroup.visible = Boolean(v);
+    },
+    getWeather() {
+      return weatherActive ? 'precip' : 'clear';
     },
   };
 }
