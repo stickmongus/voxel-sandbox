@@ -1,7 +1,8 @@
-// --- Procedural 16x16 Pixel Art Texture Atlas (v19: Building & Functional Survival Blocks) ---
+// --- Procedural 16x16 Pixel Art Texture Atlas (v13: Multi-face + Vegetation + Creeper) ---
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 8;
 
+// 32 tiles (128x64 power-of-two atlas)
 export const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'deepslate', 'coal', 'iron', 'diamond',
   'log_side', 'log_top', 'birch_side', 'birch_top', 'leaves', 'snow_leaves', 'plank', 'sand',
@@ -12,6 +13,8 @@ export const TILE_NAMES = [
   'acacia_log_side', 'acacia_log_top', 'acacia_leaves', 'jungle_log_side', 'jungle_leaves', 'sandstone',
   'stone_bricks', 'clay', 'bricks', 'bookshelf', 'glowstone',
   'pumpkin_side', 'pumpkin_top', 'jack_front', 'ladder', 'door',
+  'farmland_top', 'farmland_side', 'wheat_0', 'wheat_1', 'wheat_2', 'gravel',
+  'wood_slab_icon', 'stone_slab_icon', 'wood_stairs_icon', 'stone_stairs_icon',
 ];
 
 function drawTile16(ctx, ox, oy, tileName) {
@@ -194,6 +197,7 @@ function drawTile16(ctx, ox, oy, tileName) {
       for (let x = 0; x < 16; x += 2) px(x, 0, 1, 16, '#b91c1c');
       px(0, 5, 16, 6, '#f8fafc');
       px(0, 5, 16, 1, '#cbd5e1'); px(0, 10, 16, 1, '#cbd5e1');
+      // Pixel 'T N T'
       px(1, 6, 3, 1, '#0f172a'); px(2, 7, 1, 3, '#0f172a');
       px(6, 6, 1, 4, '#0f172a'); px(7, 7, 1, 1, '#0f172a'); px(8, 8, 1, 1, '#0f172a'); px(9, 6, 1, 4, '#0f172a');
       px(12, 6, 3, 1, '#0f172a'); px(13, 7, 1, 3, '#0f172a');
@@ -334,6 +338,80 @@ function drawTile16(ctx, ox, oy, tileName) {
       px(3, 9, 10, 5, '#8c5f30');
       px(12, 8, 2, 2, '#facc15');
       break;
+    case 'farmland_top':
+      noiseDots('#5a381b', '#422710', '#6e4520', 6);
+      for (let y = 2; y < 16; y += 4) {
+        px(0, y, 16, 1, '#3b220d');
+        px(0, y + 1, 16, 1, '#704724');
+      }
+      break;
+    case 'farmland_side':
+      noiseDots('#8b5a2b', '#6e4520', '#9e6b3b', 7);
+      px(0, 0, 16, 3, '#5a381b');
+      px(0, 3, 16, 1, '#3b220d');
+      break;
+    case 'wheat_0':
+      ctx.clearRect(ox, oy, 16, 16);
+      for (const x of [3, 7, 11, 14]) {
+        px(x, 12, 1, 4, '#65a30d');
+        px(x - 1, 13, 1, 2, '#4d7c0f');
+      }
+      break;
+    case 'wheat_1':
+      ctx.clearRect(ox, oy, 16, 16);
+      for (const x of [2, 6, 10, 13]) {
+        px(x, 7, 2, 9, '#84cc16');
+        px(x, 6, 2, 2, '#eab308');
+        px(x + 1, 9, 1, 7, '#65a30d');
+      }
+      break;
+    case 'wheat_2':
+      ctx.clearRect(ox, oy, 16, 16);
+      for (const x of [2, 6, 10, 13]) {
+        px(x, 3, 2, 13, '#eab308');
+        px(x, 2, 2, 4, '#fef08a');
+        px(x + 1, 5, 1, 11, '#ca8a04');
+      }
+      break;
+    case 'gravel':
+      noiseDots('#8a8680', '#64605b', '#b0aba4', 5);
+      for (const [gx, gy, c] of [[2,3,'#57534e'],[7,2,'#a8a29e'],[11,5,'#57534e'],[4,9,'#d6d3d1'],[9,11,'#57534e'],[13,12,'#a8a29e']]) {
+        px(gx, gy, 2, 2, c);
+      }
+      break;
+    case 'wood_slab_icon':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(0, 8, 16, 8, '#c4935a');
+      px(0, 8, 16, 1, '#d8ab74');
+      px(0, 12, 16, 1, '#9e703c');
+      px(0, 15, 16, 1, '#784c24');
+      break;
+    case 'stone_slab_icon':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(0, 8, 16, 8, '#7a8392');
+      px(0, 8, 16, 1, '#94a3b8');
+      px(0, 12, 16, 1, '#475569');
+      px(7, 8, 1, 4, '#475569');
+      px(3, 12, 1, 4, '#475569');
+      break;
+    case 'wood_stairs_icon':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(0, 8, 16, 8, '#c4935a');
+      px(8, 0, 8, 8, '#c4935a');
+      px(8, 0, 8, 1, '#d8ab74');
+      px(0, 8, 8, 1, '#d8ab74');
+      px(0, 12, 16, 1, '#9e703c');
+      px(8, 4, 8, 1, '#9e703c');
+      break;
+    case 'stone_stairs_icon':
+      ctx.clearRect(ox, oy, 16, 16);
+      px(0, 8, 16, 8, '#7a8392');
+      px(8, 0, 8, 8, '#7a8392');
+      px(8, 0, 8, 1, '#94a3b8');
+      px(0, 8, 8, 1, '#94a3b8');
+      px(0, 12, 16, 1, '#475569');
+      px(8, 4, 8, 1, '#475569');
+      break;
     case 'flower':
       ctx.clearRect(ox, oy, 16, 16);
       px(7, 8, 2, 8, '#2e7d32');
@@ -383,6 +461,10 @@ const SWATCH_TILE_MAP = {
   bookshelf: 'bookshelf', glowstone: 'glowstone', pumpkin: 'pumpkin_side',
   jack_o_lantern: 'jack_front', ladder: 'ladder', fence: 'plank',
   door_closed: 'door', door_open: 'door',
+  gravel: 'gravel', farmland: 'farmland_side',
+  wheat_0: 'wheat_0', wheat_1: 'wheat_1', wheat_2: 'wheat_2',
+  wood_slab: 'wood_slab_icon', stone_slab: 'stone_slab_icon',
+  wood_stairs: 'wood_stairs_icon', stone_stairs: 'stone_stairs_icon',
 };
 
 export function createBlockTexture(id) {
@@ -472,6 +554,7 @@ export function createMobMesh(kind) {
     const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); rEye.position.set(0.14, 1.0, -0.92);
     g.add(body, patch, head, lEye, rEye);
   }
+  // Enable shadow casting & attach overhead 3D HP bar (v15)
   g.traverse((ch) => {
     if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; }
   });
@@ -494,7 +577,7 @@ export function createMobMesh(kind) {
 }
 
 
-// --- 16x16 Pixel-Art Item Icons ---
+// --- 16x16 Pixel-Art Item Icons (Replaces Emojis Everywhere in v14) ---
 export function createItemIcon(id, def = {}) {
   const c = document.createElement('canvas');
   c.width = 16;
@@ -521,10 +604,12 @@ export function createItemIcon(id, def = {}) {
   const pal = tierPalettes[tierKey];
 
   if (def.toolType === 'pick') {
+    // Diagonal wooden handle
     for (let i = 0; i < 9; i++) {
       dot(2 + i, 13 - i, '#7c4d25');
       dot(3 + i, 13 - i, '#a16207');
     }
+    // Curved pickaxe head
     const head = [
       [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2],
       [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3],
@@ -538,9 +623,12 @@ export function createItemIcon(id, def = {}) {
     for (const [x, y] of [[5,2],[6,2],[7,2],[8,2],[9,2],[10,2],[11,3],[12,4],[13,5],[13,6]]) dot(x, y, pal.hi);
     for (const [x, y] of [[4,3],[10,4],[11,5],[12,7],[13,9]]) dot(x, y, pal.out);
   } else if (def.toolType === 'sword') {
+    // Handle & pommel
     px(2, 12, 2, 2, '#5c3a1d');
     dot(4, 11, '#854d0e'); dot(5, 10, '#854d0e');
+    // Crossguard
     dot(3, 8, '#78350f'); dot(4, 9, '#a16207'); dot(5, 9, '#d97706'); dot(6, 10, '#a16207'); dot(7, 11, '#78350f');
+    // Diagonal blade
     for (let i = 0; i < 8; i++) {
       dot(6 + i, 9 - i, pal.lo);
       dot(6 + i, 8 - i, pal.mid);
@@ -571,12 +659,15 @@ export function createItemIcon(id, def = {}) {
       px(5, 5, 6, 2, '#475569');
     }
   } else if (def.kind === 'armor') {
+    // Chestplate silhouette
     px(3, 2, 3, 3, pal.mid); px(10, 2, 3, 3, pal.mid);
     px(2, 3, 12, 4, pal.mid);
     px(4, 5, 8, 9, pal.mid);
+    // Highlights & shading
     px(3, 2, 3, 1, pal.hi); px(10, 2, 3, 1, pal.hi);
     px(5, 5, 6, 2, pal.hi);
     px(4, 12, 8, 2, pal.lo);
+    px(6, 3, 4, 2, 'rgba(0,0,0,0)'); // neck cutout
     ctx.clearRect(6, 2, 4, 3);
     px(7, 7, 2, 4, pal.out);
     px(4, 5, 1, 9, pal.out); px(11, 5, 1, 9, pal.out);
@@ -644,6 +735,34 @@ export function createItemIcon(id, def = {}) {
     px(5, 4, 6, 8, '#64748b');
     px(3, 8, 10, 4, '#334155');
     for (const [x, y, col] of [[5,5,'#94a3b8'],[8,6,'#cbd5e1'],[6,8,'#1e293b'],[10,9,'#94a3b8'],[7,10,'#0f172a']]) dot(x, y, col);
+  } else if (def.toolType === 'hoe') {
+    for (let i = 0; i < 9; i++) {
+      dot(2 + i, 13 - i, '#7c4d25');
+      dot(3 + i, 13 - i, '#a16207');
+    }
+    for (const [x, y] of [[6,2],[7,2],[8,2],[9,2],[10,2],[11,2],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],[11,3],[12,3],[11,4],[12,4]]) dot(x, y, pal.mid);
+    for (const [x, y] of [[6,2],[7,2],[8,2],[9,2],[10,2],[11,2]]) dot(x, y, pal.hi);
+    for (const [x, y] of [[5,3],[12,4]]) dot(x, y, pal.out);
+  } else if (id === 'wheat_seeds') {
+    for (const [x, y, c] of [[4,9,'#65a30d'],[5,8,'#84cc16'],[8,10,'#4d7c0f'],[9,9,'#84cc16'],[11,7,'#65a30d'],[7,6,'#a3e635'],[6,11,'#4d7c0f'],[10,11,'#65a30d']]) {
+      px(x, y, 2, 2, c);
+    }
+  } else if (id === 'wheat') {
+    for (let i = 0; i < 9; i++) {
+      dot(3 + i, 12 - i, '#ca8a04');
+      dot(4 + i, 12 - i, '#eab308');
+      dot(3 + i, 11 - i, '#fef08a');
+    }
+    px(9, 2, 4, 4, '#facc15');
+    px(10, 3, 2, 2, '#fef08a');
+    px(5, 9, 3, 2, '#a16207');
+  } else if (id === 'bread') {
+    px(3, 6, 10, 6, '#b45309');
+    px(4, 5, 8, 6, '#d97706');
+    px(5, 6, 6, 3, '#f59e0b');
+    px(5, 6, 2, 1, '#fef08a');
+    px(9, 7, 2, 1, '#fef08a');
+    px(3, 11, 10, 1, '#78350f');
   } else if (id === 'bonemeal') {
     px(4, 6, 8, 6, '#e2e8f0');
     px(5, 4, 6, 8, '#f8fafc');
@@ -661,7 +780,7 @@ export function createItemIcon(id, def = {}) {
 }
 
 
-// --- 16x16 Pixel-Art HUD Status Icons ---
+// --- 16x16 Pixel-Art HUD Status Icons (Replaces Heart/Hunger/Armor/Oxygen/Time Emojis in v15) ---
 export function createHudIcons() {
   const make = (drawFn) => {
     const c = document.createElement('canvas');
