@@ -47,6 +47,15 @@ export const BLOCK_DEFS = {
   fence:         { name: '울타리', base: '#c4935a', accent: '#8c5f30', hardness: 0.75, drop: 'fence', solid: true, mat: 'wood', tiles: [14, 14, 14, 14] },
   door_closed:   { name: '나무 문', base: '#a87542', accent: '#6b4423', hardness: 0.8, drop: 'door_closed', solid: true, mat: 'wood', tiles: [53, 53, 53, 53] },
   door_open:     { name: '열린 나무 문', base: '#a87542', accent: '#6b4423', hardness: 0.8, drop: 'door_closed', solid: false, mat: 'wood', tiles: [53, 53, 53, 53] },
+  gravel:        { name: '자갈', base: '#8a8680', accent: '#6b6762', hardness: 0.45, gravity: true, drop: 'gravel', solid: true, mat: 'dirt', tiles: [59, 59, 59, 59] },
+  farmland:      { name: '경작지', base: '#5a381b', accent: '#422710', hardness: 0.45, drop: 'dirt', solid: true, mat: 'dirt', tiles: [54, 2, 55, 55] },
+  wheat_0:       { name: '밀 새싹', base: '#65a30d', accent: '#4d7c0f', hardness: 0.08, drop: 'wheat_seeds', solid: false, cross: true, mat: 'dirt', tiles: [56, 56, 56, 56] },
+  wheat_1:       { name: '자라는 밀', base: '#a3a826', accent: '#848a1c', hardness: 0.08, drop: 'wheat_seeds', solid: false, cross: true, mat: 'dirt', tiles: [57, 57, 57, 57] },
+  wheat_2:       { name: '익은 밀', base: '#eab308', accent: '#ca8a04', hardness: 0.08, drop: 'wheat', solid: false, cross: true, mat: 'dirt', tiles: [58, 58, 58, 58] },
+  wood_slab:     { name: '나무 반블럭', base: '#c4935a', accent: '#9e703c', hardness: 0.65, drop: 'wood_slab', solid: true, slab: true, mat: 'wood', tiles: [14, 14, 14, 14] },
+  stone_slab:    { name: '석재 반블럭', base: '#7a8392', accent: '#565f6d', hardness: 1.4, pickaxe: true, drop: 'stone_slab', solid: true, slab: true, mat: 'stone', tiles: [44, 44, 44, 44] },
+  wood_stairs:   { name: '나무 계단', base: '#c4935a', accent: '#9e703c', hardness: 0.7, drop: 'wood_stairs', solid: true, stairs: true, mat: 'wood', tiles: [14, 14, 14, 14] },
+  stone_stairs:  { name: '석재 계단', base: '#7a8392', accent: '#565f6d', hardness: 1.5, pickaxe: true, drop: 'stone_stairs', solid: true, stairs: true, mat: 'stone', tiles: [44, 44, 44, 44] },
 };
 
 export const BLOCK_KEYS = Object.keys(BLOCK_DEFS);
@@ -72,6 +81,15 @@ export const DOOR_CLOSED_ID = BLOCK_ID.door_closed;
 export const DOOR_OPEN_ID = BLOCK_ID.door_open;
 export const GLOWSTONE_ID = BLOCK_ID.glowstone;
 export const JACK_ID = BLOCK_ID.jack_o_lantern;
+export const GRAVEL_ID = BLOCK_ID.gravel;
+export const FARMLAND_ID = BLOCK_ID.farmland;
+export const WHEAT0_ID = BLOCK_ID.wheat_0;
+export const WHEAT1_ID = BLOCK_ID.wheat_1;
+export const WHEAT2_ID = BLOCK_ID.wheat_2;
+export const WOOD_SLAB_ID = BLOCK_ID.wood_slab;
+export const STONE_SLAB_ID = BLOCK_ID.stone_slab;
+export const WOOD_STAIRS_ID = BLOCK_ID.wood_stairs;
+export const STONE_STAIRS_ID = BLOCK_ID.stone_stairs;
 
 export const ITEM_DEFS = {
   dirt:        { name: '흙', kind: 'block', block: 'dirt' },
@@ -91,6 +109,11 @@ export const ITEM_DEFS = {
   ladder:         { name: '사다리', kind: 'block', block: 'ladder' },
   fence:          { name: '울타리', kind: 'block', block: 'fence' },
   door_closed:    { name: '나무 문', kind: 'block', block: 'door_closed' },
+  gravel:         { name: '자갈', kind: 'block', block: 'gravel' },
+  wood_slab:      { name: '나무 반블럭', kind: 'block', block: 'wood_slab' },
+  stone_slab:     { name: '석재 반블럭', kind: 'block', block: 'stone_slab' },
+  wood_stairs:    { name: '나무 계단', kind: 'block', block: 'wood_stairs' },
+  stone_stairs:   { name: '석재 계단', kind: 'block', block: 'stone_stairs' },
   plank:       { name: '판자', kind: 'block', block: 'plank' },
   sand:        { name: '모래', kind: 'block', block: 'sand' },
   snow:        { name: '눈', kind: 'block', block: 'snow' },
@@ -129,6 +152,11 @@ export const ITEM_DEFS = {
   raw_meat:    { name: '생고기', kind: 'food', emoji: '🥩', hunger: 3, heal: 1 },
   cooked_meat: { name: '구운 고기', kind: 'food', emoji: '🍖', hunger: 8, heal: 6 },
   meat:        { name: '고기', kind: 'food', emoji: '🍖', hunger: 6, heal: 4 },
+  wheat_seeds: { name: '밀 씨앗', kind: 'mat', emoji: '🌱' },
+  wheat:       { name: '밀', kind: 'mat', emoji: '🌾' },
+  bread:       { name: '빵', kind: 'food', emoji: '🍞', hunger: 6, heal: 4 },
+  wood_hoe:    { name: '나무 호미', kind: 'tool', toolType: 'hoe', tierColor: '#b08968', emoji: '🪓', mineSpeed: 1.4, damage: 3, maxDur: 60 },
+  stone_hoe:   { name: '돌 호미', kind: 'tool', toolType: 'hoe', tierColor: '#94a3b8', emoji: '🪓', mineSpeed: 1.8, damage: 4, maxDur: 130 },
 };
 
 export const RECIPES = [
@@ -163,6 +191,13 @@ export const RECIPES = [
   { out: 'ladder', count: 4, cost: { stick: 6 }, note: '광산·절벽 수직 오르내리기' },
   { out: 'fence', count: 4, cost: { plank: 4, stick: 2 }, note: '동물 농장 · 몹 진입 차단' },
   { out: 'door_closed', count: 2, cost: { plank: 6 }, note: '우클릭으로 여닫는 나무 문' },
+  { out: 'wood_slab', count: 6, cost: { plank: 3 }, note: '반 높이 지붕·바닥용 나무 반블럭' },
+  { out: 'stone_slab', count: 6, cost: { stone_bricks: 3 }, note: '반 높이 석재 반블럭' },
+  { out: 'wood_stairs', count: 4, cost: { plank: 6 }, note: '점프 없이 오르는 나무 계단' },
+  { out: 'stone_stairs', count: 4, cost: { stone_bricks: 6 }, note: '점프 없이 오르는 석재 계단' },
+  { out: 'wood_hoe', count: 1, cost: { plank: 2, stick: 2 }, note: '잔디·흙에 우클릭해 경작지 만들기' },
+  { out: 'stone_hoe', count: 1, cost: { stone: 2, stick: 2 }, note: '내구도 높은 돌 호미' },
+  { out: 'bread', count: 1, cost: { wheat: 3 }, note: '허기 +6 · 체력 +4 회복' },
 ];
 
 export const SMELT_RECIPES = [
@@ -329,10 +364,127 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16) return data[localIdx(lx, wy, lz)];
     return getWorldIdAt(wx, wy, wz);
   };
-  const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
-  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID;
+  const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID || id === WHEAT0_ID || id === WHEAT1_ID || id === WHEAT2_ID;
+  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID || id === WOOD_SLAB_ID || id === STONE_SLAB_ID || id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID;
+  const isLeafId = (id) => id === BLOCK_ID.leaves || id === BLOCK_ID.snow_leaves || id === BLOCK_ID.acacia_leaves || id === BLOCK_ID.jungle_leaves;
   const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
   const isOpaqueAt = (wx, wy, wz) => isOpaqueId(sampleId(wx, wy, wz));
+
+  // --- v20.0 Fast Voxel Skylight + Blocklight BFS Propagation ---
+  const skyLight = new Uint8Array(16 * MAX_Y * 16);
+  const blkLight = new Uint8Array(16 * MAX_Y * 16);
+  const q = new Int32Array(16 * MAX_Y * 16);
+  let qHead = 0, qTail = 0;
+
+  let maxSolidY = 0;
+  for (let lz = 0; lz < 16; lz++) {
+    for (let lx = 0; lx < 16; lx++) {
+      let s = 15;
+      for (let y = MAX_Y - 1; y >= 0; y--) {
+        const idx = localIdx(lx, y, lz);
+        const id = data[idx];
+        if (isOpaqueId(id)) {
+          if (y > maxSolidY) maxSolidY = y;
+          if (isLeafId(id)) { s = s > 3 ? s - 3 : 0; skyLight[idx] = s; }
+          else s = 0;
+        } else if (id === WATER_ID) {
+          if (y > maxSolidY) maxSolidY = y;
+          s = s > 2 ? s - 2 : 0;
+          skyLight[idx] = s;
+        } else {
+          skyLight[idx] = s;
+        }
+      }
+    }
+  }
+  // Enqueue only frontier cells (below maxSolidY) that actually border a darker non-opaque cell
+  const topScan = Math.min(MAX_Y - 1, maxSolidY + 1);
+  for (let y = 0; y <= topScan; y++) {
+    for (let lz = 0; lz < 16; lz++) {
+      for (let lx = 0; lx < 16; lx++) {
+        const idx = localIdx(lx, y, lz);
+        const curL = skyLight[idx];
+        if (curL <= 1) continue;
+        const need = curL - 1;
+        if (
+          (lx > 0 && skyLight[idx - 1] < need && !isOpaqueId(data[idx - 1])) ||
+          (lx < 15 && skyLight[idx + 1] < need && !isOpaqueId(data[idx + 1])) ||
+          (lz > 0 && skyLight[idx - 16] < need && !isOpaqueId(data[idx - 16])) ||
+          (lz < 15 && skyLight[idx + 16] < need && !isOpaqueId(data[idx + 16])) ||
+          (y > 0 && skyLight[idx - 256] < need && !isOpaqueId(data[idx - 256]))
+        ) {
+          q[qTail++] = idx;
+        }
+      }
+    }
+  }
+  const NDIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  while (qHead < qTail) {
+    const curIdx = q[qHead++];
+    const curL = skyLight[curIdx];
+    if (curL <= 1) continue;
+    const lx = curIdx & 15, lz = (curIdx >> 4) & 15, y = curIdx >> 8;
+    const nextL = curL - 1;
+    for (let d = 0; d < 6; d++) {
+      const nx = lx + NDIRS[d][0], ny = y + NDIRS[d][1], nz = lz + NDIRS[d][2];
+      if (nx < 0 || nx > 15 || nz < 0 || nz > 15 || ny < 0 || ny >= MAX_Y) continue;
+      const nIdx = localIdx(nx, ny, nz);
+      if (skyLight[nIdx] < nextL && !isOpaqueId(data[nIdx])) {
+        skyLight[nIdx] = nextL;
+        q[qTail++] = nIdx;
+      }
+    }
+  }
+
+  qHead = 0; qTail = 0;
+  for (let y = 0; y < MAX_Y; y++) {
+    for (let lz = 0; lz < 16; lz++) {
+      for (let lx = 0; lx < 16; lx++) {
+        const idx = localIdx(lx, y, lz);
+        const id = data[idx];
+        if (id === TORCH_ID || id === GLOWSTONE_ID || id === JACK_ID) {
+          blkLight[idx] = 15;
+          q[qTail++] = idx;
+        }
+      }
+    }
+  }
+  while (qHead < qTail) {
+    const curIdx = q[qHead++];
+    const curL = blkLight[curIdx];
+    if (curL <= 1) continue;
+    const lx = curIdx & 15, lz = (curIdx >> 4) & 15, y = curIdx >> 8;
+    const nextL = curL - 1;
+    for (let d = 0; d < 6; d++) {
+      const nx = lx + NDIRS[d][0], ny = y + NDIRS[d][1], nz = lz + NDIRS[d][2];
+      if (nx < 0 || nx > 15 || nz < 0 || nz > 15 || ny < 0 || ny >= MAX_Y) continue;
+      const nIdx = localIdx(nx, ny, nz);
+      if (blkLight[nIdx] < nextL && !isOpaqueId(data[nIdx])) {
+        blkLight[nIdx] = nextL;
+        q[qTail++] = nIdx;
+      }
+    }
+  }
+
+  const sampleLight = (wx, wy, wz) => {
+    if (wy >= MAX_Y) return [15, 0];
+    if (wy < 0) return [0, 0];
+    let lx = wx - x0, lz = wz - z0;
+    if (lx < 0) lx = 0; else if (lx > 15) lx = 15;
+    if (lz < 0) lz = 0; else if (lz > 15) lz = 15;
+    const idx = localIdx(lx, wy, lz);
+    return [skyLight[idx], blkLight[idx]];
+  };
+
+  const computeLightRGB = (sky, blk, shade, ao, isEmissive) => {
+    if (isEmissive) return [1.16, 1.10, 0.96];
+    const skyF = 0.24 + 0.76 * (sky / 15);
+    const blkF = blk / 15;
+    const r = Math.min(1.14, Math.max(skyF, blkF * 1.12)) * shade * ao;
+    const g = Math.min(1.08, Math.max(skyF, blkF * 0.96)) * shade * ao;
+    const b = Math.min(1.02, Math.max(skyF, blkF * 0.72)) * shade * ao;
+    return [r, g, b];
+  };
 
   const opPos = [], opNor = [], opUv = [], opTile = [], opCol = [], opIdx = [];
   const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
@@ -344,7 +496,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
   const tileDu = invCols - eps * 2;
   const tileDv = invRows - eps * 2;
 
-  const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch) => {
+  const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch, sky = 15, blk = 0) => {
     const col = tile & 7;
     const row = tile >> 3;
     const u0 = col * invCols + eps;
@@ -357,8 +509,8 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
       opNor.push(nx, ny, nz);
       opUv.push(uvs[i][0], uvs[i][1]);
       opTile.push(u0, vBot, tileDu, tileDv);
-      const l = isTorch ? 1.15 : shade * aos[i];
-      opCol.push(l, l, l);
+      const rgb = computeLightRGB(sky, blk, shade, aos[i], isTorch);
+      opCol.push(rgb[0], rgb[1], rgb[2]);
     }
     if (aos[0] + aos[2] > aos[1] + aos[3]) {
       opIdx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
@@ -382,6 +534,8 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
     const maskKey = new Array(sp.w * sp.h);
     const maskAos = new Array(sp.w * sp.h);
     const maskId = new Uint8Array(sp.w * sp.h);
+    const maskSky = new Uint8Array(sp.w * sp.h);
+    const maskBlk = new Uint8Array(sp.w * sp.h);
 
     for (let s = 0; s < sp.slices; s++) {
       maskKey.fill(null);
@@ -434,9 +588,13 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
               a3 = vertexAO(isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
             }
           }
+          const [fSky, fBlk] = sampleLight(wx + nx, y + ny, wz + nz);
+          maskSky[idx2] = fSky;
+          maskBlk[idx2] = fBlk;
           const uniformAO = a0 === a1 && a0 === a2 && a0 === a3;
           maskAos[idx2] = [a0, a1, a2, a3];
-          maskKey[idx2] = uniformAO ? (id * 100 + Math.round(a0 * 100)) : -(idx2 + 1);
+          const lightBucket = ((fSky >> 1) << 3) | (fBlk >> 1);
+          maskKey[idx2] = uniformAO ? (id * 10000 + lightBucket * 100 + Math.round(a0 * 100)) : -(idx2 + 1);
         }
       }
 
@@ -464,25 +622,26 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
           const tile = ID_TO_TILES[id][sp.slot];
           const aos = maskAos[idx2];
           const isTorch = id === TORCH_ID || id === GLOWSTONE_ID || id === JACK_ID;
+          const qSky = maskSky[idx2], qBlk = maskBlk[idx2];
 
           if (ny > 0) {
             const wx = x0 + i, wz = z0 + j, py = s + 0.5;
-            pushGreedyQuad([wx - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx - 0.5, py, wz - 0.5], 0, 1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx - 0.5, py, wz - 0.5], 0, 1, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (ny < 0) {
             const wx = x0 + i, wz = z0 + j, py = s - 0.5;
-            pushGreedyQuad([wx - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx - 0.5, py, wz + rh - 0.5], 0, -1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx - 0.5, py, wz + rh - 0.5], 0, -1, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (nx > 0) {
             const px = x0 + s + 0.5, wz = z0 + i, py = j;
-            pushGreedyQuad([px, py - 0.5, wz + rw - 0.5], [px, py - 0.5, wz - 0.5], [px, py + rh - 0.5, wz - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], 1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([px, py - 0.5, wz + rw - 0.5], [px, py - 0.5, wz - 0.5], [px, py + rh - 0.5, wz - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], 1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (nx < 0) {
             const px = x0 + s - 0.5, wz = z0 + i, py = j;
-            pushGreedyQuad([px, py - 0.5, wz - 0.5], [px, py - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz - 0.5], -1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([px, py - 0.5, wz - 0.5], [px, py - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz - 0.5], -1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (nz > 0) {
             const wx = x0 + i, py = j, pz = z0 + s + 0.5;
-            pushGreedyQuad([wx - 0.5, py - 0.5, pz], [wx + rw - 0.5, py - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], 0, 0, 1, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx - 0.5, py - 0.5, pz], [wx + rw - 0.5, py - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], 0, 0, 1, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else {
             const wx = x0 + i, py = j, pz = z0 + s - 0.5;
-            pushGreedyQuad([wx + rw - 0.5, py - 0.5, pz], [wx - 0.5, py - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], 0, 0, -1, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx + rw - 0.5, py - 0.5, pz], [wx - 0.5, py - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], 0, 0, -1, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           }
         }
       }
@@ -519,6 +678,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
         const wx = x0 + lx;
         const tile = ID_TO_TILES[id][0];
 
+        const cSky = skyLight[localIdx(lx, y, lz)], cBlk = blkLight[localIdx(lx, y, lz)];
         const pushSubBox = (bx0, by0, bz0, bx1, by1, bz1, tTop, tBot, tSide, tFront, boost = 1.0) => {
           const faces = [
             { pts: [[bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0]], n: [0, 1, 0], t: tTop, s: 1.0 },
@@ -529,7 +689,7 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
             { pts: [[bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0]], n: [0, 0, -1], t: tSide, s: 0.86 },
           ];
           for (const f of faces) {
-            pushGreedyQuad(f.pts[0], f.pts[1], f.pts[2], f.pts[3], f.n[0], f.n[1], f.n[2], 1, 1, f.t, [1, 1, 1, 1], f.s * boost, boost > 1.05);
+            pushGreedyQuad(f.pts[0], f.pts[1], f.pts[2], f.pts[3], f.n[0], f.n[1], f.n[2], 1, 1, f.t, [1, 1, 1, 1], f.s * boost, boost > 1.05, cSky, cBlk);
           }
         };
 
@@ -544,10 +704,33 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
           pushSubBox(wx - 0.44, y - 0.5, wz - 0.44, wx + 0.44, y + 0.38, wz + 0.44, 23, 23, 23, 22, 1.0);
           pushSubBox(wx - 0.08, y - 0.02, wz + 0.44, wx + 0.08, y + 0.14, wz + 0.50, 19, 19, 19, 19, 0.95);
         } else if (id === LADDER_ID) {
-          pushSubBox(wx - 0.42, y - 0.5, wz - 0.10, wx - 0.30, y + 0.5, wz + 0.10, 14, 14, 14, 14, 0.95);
-          pushSubBox(wx + 0.30, y - 0.5, wz - 0.10, wx + 0.42, y + 0.5, wz + 0.10, 14, 14, 14, 14, 0.95);
-          for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
-            pushSubBox(wx - 0.30, y + ry, wz - 0.06, wx + 0.30, y + ry + 0.08, wz + 0.06, 14, 14, 14, 14, 1.0);
+          // Auto-orient flush against adjacent solid wall (-Z, +Z, -X, +X)
+          const wallN = isOpaqueAt(wx, y, wz - 1);
+          const wallS = isOpaqueAt(wx, y, wz + 1);
+          const wallW = isOpaqueAt(wx - 1, y, wz);
+          const wallE = isOpaqueAt(wx + 1, y, wz);
+          if (wallN || wallS) {
+            const z0l = wallN ? wz - 0.49 : wz + 0.35;
+            const z1l = wallN ? wz - 0.35 : wz + 0.49;
+            pushSubBox(wx - 0.42, y - 0.5, z0l, wx - 0.30, y + 0.5, z1l, 14, 14, 14, 14, 0.95);
+            pushSubBox(wx + 0.30, y - 0.5, z0l, wx + 0.42, y + 0.5, z1l, 14, 14, 14, 14, 0.95);
+            for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
+              pushSubBox(wx - 0.30, y + ry, z0l + 0.02, wx + 0.30, y + ry + 0.08, z1l - 0.02, 14, 14, 14, 14, 1.0);
+            }
+          } else if (wallW || wallE) {
+            const x0l = wallW ? wx - 0.49 : wx + 0.35;
+            const x1l = wallW ? wx - 0.35 : wx + 0.49;
+            pushSubBox(x0l, y - 0.5, wz - 0.42, x1l, y + 0.5, wz - 0.30, 14, 14, 14, 14, 0.95);
+            pushSubBox(x0l, y - 0.5, wz + 0.30, x1l, y + 0.5, wz + 0.42, 14, 14, 14, 14, 0.95);
+            for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
+              pushSubBox(x0l + 0.02, y + ry, wz - 0.30, x1l - 0.02, y + ry + 0.08, wz + 0.30, 14, 14, 14, 14, 1.0);
+            }
+          } else {
+            pushSubBox(wx - 0.42, y - 0.5, wz - 0.08, wx - 0.30, y + 0.5, wz + 0.08, 14, 14, 14, 14, 0.95);
+            pushSubBox(wx + 0.30, y - 0.5, wz - 0.08, wx + 0.42, y + 0.5, wz + 0.08, 14, 14, 14, 14, 0.95);
+            for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
+              pushSubBox(wx - 0.30, y + ry, wz - 0.05, wx + 0.30, y + ry + 0.08, wz + 0.05, 14, 14, 14, 14, 1.0);
+            }
           }
         } else if (id === FENCE_ID) {
           pushSubBox(wx - 0.14, y - 0.5, wz - 0.14, wx + 0.14, y + 0.5, wz + 0.14, 14, 14, 14, 14, 1.0);
@@ -571,10 +754,30 @@ export function buildChunkGeometryArrays(data, cx, cz, getWorldIdAt) {
             pushSubBox(wx - 0.06, y - 0.18, wz - 0.5, wx + 0.06, y - 0.04, wz - 0.14, 14, 14, 14, 14, 0.95);
             pushSubBox(wx - 0.06, y + 0.16, wz - 0.5, wx + 0.06, y + 0.30, wz - 0.14, 14, 14, 14, 14, 0.95);
           }
-        } else if (id === DOOR_CLOSED_ID) {
-          pushSubBox(wx - 0.48, y - 0.5, wz - 0.10, wx + 0.48, y + 0.5, wz + 0.10, 14, 14, 53, 53, 1.0);
-        } else if (id === DOOR_OPEN_ID) {
-          pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx - 0.28, y + 0.5, wz + 0.48, 14, 14, 53, 53, 0.96);
+        } else if (id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID) {
+          // Auto-align door to doorway jambs (Z-jambs vs X-jambs)
+          const zJambs = (isOpaqueAt(wx, y, wz - 1) || isOpaqueAt(wx, y, wz + 1)) && !(isOpaqueAt(wx - 1, y, wz) && isOpaqueAt(wx + 1, y, wz));
+          if (id === DOOR_CLOSED_ID) {
+            if (zJambs) pushSubBox(wx - 0.10, y - 0.5, wz - 0.48, wx + 0.10, y + 0.5, wz + 0.48, 14, 14, 53, 53, 1.0);
+            else pushSubBox(wx - 0.48, y - 0.5, wz - 0.10, wx + 0.48, y + 0.5, wz + 0.10, 14, 14, 53, 53, 1.0);
+          } else {
+            if (zJambs) pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx + 0.48, y + 0.5, wz - 0.28, 14, 14, 53, 53, 0.96);
+            else pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx - 0.28, y + 0.5, wz + 0.48, 14, 14, 53, 53, 0.96);
+          }
+        } else if (id === WOOD_SLAB_ID || id === STONE_SLAB_ID) {
+          const st = id === WOOD_SLAB_ID ? 14 : 44;
+          pushSubBox(wx - 0.5, y - 0.5, wz - 0.5, wx + 0.5, y, wz + 0.5, st, st, st, st, 1.0);
+        } else if (id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID) {
+          const st = id === WOOD_STAIRS_ID ? 14 : 44;
+          pushSubBox(wx - 0.5, y - 0.5, wz - 0.5, wx + 0.5, y, wz + 0.5, st, st, st, st, 1.0);
+          const backN = isOpaqueAt(wx, y, wz - 1) || isOpaqueAt(wx, y + 1, wz - 1);
+          const backS = isOpaqueAt(wx, y, wz + 1) || isOpaqueAt(wx, y + 1, wz + 1);
+          const backW = isOpaqueAt(wx - 1, y, wz) || isOpaqueAt(wx - 1, y + 1, wz);
+          const backE = isOpaqueAt(wx + 1, y, wz) || isOpaqueAt(wx + 1, y + 1, wz);
+          if (backS && !backN) pushSubBox(wx - 0.5, y, wz, wx + 0.5, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
+          else if (backW && !backE) pushSubBox(wx - 0.5, y, wz - 0.5, wx, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
+          else if (backE && !backW) pushSubBox(wx, y, wz - 0.5, wx + 0.5, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
+          else pushSubBox(wx - 0.5, y, wz - 0.5, wx + 0.5, y + 0.5, wz, st, st, st, st, 1.0);
         } else if (id === WATER_ID) {
           const wy = sampleId(wx, y + 1, wz) === WATER_ID ? y + 0.5 : y + 0.38;
           if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
