@@ -126,6 +126,51 @@ self.onmessage = (e) => {
     }
   }
 
+  // Pre-plan surface structures & footprint flatness BEFORE vegetation so trees/cliffs never overlap structures (v19.4)
+  const scx = 8, scz = 8;
+  const centerH = heights[(scx + 1) * 18 + (scz + 1)];
+  const centerBiome = biomes[scx * 16 + scz];
+  const footprintRange = (rx, rz) => {
+    let minH = 999, maxH = -999;
+    for (let dx = -rx; dx <= rx; dx++) {
+      for (let dz = -rz; dz <= rz; dz++) {
+        const hh = heights[(scx + dx + 1) * 18 + (scz + dz + 1)];
+        if (hh < minH) minH = hh;
+        if (hh > maxH) maxH = hh;
+      }
+    }
+    return { minH, maxH };
+  };
+
+  let plannedStruct = null; // 'cabin' | 'pyramid' | 'shipwreck'
+  let structPad = 0;
+  const structRoll = hash2(cx, cz, seed + 4444);
+  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && structRoll < 0.085 && centerH > SEA_LEVEL + 1 && centerH < MAX_Y - 12) {
+    if (centerBiome === 'plains' || centerBiome === 'forest') {
+      const { minH, maxH } = footprintRange(3, 3);
+      if (minH >= SEA_LEVEL + 1 && maxH - minH <= 4) {
+        plannedStruct = 'cabin';
+        structPad = 5;
+      }
+    } else if (centerBiome === 'desert') {
+      const { minH, maxH } = footprintRange(5, 5);
+      if (minH >= SEA_LEVEL + 1 && maxH - minH <= 5) {
+        plannedStruct = 'pyramid';
+        structPad = 6;
+      }
+    }
+  }
+  const shipRoll = hash2(cx + 71, cz - 53, seed + 6666);
+  if (!plannedStruct && (Math.abs(cx) > 0 || Math.abs(cz) > 0) && shipRoll < 0.065) {
+    if (centerH >= SEA_LEVEL - 4 && centerH <= SEA_LEVEL + 1) {
+      const { maxH } = footprintRange(4, 3);
+      if (maxH <= SEA_LEVEL + 2) {
+        plannedStruct = 'shipwreck';
+        structPad = 5;
+      }
+    }
+  }
+
   for (let lx = 0; lx < CHUNK_SIZE; lx++) {
     const wx = x0 + lx;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
@@ -176,7 +221,8 @@ self.onmessage = (e) => {
         for (let wy = h + 1; wy <= SEA_LEVEL; wy++) data[localIdx(lx, wy, lz)] = ID.water;
       }
 
-      if (!openCaveTop && data[localIdx(lx, h, lz)] !== 0 && h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
+      const nearStruct = plannedStruct && Math.abs(lx - scx) <= structPad && Math.abs(lz - scz) <= structPad;
+      if (!nearStruct && !openCaveTop && data[localIdx(lx, h, lz)] !== 0 && h > SEA_LEVEL + 1 && !rockySurface && h + 1 < MAX_Y) {
         const r = hash2(wx, wz, seed + 999);
         let placedTree = false;
         if (lx >= 2 && lx <= CHUNK_SIZE - 3 && lz >= 2 && lz <= CHUNK_SIZE - 3 && slope <= 1 && (Math.abs(wx) > 3 || Math.abs(wz) > 3)) {
@@ -287,188 +333,199 @@ self.onmessage = (e) => {
     }
   }
 
-  const structRoll = hash2(cx, cz, seed + 4444);
-  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && structRoll < 0.065) {
-    const scx = 8, scz = 8;
-    const baseH = heights[(scx + 1) * 18 + (scz + 1)];
-    const centerBiome = biomes[scx * 16 + scz];
-    if (baseH > SEA_LEVEL + 1 && baseH < MAX_Y - 8) {
-      if (centerBiome === 'plains' || centerBiome === 'forest') {
-        for (let dx = -2; dx <= 2; dx++) {
-          for (let dz = -2; dz <= 2; dz++) {
-            const lx = scx + dx, lz = scz + dz;
-            for (let y = Math.max(1, baseH - 6); y < baseH; y++) {
-              if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.cobble;
-            }
-            data[localIdx(lx, baseH, lz)] = ID.plank;
-            for (let cy = baseH + 5; cy <= Math.min(MAX_Y - 1, baseH + 10); cy++) data[localIdx(lx, cy, lz)] = 0;
-            for (let dy = 1; dy <= 3; dy++) {
-              const isEdge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
-              const isCorner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
-              const isDoor = dz === 2 && dx === 0 && dy <= 2;
-              const isWindow = dy === 2 && ((Math.abs(dx) === 2 && dz === 0) || (dz === -2 && dx === 0));
-              let bid = 0;
-              if (isDoor) bid = 0;
-              else if (isWindow) bid = ID.glass;
-              else if (isCorner) bid = ID.log;
-              else if (isEdge) bid = ID.plank;
-              data[localIdx(lx, baseH + dy, lz)] = bid;
-            }
-            data[localIdx(lx, baseH + 4, lz)] = ID.log;
+  if (plannedStruct === 'cabin') {
+    const baseH = centerH;
+    // Grade 1-block apron around cabin & clear any hill/overhang above
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        const lx = scx + dx, lz = scz + dz;
+        const isApron = Math.abs(dx) === 3 || Math.abs(dz) === 3;
+        for (let cy = baseH + 1; cy < MAX_Y; cy++) data[localIdx(lx, cy, lz)] = 0;
+        if (isApron) {
+          for (let y = Math.max(1, baseH - 4); y < baseH; y++) {
+            if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.dirt;
           }
+          data[localIdx(lx, baseH, lz)] = ID.grass;
         }
-        data[localIdx(scx, baseH + 1, scz - 1)] = ID.chest;
-        data[localIdx(scx + 1, baseH + 1, scz - 1)] = ID.furnace;
-        data[localIdx(scx - 1, baseH + 2, scz - 1)] = ID.torch;
-        structureTorches.push(`${x0 + scx - 1},${baseH + 2},${z0 + scz - 1}`);
-        structureChests.push({
-          key: `${x0 + scx},${baseH + 1},${z0 + scz - 1}`,
-          loot: [
-            { id: 'apple', count: 4 },
-            { id: 'iron_ingot', count: 3 },
-            { id: 'coal', count: 6 },
-            { id: 'torch', count: 8 },
-          ],
-        });
-      } else if (centerBiome === 'desert') {
-        // Expanded 9x9 Sandstone Desert Pyramid with inner chamber, torches & hidden TNT trap
-        for (let dx = -4; dx <= 4; dx++) {
-          for (let dz = -4; dz <= 4; dz++) {
-            const lx = scx + dx, lz = scz + dz;
-            for (let y = Math.max(1, baseH - 6); y <= baseH; y++) {
-              if (y >= baseH - 2 || data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) {
-                data[localIdx(lx, y, lz)] = ID.sandstone;
-              }
-            }
-            for (let cy = baseH + 6; cy <= Math.min(MAX_Y - 1, baseH + 10); cy++) data[localIdx(lx, cy, lz)] = 0;
-            const ring = Math.max(Math.abs(dx), Math.abs(dz));
-            for (let dy = 1; dy <= 5; dy++) {
-              let bid = 0;
-              const isEntrance = dz >= 2 && Math.abs(dx) === 0 && dy <= 2;
-              if (!isEntrance) {
-                if (dy === 1 && ring === 4) bid = ID.sandstone;
-                else if (dy === 2 && ring === 3) bid = ID.sandstone;
-                else if (dy === 3 && ring === 2) bid = ID.sandstone;
-                else if (dy === 4 && ring === 1) bid = ID.sandstone;
-                else if (dy === 5 && ring === 0) bid = ID.torch;
-              }
-              data[localIdx(lx, baseH + dy, lz)] = bid;
-            }
-          }
-        }
-        // Corner pillars & interior torches
-        for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
-          data[localIdx(scx + px, baseH + 1, scz + pz)] = ID.sandstone;
-          data[localIdx(scx + px, baseH + 2, scz + pz)] = ID.torch;
-          structureTorches.push(`${x0 + scx + px},${baseH + 2},${z0 + scz + pz}`);
-        }
-        // Hidden TNT beneath center floor
-        if (baseH >= 4) {
-          data[localIdx(scx, baseH - 1, scz)] = ID.tnt;
-          data[localIdx(scx + 1, baseH - 1, scz)] = ID.tnt;
-        }
-        data[localIdx(scx, baseH + 1, scz)] = ID.chest;
-        structureTorches.push(`${x0 + scx},${baseH + 5},${z0 + scz}`);
-        structureChests.push({
-          key: `${x0 + scx},${baseH + 1},${z0 + scz}`,
-          loot: [
-            { id: 'diamond', count: 2 },
-            { id: 'iron_ingot', count: 5 },
-            { id: 'arrow', count: 12 },
-            { id: 'cooked_meat', count: 3 },
-          ],
-        });
       }
     }
-  }
-
-  // Coastal / Shallow-Ocean Shipwreck (v18)
-  const shipRoll = hash2(cx + 71, cz - 53, seed + 6666);
-  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && shipRoll < 0.055) {
-    const scx = 8, scz = 8;
-    const baseH = heights[(scx + 1) * 18 + (scz + 1)];
-    if (baseH >= SEA_LEVEL - 4 && baseH <= SEA_LEVEL + 1) {
-      const deckY = Math.max(baseH + 1, SEA_LEVEL - 1);
-      for (let dx = -4; dx <= 4; dx++) {
-        const halfW = Math.abs(dx) >= 4 ? 0 : Math.abs(dx) >= 3 ? 1 : 2;
-        for (let dz = -halfW; dz <= halfW; dz++) {
-          const lx = scx + dx, lz = scz + dz;
-          const isRim = Math.abs(dz) === halfW || Math.abs(dx) === 4;
-          data[localIdx(lx, deckY - 1, lz)] = ID.log;
-          data[localIdx(lx, deckY, lz)] = isRim ? ID.log : ID.plank;
-          data[localIdx(lx, deckY + 1, lz)] = isRim ? ID.plank : 0;
-          data[localIdx(lx, deckY + 2, lz)] = 0;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const lx = scx + dx, lz = scz + dz;
+        for (let y = Math.max(1, baseH - 6); y < baseH; y++) {
+          if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.cobble;
+        }
+        data[localIdx(lx, baseH, lz)] = ID.plank;
+        for (let dy = 1; dy <= 3; dy++) {
+          const isEdge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+          const isCorner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
+          const isDoor = dz === 2 && dx === 0 && dy <= 2;
+          const isWindow = dy === 2 && ((Math.abs(dx) === 2 && dz === 0) || (dz === -2 && dx === 0));
+          let bid = 0;
+          if (isDoor) bid = dy === 1 ? ID.door_closed : 0;
+          else if (isWindow) bid = ID.glass;
+          else if (isCorner) bid = ID.log;
+          else if (isEdge) bid = ID.plank;
+          data[localIdx(lx, baseH + dy, lz)] = bid;
+        }
+        data[localIdx(lx, baseH + 4, lz)] = ID.log;
+      }
+    }
+    data[localIdx(scx, baseH + 1, scz - 1)] = ID.chest;
+    data[localIdx(scx + 1, baseH + 1, scz - 1)] = ID.furnace;
+    data[localIdx(scx - 1, baseH + 2, scz - 1)] = ID.torch;
+    structureTorches.push(`${x0 + scx - 1},${baseH + 2},${z0 + scz - 1}`);
+    structureChests.push({
+      key: `${x0 + scx},${baseH + 1},${z0 + scz - 1}`,
+      loot: [
+        { id: 'apple', count: 4 },
+        { id: 'iron_ingot', count: 3 },
+        { id: 'coal', count: 6 },
+        { id: 'torch', count: 8 },
+      ],
+    });
+  } else if (plannedStruct === 'pyramid') {
+    const baseH = centerH;
+    // Grade 1-block sand apron & clear all terrain above pyramid footprint
+    for (let dx = -5; dx <= 5; dx++) {
+      for (let dz = -5; dz <= 5; dz++) {
+        const lx = scx + dx, lz = scz + dz;
+        const isApron = Math.abs(dx) === 5 || Math.abs(dz) === 5;
+        for (let cy = baseH + 1; cy < MAX_Y; cy++) data[localIdx(lx, cy, lz)] = 0;
+        if (isApron) {
+          for (let y = Math.max(1, baseH - 4); y < baseH; y++) {
+            if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.sandstone;
+          }
+          data[localIdx(lx, baseH, lz)] = ID.sand;
         }
       }
-      // Mast & tattered sail
-      for (let dy = 1; dy <= 6 && deckY + dy < MAX_Y; dy++) {
-        data[localIdx(scx, deckY + dy, scz)] = ID.log;
-      }
-      if (deckY + 5 < MAX_Y) {
-        data[localIdx(scx, deckY + 4, scz - 1)] = ID.snow;
-        data[localIdx(scx, deckY + 4, scz + 1)] = ID.snow;
-        data[localIdx(scx, deckY + 5, scz - 1)] = ID.snow;
-      }
-      data[localIdx(scx - 2, deckY + 1, scz)] = ID.chest;
-      data[localIdx(scx + 2, deckY + 2, scz)] = ID.torch;
-      structureTorches.push(`${x0 + scx + 2},${deckY + 2},${z0 + scz}`);
-      structureChests.push({
-        key: `${x0 + scx - 2},${deckY + 1},${z0 + scz}`,
-        loot: [
-          { id: 'iron_ingot', count: 4 },
-          { id: 'diamond', count: 1 },
-          { id: 'bucket', count: 1 },
-          { id: 'arrow', count: 8 },
-          { id: 'apple', count: 4 },
-        ],
-      });
     }
+    // Expanded 9x9 Sandstone Desert Pyramid with inner chamber, torches & hidden TNT trap
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        const lx = scx + dx, lz = scz + dz;
+        for (let y = Math.max(1, baseH - 6); y <= baseH; y++) {
+          if (y >= baseH - 2 || data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) {
+            data[localIdx(lx, y, lz)] = ID.sandstone;
+          }
+        }
+        const ring = Math.max(Math.abs(dx), Math.abs(dz));
+        for (let dy = 1; dy <= 5; dy++) {
+          let bid = 0;
+          const isEntrance = dz >= 2 && Math.abs(dx) === 0 && dy <= 2;
+          if (!isEntrance) {
+            if (dy === 1 && ring === 4) bid = ID.sandstone;
+            else if (dy === 2 && ring === 3) bid = ID.sandstone;
+            else if (dy === 3 && ring === 2) bid = ID.sandstone;
+            else if (dy === 4 && ring === 1) bid = ID.sandstone;
+            else if (dy === 5 && ring === 0) bid = ID.torch;
+          }
+          data[localIdx(lx, baseH + dy, lz)] = bid;
+        }
+      }
+    }
+    for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+      data[localIdx(scx + px, baseH + 1, scz + pz)] = ID.sandstone;
+      data[localIdx(scx + px, baseH + 2, scz + pz)] = ID.torch;
+      structureTorches.push(`${x0 + scx + px},${baseH + 2},${z0 + scz + pz}`);
+    }
+    if (baseH >= 4) {
+      data[localIdx(scx, baseH - 1, scz)] = ID.tnt;
+      data[localIdx(scx + 1, baseH - 1, scz)] = ID.tnt;
+    }
+    data[localIdx(scx, baseH + 1, scz)] = ID.chest;
+    structureTorches.push(`${x0 + scx},${baseH + 5},${z0 + scz}`);
+    structureChests.push({
+      key: `${x0 + scx},${baseH + 1},${z0 + scz}`,
+      loot: [
+        { id: 'diamond', count: 2 },
+        { id: 'iron_ingot', count: 5 },
+        { id: 'arrow', count: 12 },
+        { id: 'cooked_meat', count: 3 },
+      ],
+    });
+  } else if (plannedStruct === 'shipwreck') {
+    const baseH = centerH;
+    const deckY = Math.max(baseH + 1, SEA_LEVEL - 1);
+    for (let dx = -4; dx <= 4; dx++) {
+      const halfW = Math.abs(dx) >= 4 ? 0 : Math.abs(dx) >= 3 ? 1 : 2;
+      for (let dz = -halfW; dz <= halfW; dz++) {
+        const lx = scx + dx, lz = scz + dz;
+        for (let cy = deckY + 1; cy <= Math.min(MAX_Y - 1, deckY + 8); cy++) data[localIdx(lx, cy, lz)] = 0;
+        const isRim = Math.abs(dz) === halfW || Math.abs(dx) === 4;
+        data[localIdx(lx, deckY - 1, lz)] = ID.log;
+        data[localIdx(lx, deckY, lz)] = isRim ? ID.log : ID.plank;
+        data[localIdx(lx, deckY + 1, lz)] = isRim ? ID.plank : 0;
+      }
+    }
+    for (let dy = 1; dy <= 6 && deckY + dy < MAX_Y; dy++) {
+      data[localIdx(scx, deckY + dy, scz)] = ID.log;
+    }
+    if (deckY + 5 < MAX_Y) {
+      data[localIdx(scx, deckY + 4, scz - 1)] = ID.snow;
+      data[localIdx(scx, deckY + 4, scz + 1)] = ID.snow;
+      data[localIdx(scx, deckY + 5, scz - 1)] = ID.snow;
+    }
+    data[localIdx(scx - 2, deckY + 1, scz)] = ID.chest;
+    data[localIdx(scx + 2, deckY + 2, scz)] = ID.torch;
+    structureTorches.push(`${x0 + scx + 2},${deckY + 2},${z0 + scz}`);
+    structureChests.push({
+      key: `${x0 + scx - 2},${deckY + 1},${z0 + scz}`,
+      loot: [
+        { id: 'iron_ingot', count: 4 },
+        { id: 'diamond', count: 1 },
+        { id: 'bucket', count: 1 },
+        { id: 'arrow', count: 8 },
+        { id: 'apple', count: 4 },
+      ],
+    });
   }
 
-  // Underground Mineshaft (v18)
+  // Underground Mineshaft (v19.4: only spawns safely beneath solid ground, never breaching ocean floor)
   const mineRoll = hash2(cx - 37, cz + 91, seed + 7777);
   if (!isDistant && (Math.abs(cx) > 0 || Math.abs(cz) > 0) && mineRoll < 0.085) {
     const my = 11;
-    // Main X corridor
-    for (let lx = 1; lx <= 14; lx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        const lz = 7 + dz;
-        if (data[localIdx(lx, my - 1, lz)] === 0) data[localIdx(lx, my - 1, lz)] = ID.plank;
-        for (let dy = 0; dy <= 2; dy++) data[localIdx(lx, my + dy, lz)] = 0;
-      }
-      if (lx === 3 || lx === 8 || lx === 13) {
-        data[localIdx(lx, my, 6)] = ID.log;
-        data[localIdx(lx, my + 1, 6)] = ID.log;
-        data[localIdx(lx, my, 8)] = ID.log;
-        data[localIdx(lx, my + 1, 8)] = ID.log;
-        data[localIdx(lx, my + 2, 6)] = ID.plank;
-        data[localIdx(lx, my + 2, 7)] = ID.plank;
-        data[localIdx(lx, my + 2, 8)] = ID.plank;
-        if (lx === 8) {
-          data[localIdx(lx, my + 1, 7)] = ID.torch;
-          structureTorches.push(`${x0 + lx},${my + 1},${z0 + 7}`);
+    const { minH: mineMinH } = footprintRange(6, 6);
+    if (mineMinH >= my + 5) {
+      for (let lx = 1; lx <= 14; lx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const lz = 7 + dz;
+          if (data[localIdx(lx, my - 1, lz)] === 0) data[localIdx(lx, my - 1, lz)] = ID.plank;
+          for (let dy = 0; dy <= 2; dy++) data[localIdx(lx, my + dy, lz)] = 0;
+        }
+        if (lx === 3 || lx === 8 || lx === 13) {
+          data[localIdx(lx, my, 6)] = ID.log;
+          data[localIdx(lx, my + 1, 6)] = ID.log;
+          data[localIdx(lx, my, 8)] = ID.log;
+          data[localIdx(lx, my + 1, 8)] = ID.log;
+          data[localIdx(lx, my + 2, 6)] = ID.plank;
+          data[localIdx(lx, my + 2, 7)] = ID.plank;
+          data[localIdx(lx, my + 2, 8)] = ID.plank;
+          if (lx === 8) {
+            data[localIdx(lx, my + 1, 7)] = ID.torch;
+            structureTorches.push(`${x0 + lx},${my + 1},${z0 + 7}`);
+          }
         }
       }
-    }
-    // Cross Z branch
-    for (let lz = 2; lz <= 13; lz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const lx = 7 + dx;
-        if (data[localIdx(lx, my - 1, lz)] === 0) data[localIdx(lx, my - 1, lz)] = ID.plank;
-        for (let dy = 0; dy <= 2; dy++) data[localIdx(lx, my + dy, lz)] = 0;
+      for (let lz = 2; lz <= 13; lz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const lx = 7 + dx;
+          if (data[localIdx(lx, my - 1, lz)] === 0) data[localIdx(lx, my - 1, lz)] = ID.plank;
+          for (let dy = 0; dy <= 2; dy++) data[localIdx(lx, my + dy, lz)] = 0;
+        }
       }
+      data[localIdx(7, my, 3)] = ID.chest;
+      structureChests.push({
+        key: `${x0 + 7},${my},${z0 + 3}`,
+        loot: [
+          { id: 'iron_ingot', count: 3 },
+          { id: 'coal', count: 8 },
+          { id: 'torch', count: 8 },
+          { id: 'arrow', count: 8 },
+          { id: 'diamond', count: 1 },
+        ],
+      });
     }
-    data[localIdx(7, my, 3)] = ID.chest;
-    structureChests.push({
-      key: `${x0 + 7},${my},${z0 + 3}`,
-      loot: [
-        { id: 'iron_ingot', count: 3 },
-        { id: 'coal', count: 8 },
-        { id: 'torch', count: 8 },
-        { id: 'arrow', count: 8 },
-        { id: 'diamond', count: 1 },
-      ],
-    });
   }
 
   if (Array.isArray(edits)) {
