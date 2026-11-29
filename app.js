@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=32';
+import { MultiplayerManager } from './multiplayer.js?v=33';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=32';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=32';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=32';
+} from './world-defs.js?v=33';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=33';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=33';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -520,7 +520,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=32');
+    const w = new Worker('./chunk-worker.js?v=33');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -2069,6 +2069,37 @@ function spawnMob(kind) {
   mesh.traverse((child) => { child.userData.mob = mob; });
   scene.add(mesh);
   mobs.push(mob);
+  return mob;
+}
+
+function spawnMobAt(kind, x, z) {
+  if (inMainMenu || mp.isGuest) return null;
+  const y = floorHeightBelow(Math.round(x), player.pos.y + 4, Math.round(z)) - 0.5;
+  const mesh = createMobMesh(kind);
+  mesh.position.set(x, y, z);
+  const maxHp = kind === 'cow' ? 12 : 10;
+  const mob = {
+    id: nextMobId++,
+    kind,
+    mesh,
+    pos: new THREE.Vector3(x, y, z),
+    targetPos: new THREE.Vector3(x, y, z),
+    hp: maxHp,
+    maxHp,
+    hurtFlash: 0,
+    vy: 0,
+    attackCd: 0,
+    fuseTimer: 0,
+    fuseSoundPlayed: false,
+    wanderAngle: Math.random() * Math.PI * 2,
+    wanderTimer: 2 + Math.random() * 3,
+    fleeTimer: 0,
+    loveTimer: 0,
+  };
+  mesh.traverse((child) => { child.userData.mob = mob; });
+  scene.add(mesh);
+  mobs.push(mob);
+  return mob;
 }
 
 function clearMobs() {
@@ -2429,6 +2460,8 @@ function updateMobs(dt, isNight) {
       }
     } else {
       m.wanderTimer -= dt;
+      if (m.loveTimer > 0) m.loveTimer = Math.max(0, m.loveTimer - dt);
+      const holdingWheat = inventory[selectedSlot]?.id === 'wheat';
       if (m.fleeTimer > 0) {
         m.fleeTimer -= dt;
         const speed = 3.2;
@@ -2436,6 +2469,12 @@ function updateMobs(dt, isNight) {
         const nz = m.pos.z - (dz / Math.max(0.1, dist)) * speed * dt;
         tryMoveMob(m, nx, nz, false);
         m.mesh.rotation.y = Math.atan2(dx, dz);
+      } else if (holdingWheat && dist > 1.9 && dist < 13 && !player.dead) {
+        const speed = 1.9;
+        const nx = m.pos.x + (dx / dist) * speed * dt;
+        const nz = m.pos.z + (dz / dist) * speed * dt;
+        tryMoveMob(m, nx, nz, false);
+        m.mesh.rotation.y = Math.atan2(-dx, -dz);
       } else {
         if (m.wanderTimer <= 0) {
           m.wanderTimer = 2.5 + Math.random() * 4;
@@ -2694,10 +2733,89 @@ function handleRightClick() {
     return;
   }
 
+  if (slot.id === 'wheat') {
+    // Feed nearby passive mob (cow / pig) to breed!
+    const lookDir = new THREE.Vector3();
+    camera.getWorldDirection(lookDir);
+    let targetMob = null, bestDist = 4.6;
+    for (const m of mobs) {
+      if (isHostileMob(m.kind)) continue;
+      const toMob = new THREE.Vector3(m.pos.x - camera.position.x, (m.pos.y + 0.7) - camera.position.y, m.pos.z - camera.position.z);
+      const d = toMob.length();
+      if (d < bestDist && toMob.normalize().dot(lookDir) > 0.86) {
+        bestDist = d;
+        targetMob = m;
+      }
+    }
+    if (targetMob) {
+      consumeSelectedSlot(1);
+      playSfx('eat');
+      swingTimer = 0.16;
+      targetMob.loveTimer = 25;
+      spawnParticles(targetMob.pos.x, targetMob.pos.y + 1.1, targetMob.pos.z, '#f43f5e', 10);
+      const mate = mobs.find((o) => o !== targetMob && o.kind === targetMob.kind && o.loveTimer > 0 && o.pos.distanceTo(targetMob.pos) < 8);
+      if (mate && mobs.length < 18) {
+        targetMob.loveTimer = 0;
+        mate.loveTimer = 0;
+        const bx = (targetMob.pos.x + mate.pos.x) * 0.5;
+        const bz = (targetMob.pos.z + mate.pos.z) * 0.5;
+        spawnMobAt(targetMob.kind, bx, bz);
+        spawnParticles(bx, targetMob.pos.y + 1.0, bz, '#fb7185', 14);
+        showToast(targetMob.kind === 'cow' ? '🐮 아기 소가 태어났습니다!' : '🐷 아기 돼지가 태어났습니다!');
+      } else {
+        showToast('❤️ 먹이를 주었습니다! 근처 같은 동물에게도 밀을 주면 번식합니다.');
+      }
+      return;
+    }
+  }
+
+  if (def.toolType === 'hoe') {
+    const hit = raycastVoxel(5.5);
+    if (hit && (hit.type === 'grass' || hit.type === 'dirt' || hit.type === 'savanna_grass' || hit.type === 'jungle_grass')) {
+      if (!getBlock(hit.x, hit.y + 1, hit.z)) {
+        worldEdits.set(keyOf(hit.x, hit.y, hit.z), 'farmland');
+        writeChunkBlock(hit.x, hit.y, hit.z, 'farmland');
+        mp.sendBlockAdd(hit.x, hit.y, hit.z, 'farmland');
+        damageSelectedTool(1);
+        playSfx('place', 'dirt');
+        spawnParticles(hit.x, hit.y + 0.6, hit.z, '#5a381b', 6);
+        swingTimer = 0.16;
+        return;
+      }
+    }
+    showToast('잔디나 흙 블록 위를 우클릭해 경작지로 갈아주세요.');
+    return;
+  }
+
+  if (slot.id === 'wheat_seeds') {
+    const hit = raycastVoxel(5.5);
+    if (hit && hit.type === 'farmland' && !getBlock(hit.x, hit.y + 1, hit.z)) {
+      if (setBlock(hit.x, hit.y + 1, hit.z, 'wheat_0', { checkGravity: false, withSound: true, broadcast: true })) {
+        consumeSelectedSlot(1);
+        swingTimer = 0.16;
+      }
+    } else {
+      showToast('호미로 간 경작지 위에 밀 씨앗을 심어주세요.');
+    }
+    return;
+  }
+
   if (slot.id === 'bonemeal') {
     const hit = raycastVoxel(5.5);
+    if (hit && (hit.type === 'wheat_0' || hit.type === 'wheat_1')) {
+      const nextStage = hit.type === 'wheat_0' ? 'wheat_1' : 'wheat_2';
+      worldEdits.set(keyOf(hit.x, hit.y, hit.z), nextStage);
+      writeChunkBlock(hit.x, hit.y, hit.z, nextStage);
+      mp.sendBlockAdd(hit.x, hit.y, hit.z, nextStage);
+      consumeSelectedSlot(1);
+      playSfx('place', 'dirt');
+      spawnParticles(hit.x, hit.y + 0.5, hit.z, '#facc15', 10);
+      swingTimer = 0.16;
+      showToast(nextStage === 'wheat_2' ? '🌾 밀이 완전히 익었습니다!' : '🌱 밀이 쑥쑥 자랐습니다!');
+      return;
+    }
     if (!hit || (hit.type !== 'grass' && hit.type !== 'savanna_grass' && hit.type !== 'jungle_grass')) {
-      showToast('잔디 블록에 사용해 주세요.');
+      showToast('잔디 블록이나 밀 작물에 사용해 주세요.');
       return;
     }
     consumeSelectedSlot(1);
@@ -2817,6 +2935,11 @@ function updateMining(dt) {
     if (def.pickaxe) damageSelectedTool(1);
     if ((hit.type === 'leaves' || hit.type === 'snow_leaves' || hit.type === 'acacia_leaves' || hit.type === 'jungle_leaves') && Math.random() < 0.25) {
       dropSystem.spawn(hit.x, hit.y, hit.z, 'apple', 1, blockMaterials, ITEM_DEFS, itemTextures);
+    } else if (hit.type === 'tall_grass') {
+      if (Math.random() < 0.30) dropSystem.spawn(hit.x, hit.y, hit.z, 'wheat_seeds', 1, blockMaterials, ITEM_DEFS, itemTextures);
+    } else if (hit.type === 'wheat_2') {
+      dropSystem.spawn(hit.x, hit.y, hit.z, 'wheat', 1, blockMaterials, ITEM_DEFS, itemTextures);
+      dropSystem.spawn(hit.x, hit.y, hit.z, 'wheat_seeds', Math.random() < 0.5 ? 2 : 1, blockMaterials, ITEM_DEFS, itemTextures);
     } else if (def.drop) {
       dropSystem.spawn(hit.x, hit.y, hit.z, def.drop, 1, blockMaterials, ITEM_DEFS, itemTextures);
     }
@@ -3195,6 +3318,15 @@ function updatePlayer(dt) {
   if (!boxOverlapsWorld(player.pos.x, player.pos.y, nextZ)) player.pos.z = nextZ;
   else blockedHoriz = true;
 
+  if (blockedHoriz && !inWater && !sneaking && player.grounded && moveLen > 0.15) {
+    const stepBlock = getBlock(Math.round(nextX), Math.floor(player.pos.y + 0.1), Math.round(nextZ));
+    if ((BLOCK_DEFS[stepBlock]?.slab || BLOCK_DEFS[stepBlock]?.stairs) && !boxOverlapsWorld(nextX, player.pos.y + 1.05, nextZ)) {
+      player.pos.x = nextX;
+      player.pos.z = nextZ;
+      player.pos.y += 1.0;
+      blockedHoriz = false;
+    }
+  }
   if (
     autoJumpEnabled &&
     blockedHoriz &&
@@ -3497,6 +3629,7 @@ document.getElementById('btn-touch-pause').addEventListener('click', () => {
 
 // --- Main Loop ---
 const clock = new THREE.Clock();
+let cropGrowthTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -3511,7 +3644,34 @@ function animate() {
 
   const cxTarget = inMainMenu ? worldSpawnX : player.pos.x;
   const czTarget = inMainMenu ? worldSpawnZ : player.pos.z;
-  skySystem.update(dt, worldTime, cxTarget, czTarget);
+  const curBiome = inMainMenu ? 'plains' : getColumnInfo(Math.round(cxTarget), Math.round(czTarget), worldSeed).biome;
+  skySystem.update(dt, worldTime, cxTarget, czTarget, inMainMenu ? 28 : player.pos.y, curBiome);
+  if (!inMainMenu && !mp.isGuest) {
+    cropGrowthTimer += dt;
+    if (cropGrowthTimer >= 3.0) {
+      cropGrowthTimer = 0;
+      for (let tries = 0; tries < 24; tries++) {
+        const rx = Math.round(player.pos.x + (Math.random() - 0.5) * 28);
+        const rz = Math.round(player.pos.z + (Math.random() - 0.5) * 28);
+        const ry = floorHeightBelow(rx, player.pos.y + 6, rz);
+        const bt = getBlock(rx, ry, rz);
+        if (bt === 'wheat_0' || bt === 'wheat_1') {
+          let hydrated = false;
+          for (let wx = -3; wx <= 3 && !hydrated; wx++) {
+            for (let wz = -3; wz <= 3 && !hydrated; wz++) {
+              if (getBlock(rx + wx, ry - 1, rz + wz) === 'water') hydrated = true;
+            }
+          }
+          if (Math.random() < (hydrated ? 0.55 : 0.22)) {
+            const nextStage = bt === 'wheat_0' ? 'wheat_1' : 'wheat_2';
+            worldEdits.set(keyOf(rx, ry, rz), nextStage);
+            writeChunkBlock(rx, ry, rz, nextStage);
+            mp.sendBlockAdd(rx, ry, rz, nextStage);
+          }
+        }
+      }
+    }
+  }
   if (!inMainMenu) {
     dropSystem.update(dt, player.pos, floorHeightBelow, isSolidBlock, (id, count) => {
       const ok = addItem(id, count);
