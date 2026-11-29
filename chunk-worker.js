@@ -142,10 +142,20 @@ self.onmessage = (e) => {
     return { minH, maxH };
   };
 
-  let plannedStruct = null; // 'cabin' | 'pyramid' | 'shipwreck'
+  let plannedStruct = null; // 'village' | 'cabin' | 'pyramid' | 'shipwreck'
   let structPad = 0;
+  const villageRoll = hash2(cx - 31, cz + 47, seed + 5555);
+  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && villageRoll < 0.048 && centerH > SEA_LEVEL + 1 && centerH < MAX_Y - 12) {
+    if (centerBiome === 'plains' || centerBiome === 'savanna' || centerBiome === 'desert') {
+      const { minH, maxH } = footprintRange(7, 7);
+      if (minH >= SEA_LEVEL + 1 && maxH - minH <= 4) {
+        plannedStruct = 'village';
+        structPad = 8;
+      }
+    }
+  }
   const structRoll = hash2(cx, cz, seed + 4444);
-  if ((Math.abs(cx) > 0 || Math.abs(cz) > 0) && structRoll < 0.085 && centerH > SEA_LEVEL + 1 && centerH < MAX_Y - 12) {
+  if (!plannedStruct && (Math.abs(cx) > 0 || Math.abs(cz) > 0) && structRoll < 0.085 && centerH > SEA_LEVEL + 1 && centerH < MAX_Y - 12) {
     if (centerBiome === 'plains' || centerBiome === 'forest') {
       const { minH, maxH } = footprintRange(3, 3);
       if (minH >= SEA_LEVEL + 1 && maxH - minH <= 4) {
@@ -333,7 +343,138 @@ self.onmessage = (e) => {
     }
   }
 
-  if (plannedStruct === 'cabin') {
+  if (plannedStruct === 'village') {
+    const baseH = centerH;
+    const isDesert = centerBiome === 'desert';
+    const isSavanna = centerBiome === 'savanna';
+    const groundId = isDesert ? ID.sand : (isSavanna ? ID.savanna_grass : ID.grass);
+    const fillId = isDesert ? ID.sandstone : ID.dirt;
+    const roadId = isDesert ? ID.sandstone : (ID.gravel || ID.stone_bricks);
+    const wallId = isDesert ? ID.sandstone : ID.plank;
+    const pillarId = isDesert ? ID.sandstone : (isSavanna ? ID.acacia_log : ID.log);
+    const roofId = isDesert ? (ID.stone_slab || ID.sandstone) : (ID.wood_slab || ID.log);
+
+    // 1. Grade full 14x14 village plaza (lx, lz in 1..14) & clear overhang
+    for (let lx = 1; lx <= 14; lx++) {
+      for (let lz = 1; lz <= 14; lz++) {
+        for (let cy = baseH + 1; cy < MAX_Y; cy++) data[localIdx(lx, cy, lz)] = 0;
+        for (let y = Math.max(1, baseH - 6); y < baseH; y++) {
+          if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = fillId;
+        }
+        const isRoad = (lx >= 6 && lx <= 9) || (lz >= 6 && lz <= 9);
+        data[localIdx(lx, baseH, lz)] = isRoad ? roadId : groundId;
+      }
+    }
+
+    // 2. NW Cottage (lx 1..5, lz 1..5, door facing +X at lx=5, lz=3)
+    for (let lx = 1; lx <= 5; lx++) {
+      for (let lz = 1; lz <= 5; lz++) {
+        data[localIdx(lx, baseH, lz)] = ID.stone_bricks || ID.plank;
+        const isEdge = lx === 1 || lx === 5 || lz === 1 || lz === 5;
+        const isCorner = (lx === 1 || lx === 5) && (lz === 1 || lz === 5);
+        for (let dy = 1; dy <= 3; dy++) {
+          const isDoor = lx === 5 && lz === 3 && dy <= 2;
+          const isWin = dy === 2 && ((lz === 1 && lx === 3) || (lz === 5 && lx === 3) || (lx === 1 && lz === 3));
+          let bid = 0;
+          if (isDoor) bid = dy === 1 ? ID.door_closed : 0;
+          else if (isWin) bid = ID.glass;
+          else if (isCorner) bid = pillarId;
+          else if (isEdge) bid = wallId;
+          data[localIdx(lx, baseH + dy, lz)] = bid;
+        }
+        data[localIdx(lx, baseH + 4, lz)] = isEdge ? roofId : pillarId;
+      }
+    }
+    data[localIdx(2, baseH + 1, 2)] = ID.bookshelf;
+    data[localIdx(2, baseH + 1, 3)] = ID.chest;
+    data[localIdx(2, baseH + 1, 4)] = ID.bed;
+    data[localIdx(3, baseH + 3, 3)] = ID.torch;
+    structureTorches.push(`${x0 + 3},${baseH + 3},${z0 + 3}`);
+    structureChests.push({
+      key: `${x0 + 2},${baseH + 1},${z0 + 3}`,
+      loot: [
+        { id: 'bread', count: 4 },
+        { id: 'wheat_seeds', count: 8 },
+        { id: 'wood_hoe', count: 1 },
+        { id: 'iron_ingot', count: 3 },
+      ],
+    });
+
+    // 3. NE Bakery/Smithy (lx 10..14, lz 1..5, door facing -X at lx=10, lz=3)
+    for (let lx = 10; lx <= 14; lx++) {
+      for (let lz = 1; lz <= 5; lz++) {
+        data[localIdx(lx, baseH, lz)] = ID.stone_bricks || ID.stone;
+        const isEdge = lx === 10 || lx === 14 || lz === 1 || lz === 5;
+        const isCorner = (lx === 10 || lx === 14) && (lz === 1 || lz === 5);
+        for (let dy = 1; dy <= 3; dy++) {
+          const isDoor = lx === 10 && lz === 3 && dy <= 2;
+          const isWin = dy === 2 && ((lz === 5 && lx === 12) || (lz === 1 && lx === 12));
+          let bid = 0;
+          if (isDoor) bid = dy === 1 ? ID.door_closed : 0;
+          else if (isWin) bid = ID.glass;
+          else if (isCorner) bid = ID.stone_bricks || ID.stone;
+          else if (isEdge) bid = isDesert ? ID.sandstone : (ID.bricks || ID.plank);
+          data[localIdx(lx, baseH + dy, lz)] = bid;
+        }
+        data[localIdx(lx, baseH + 4, lz)] = isEdge ? (ID.stone_slab || ID.stone_bricks) : (ID.stone_bricks || ID.stone);
+      }
+    }
+    data[localIdx(13, baseH + 1, 2)] = ID.furnace;
+    data[localIdx(13, baseH + 1, 3)] = ID.chest;
+    data[localIdx(13, baseH + 1, 4)] = ID.jack_o_lantern;
+    structureTorches.push(`${x0 + 13},${baseH + 1},${z0 + 4}`);
+    structureChests.push({
+      key: `${x0 + 13},${baseH + 1},${z0 + 3}`,
+      loot: [
+        { id: 'coal', count: 8 },
+        { id: 'iron_ingot', count: 4 },
+        { id: 'bread', count: 3 },
+        { id: 'apple', count: 4 },
+      ],
+    });
+
+    // 4. SW Fenced Wheat Farm (lx 1..5, lz 10..14)
+    for (let lx = 1; lx <= 5; lx++) {
+      for (let lz = 10; lz <= 14; lz++) {
+        const isRim = lx === 1 || lx === 5 || lz === 10 || lz === 14;
+        if (isRim) {
+          data[localIdx(lx, baseH, lz)] = ID.plank;
+          if (!(lx === 5 && lz === 12)) data[localIdx(lx, baseH + 1, lz)] = ID.fence;
+        } else if (lx === 3 && lz === 12) {
+          data[localIdx(lx, baseH, lz)] = ID.water;
+        } else {
+          data[localIdx(lx, baseH, lz)] = ID.farmland || ID.dirt;
+          data[localIdx(lx, baseH + 1, lz)] = ((lx + lz) % 2 === 0) ? (ID.wheat_2 || ID.tall_grass) : (ID.wheat_1 || ID.tall_grass);
+        }
+      }
+    }
+
+    // 5. SE Stone Well (lx 11..13, lz 11..13) + Crossroad Lamp Posts
+    for (let lx = 11; lx <= 13; lx++) {
+      for (let lz = 11; lz <= 13; lz++) {
+        const isCenter = lx === 12 && lz === 12;
+        const isCorner = (lx === 11 || lx === 13) && (lz === 11 || lz === 13);
+        if (isCenter) {
+          data[localIdx(lx, baseH - 1, lz)] = ID.water;
+          data[localIdx(lx, baseH, lz)] = ID.water;
+        } else {
+          data[localIdx(lx, baseH, lz)] = ID.stone_bricks || ID.stone;
+          data[localIdx(lx, baseH + 1, lz)] = ID.stone_bricks || ID.stone;
+          if (isCorner) {
+            data[localIdx(lx, baseH + 2, lz)] = ID.fence;
+            data[localIdx(lx, baseH + 3, lz)] = ID.fence;
+          }
+        }
+        data[localIdx(lx, baseH + 4, lz)] = roofId;
+      }
+    }
+    for (const [tx, tz] of [[6, 6], [9, 9]]) {
+      data[localIdx(tx, baseH + 1, tz)] = ID.fence;
+      data[localIdx(tx, baseH + 2, tz)] = ID.fence;
+      data[localIdx(tx, baseH + 3, tz)] = ID.glowstone || ID.torch;
+      structureTorches.push(`${x0 + tx},${baseH + 3},${z0 + tz}`);
+    }
+  } else if (plannedStruct === 'cabin') {
     const baseH = centerH;
     // Grade 1-block apron around cabin & clear any hill/overhang above
     for (let dx = -3; dx <= 3; dx++) {
@@ -353,7 +494,7 @@ self.onmessage = (e) => {
       for (let dz = -2; dz <= 2; dz++) {
         const lx = scx + dx, lz = scz + dz;
         for (let y = Math.max(1, baseH - 6); y < baseH; y++) {
-          if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.cobble;
+          if (data[localIdx(lx, y, lz)] === 0 || data[localIdx(lx, y, lz)] === ID.water) data[localIdx(lx, y, lz)] = ID.stone_bricks || ID.stone;
         }
         data[localIdx(lx, baseH, lz)] = ID.plank;
         for (let dy = 1; dy <= 3; dy++) {
@@ -368,9 +509,10 @@ self.onmessage = (e) => {
           else if (isEdge) bid = ID.plank;
           data[localIdx(lx, baseH + dy, lz)] = bid;
         }
-        data[localIdx(lx, baseH + 4, lz)] = ID.log;
+        data[localIdx(lx, baseH + 4, lz)] = (Math.abs(dx) === 2 || Math.abs(dz) === 2) ? (ID.wood_slab || ID.log) : ID.log;
       }
     }
+    data[localIdx(scx - 1, baseH + 1, scz - 1)] = ID.bookshelf;
     data[localIdx(scx, baseH + 1, scz - 1)] = ID.chest;
     data[localIdx(scx + 1, baseH + 1, scz - 1)] = ID.furnace;
     data[localIdx(scx - 1, baseH + 2, scz - 1)] = ID.torch;
@@ -382,6 +524,7 @@ self.onmessage = (e) => {
         { id: 'iron_ingot', count: 3 },
         { id: 'coal', count: 6 },
         { id: 'torch', count: 8 },
+        { id: 'wheat_seeds', count: 4 },
       ],
     });
   } else if (plannedStruct === 'pyramid') {
@@ -538,12 +681,135 @@ self.onmessage = (e) => {
   const WATER_ID = ID.water, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
   const BED_ID = ID.bed, CHEST_ID = ID.chest;
   const TALL_GRASS_ID = ID.tall_grass, FLOWER_ID = ID.flower;
+  const WHEAT0_ID = ID.wheat_0, WHEAT1_ID = ID.wheat_1, WHEAT2_ID = ID.wheat_2;
   const LADDER_ID = ID.ladder, FENCE_ID = ID.fence;
   const DOOR_CLOSED_ID = ID.door_closed, DOOR_OPEN_ID = ID.door_open;
   const GLOWSTONE_ID = ID.glowstone, JACK_ID = ID.jack_o_lantern;
-  const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID;
-  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID;
+  const WOOD_SLAB_ID = ID.wood_slab, STONE_SLAB_ID = ID.stone_slab;
+  const WOOD_STAIRS_ID = ID.wood_stairs, STONE_STAIRS_ID = ID.stone_stairs;
+  const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID || id === WHEAT0_ID || id === WHEAT1_ID || id === WHEAT2_ID;
+  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID || id === WOOD_SLAB_ID || id === STONE_SLAB_ID || id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID;
+  const isLeafId = (id) => id === ID.leaves || id === ID.snow_leaves || id === ID.acacia_leaves || id === ID.jungle_leaves;
   const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
+
+  // --- v20.0 Fast Voxel Skylight + Blocklight BFS Propagation ---
+  const skyLight = new Uint8Array(16 * MAX_Y * 16);
+  const blkLight = new Uint8Array(16 * MAX_Y * 16);
+  if (isDistant) {
+    skyLight.fill(15);
+  } else {
+    const q = new Int32Array(16 * MAX_Y * 16);
+    let qHead = 0, qTail = 0;
+    let maxSolidY = 0;
+    for (let lz = 0; lz < 16; lz++) {
+      for (let lx = 0; lx < 16; lx++) {
+        let s = 15;
+        for (let y = MAX_Y - 1; y >= 0; y--) {
+          const idx = localIdx(lx, y, lz);
+          const id = data[idx];
+          if (isOpaqueId(id)) {
+            if (y > maxSolidY) maxSolidY = y;
+            if (isLeafId(id)) { s = s > 3 ? s - 3 : 0; skyLight[idx] = s; }
+            else s = 0;
+          } else if (id === WATER_ID) {
+            if (y > maxSolidY) maxSolidY = y;
+            s = s > 2 ? s - 2 : 0;
+            skyLight[idx] = s;
+          } else {
+            skyLight[idx] = s;
+          }
+        }
+      }
+    }
+    // Enqueue only frontier cells (below maxSolidY) that actually border a darker non-opaque cell
+    const topScan = Math.min(MAX_Y - 1, maxSolidY + 1);
+    for (let y = 0; y <= topScan; y++) {
+      for (let lz = 0; lz < 16; lz++) {
+        for (let lx = 0; lx < 16; lx++) {
+          const idx = localIdx(lx, y, lz);
+          const curL = skyLight[idx];
+          if (curL <= 1) continue;
+          const need = curL - 1;
+          if (
+            (lx > 0 && skyLight[idx - 1] < need && !isOpaqueId(data[idx - 1])) ||
+            (lx < 15 && skyLight[idx + 1] < need && !isOpaqueId(data[idx + 1])) ||
+            (lz > 0 && skyLight[idx - 16] < need && !isOpaqueId(data[idx - 16])) ||
+            (lz < 15 && skyLight[idx + 16] < need && !isOpaqueId(data[idx + 16])) ||
+            (y > 0 && skyLight[idx - 256] < need && !isOpaqueId(data[idx - 256]))
+          ) {
+            q[qTail++] = idx;
+          }
+        }
+      }
+    }
+    const NDIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    while (qHead < qTail) {
+      const curIdx = q[qHead++];
+      const curL = skyLight[curIdx];
+      if (curL <= 1) continue;
+      const lx = curIdx & 15, lz = (curIdx >> 4) & 15, y = curIdx >> 8;
+      const nextL = curL - 1;
+      for (let d = 0; d < 6; d++) {
+        const nx = lx + NDIRS[d][0], ny = y + NDIRS[d][1], nz = lz + NDIRS[d][2];
+        if (nx < 0 || nx > 15 || nz < 0 || nz > 15 || ny < 0 || ny >= MAX_Y) continue;
+        const nIdx = localIdx(nx, ny, nz);
+        if (skyLight[nIdx] < nextL && !isOpaqueId(data[nIdx])) {
+          skyLight[nIdx] = nextL;
+          q[qTail++] = nIdx;
+        }
+      }
+    }
+
+    qHead = 0; qTail = 0;
+    for (let y = 0; y < MAX_Y; y++) {
+      for (let lz = 0; lz < 16; lz++) {
+        for (let lx = 0; lx < 16; lx++) {
+          const idx = localIdx(lx, y, lz);
+          const id = data[idx];
+          if (id === TORCH_ID || id === GLOWSTONE_ID || id === JACK_ID) {
+            blkLight[idx] = 15;
+            q[qTail++] = idx;
+          }
+        }
+      }
+    }
+    while (qHead < qTail) {
+      const curIdx = q[qHead++];
+      const curL = blkLight[curIdx];
+      if (curL <= 1) continue;
+      const lx = curIdx & 15, lz = (curIdx >> 4) & 15, y = curIdx >> 8;
+      const nextL = curL - 1;
+      for (let d = 0; d < 6; d++) {
+        const nx = lx + NDIRS[d][0], ny = y + NDIRS[d][1], nz = lz + NDIRS[d][2];
+        if (nx < 0 || nx > 15 || nz < 0 || nz > 15 || ny < 0 || ny >= MAX_Y) continue;
+        const nIdx = localIdx(nx, ny, nz);
+        if (blkLight[nIdx] < nextL && !isOpaqueId(data[nIdx])) {
+          blkLight[nIdx] = nextL;
+          q[qTail++] = nIdx;
+        }
+      }
+    }
+  }
+
+  const sampleLight = (wx, wy, wz) => {
+    if (wy >= MAX_Y) return [15, 0];
+    if (wy < 0) return [0, 0];
+    let lx = wx - x0, lz = wz - z0;
+    if (lx < 0) lx = 0; else if (lx > 15) lx = 15;
+    if (lz < 0) lz = 0; else if (lz > 15) lz = 15;
+    const idx = localIdx(lx, wy, lz);
+    return [skyLight[idx], blkLight[idx]];
+  };
+
+  const computeLightRGB = (sky, blk, shade, ao, isEmissive) => {
+    if (isEmissive) return [1.16, 1.10, 0.96];
+    const skyF = 0.24 + 0.76 * (sky / 15);
+    const blkF = blk / 15;
+    const r = Math.min(1.14, Math.max(skyF, blkF * 1.12)) * shade * ao;
+    const g = Math.min(1.08, Math.max(skyF, blkF * 0.96)) * shade * ao;
+    const b = Math.min(1.02, Math.max(skyF, blkF * 0.72)) * shade * ao;
+    return [r, g, b];
+  };
 
   const sampleId = (wx, wy, wz) => {
     if (wy < 0) return ID.bedrock;
@@ -569,7 +835,7 @@ self.onmessage = (e) => {
   const eps = 0.0012, invCols = 1 / 8, invRows = 1 / 8;
   const tileDu = invCols - eps * 2, tileDv = invRows - eps * 2;
 
-  const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch) => {
+  const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch, sky = 15, blk = 0) => {
     const col = tile & 7, row = tile >> 3;
     const u0 = col * invCols + eps, vBot = 1 - (row + 1) * invRows + eps;
     const baseV = opPos.length / 3;
@@ -580,8 +846,8 @@ self.onmessage = (e) => {
       opNor.push(nx, ny, nz);
       opUv.push(uvs[i][0], uvs[i][1]);
       opTile.push(u0, vBot, tileDu, tileDv);
-      const l = isTorch ? 1.15 : shade * aos[i];
-      opCol.push(l, l, l);
+      const rgb = computeLightRGB(sky, blk, shade, aos[i], isTorch);
+      opCol.push(rgb[0], rgb[1], rgb[2]);
     }
     if (aos[0] + aos[2] > aos[1] + aos[3]) {
       opIdx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
@@ -604,6 +870,8 @@ self.onmessage = (e) => {
     const maskKey = new Array(sp.w * sp.h);
     const maskAos = new Array(sp.w * sp.h);
     const maskId = new Uint8Array(sp.w * sp.h);
+    const maskSky = new Uint8Array(sp.w * sp.h);
+    const maskBlk = new Uint8Array(sp.w * sp.h);
 
     for (let s = 0; s < sp.slices; s++) {
       maskKey.fill(null);
@@ -656,9 +924,13 @@ self.onmessage = (e) => {
               a3 = vertexAO(isOpaqueAt(wx + 1, y, wz - 1), isOpaqueAt(wx, y + 1, wz - 1), isOpaqueAt(wx + 1, y + 1, wz - 1));
             }
           }
+          const [fSky, fBlk] = sampleLight(wx + nx, y + ny, wz + nz);
+          maskSky[idx2] = fSky;
+          maskBlk[idx2] = fBlk;
           const uniformAO = a0 === a1 && a0 === a2 && a0 === a3;
           maskAos[idx2] = [a0, a1, a2, a3];
-          maskKey[idx2] = uniformAO ? (id * 100 + Math.round(a0 * 100)) : -(idx2 + 1);
+          const lightBucket = ((fSky >> 1) << 3) | (fBlk >> 1);
+          maskKey[idx2] = uniformAO ? (id * 10000 + lightBucket * 100 + Math.round(a0 * 100)) : -(idx2 + 1);
         }
       }
 
@@ -686,25 +958,26 @@ self.onmessage = (e) => {
           const tile = idToTiles[id][sp.slot];
           const aos = maskAos[idx2];
           const isTorch = id === TORCH_ID || id === GLOWSTONE_ID || id === JACK_ID;
+          const qSky = maskSky[idx2], qBlk = maskBlk[idx2];
 
           if (ny > 0) {
             const wx = x0 + i, wz = z0 + j, py = s + 0.5;
-            pushGreedyQuad([wx - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx - 0.5, py, wz - 0.5], 0, 1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx - 0.5, py, wz - 0.5], 0, 1, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (ny < 0) {
             const wx = x0 + i, wz = z0 + j, py = s - 0.5;
-            pushGreedyQuad([wx - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx - 0.5, py, wz + rh - 0.5], 0, -1, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz - 0.5], [wx + rw - 0.5, py, wz + rh - 0.5], [wx - 0.5, py, wz + rh - 0.5], 0, -1, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (nx > 0) {
             const px = x0 + s + 0.5, wz = z0 + i, py = j;
-            pushGreedyQuad([px, py - 0.5, wz + rw - 0.5], [px, py - 0.5, wz - 0.5], [px, py + rh - 0.5, wz - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], 1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([px, py - 0.5, wz + rw - 0.5], [px, py - 0.5, wz - 0.5], [px, py + rh - 0.5, wz - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], 1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (nx < 0) {
             const px = x0 + s - 0.5, wz = z0 + i, py = j;
-            pushGreedyQuad([px, py - 0.5, wz - 0.5], [px, py - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz - 0.5], -1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([px, py - 0.5, wz - 0.5], [px, py - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz + rw - 0.5], [px, py + rh - 0.5, wz - 0.5], -1, 0, 0, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else if (nz > 0) {
             const wx = x0 + i, py = j, pz = z0 + s + 0.5;
-            pushGreedyQuad([wx - 0.5, py - 0.5, pz], [wx + rw - 0.5, py - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], 0, 0, 1, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx - 0.5, py - 0.5, pz], [wx + rw - 0.5, py - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], 0, 0, 1, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           } else {
             const wx = x0 + i, py = j, pz = z0 + s - 0.5;
-            pushGreedyQuad([wx + rw - 0.5, py - 0.5, pz], [wx - 0.5, py - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], 0, 0, -1, rw, rh, tile, aos, sp.shade, isTorch);
+            pushGreedyQuad([wx + rw - 0.5, py - 0.5, pz], [wx - 0.5, py - 0.5, pz], [wx - 0.5, py + rh - 0.5, pz], [wx + rw - 0.5, py + rh - 0.5, pz], 0, 0, -1, rw, rh, tile, aos, sp.shade, isTorch, qSky, qBlk);
           }
         }
       }
@@ -740,6 +1013,7 @@ self.onmessage = (e) => {
         const wx = x0 + lx;
         const tile = idToTiles[id][0];
 
+        const cSky = skyLight[localIdx(lx, y, lz)], cBlk = blkLight[localIdx(lx, y, lz)];
         const pushSubBox = (bx0, by0, bz0, bx1, by1, bz1, tTop, tBot, tSide, tFront, boost = 1.0) => {
           const faces = [
             { pts: [[bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0]], n: [0, 1, 0], t: tTop, s: 1.0 },
@@ -750,7 +1024,7 @@ self.onmessage = (e) => {
             { pts: [[bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0]], n: [0, 0, -1], t: tSide, s: 0.86 },
           ];
           for (const f of faces) {
-            pushGreedyQuad(f.pts[0], f.pts[1], f.pts[2], f.pts[3], f.n[0], f.n[1], f.n[2], 1, 1, f.t, [1, 1, 1, 1], f.s * boost, boost > 1.05);
+            pushGreedyQuad(f.pts[0], f.pts[1], f.pts[2], f.pts[3], f.n[0], f.n[1], f.n[2], 1, 1, f.t, [1, 1, 1, 1], f.s * boost, boost > 1.05, cSky, cBlk);
           }
         };
 
@@ -765,10 +1039,32 @@ self.onmessage = (e) => {
           pushSubBox(wx - 0.44, y - 0.5, wz - 0.44, wx + 0.44, y + 0.38, wz + 0.44, 23, 23, 23, 22, 1.0);
           pushSubBox(wx - 0.08, y - 0.02, wz + 0.44, wx + 0.08, y + 0.14, wz + 0.50, 19, 19, 19, 19, 0.95);
         } else if (id === LADDER_ID) {
-          pushSubBox(wx - 0.42, y - 0.5, wz - 0.10, wx - 0.30, y + 0.5, wz + 0.10, 14, 14, 14, 14, 0.95);
-          pushSubBox(wx + 0.30, y - 0.5, wz - 0.10, wx + 0.42, y + 0.5, wz + 0.10, 14, 14, 14, 14, 0.95);
-          for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
-            pushSubBox(wx - 0.30, y + ry, wz - 0.06, wx + 0.30, y + ry + 0.08, wz + 0.06, 14, 14, 14, 14, 1.0);
+          const wallN = isOpaqueAt(wx, y, wz - 1);
+          const wallS = isOpaqueAt(wx, y, wz + 1);
+          const wallW = isOpaqueAt(wx - 1, y, wz);
+          const wallE = isOpaqueAt(wx + 1, y, wz);
+          if (wallN || wallS) {
+            const z0l = wallN ? wz - 0.49 : wz + 0.35;
+            const z1l = wallN ? wz - 0.35 : wz + 0.49;
+            pushSubBox(wx - 0.42, y - 0.5, z0l, wx - 0.30, y + 0.5, z1l, 14, 14, 14, 14, 0.95);
+            pushSubBox(wx + 0.30, y - 0.5, z0l, wx + 0.42, y + 0.5, z1l, 14, 14, 14, 14, 0.95);
+            for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
+              pushSubBox(wx - 0.30, y + ry, z0l + 0.02, wx + 0.30, y + ry + 0.08, z1l - 0.02, 14, 14, 14, 14, 1.0);
+            }
+          } else if (wallW || wallE) {
+            const x0l = wallW ? wx - 0.49 : wx + 0.35;
+            const x1l = wallW ? wx - 0.35 : wx + 0.49;
+            pushSubBox(x0l, y - 0.5, wz - 0.42, x1l, y + 0.5, wz - 0.30, 14, 14, 14, 14, 0.95);
+            pushSubBox(x0l, y - 0.5, wz + 0.30, x1l, y + 0.5, wz + 0.42, 14, 14, 14, 14, 0.95);
+            for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
+              pushSubBox(x0l + 0.02, y + ry, wz - 0.30, x1l - 0.02, y + ry + 0.08, wz + 0.30, 14, 14, 14, 14, 1.0);
+            }
+          } else {
+            pushSubBox(wx - 0.42, y - 0.5, wz - 0.08, wx - 0.30, y + 0.5, wz + 0.08, 14, 14, 14, 14, 0.95);
+            pushSubBox(wx + 0.30, y - 0.5, wz - 0.08, wx + 0.42, y + 0.5, wz + 0.08, 14, 14, 14, 14, 0.95);
+            for (const ry of [-0.34, -0.06, 0.22, 0.40]) {
+              pushSubBox(wx - 0.30, y + ry, wz - 0.05, wx + 0.30, y + ry + 0.08, wz + 0.05, 14, 14, 14, 14, 1.0);
+            }
           }
         } else if (id === FENCE_ID) {
           pushSubBox(wx - 0.14, y - 0.5, wz - 0.14, wx + 0.14, y + 0.5, wz + 0.14, 14, 14, 14, 14, 1.0);
@@ -792,10 +1088,29 @@ self.onmessage = (e) => {
             pushSubBox(wx - 0.06, y - 0.18, wz - 0.5, wx + 0.06, y - 0.04, wz - 0.14, 14, 14, 14, 14, 0.95);
             pushSubBox(wx - 0.06, y + 0.16, wz - 0.5, wx + 0.06, y + 0.30, wz - 0.14, 14, 14, 14, 14, 0.95);
           }
-        } else if (id === DOOR_CLOSED_ID) {
-          pushSubBox(wx - 0.48, y - 0.5, wz - 0.10, wx + 0.48, y + 0.5, wz + 0.10, 14, 14, 53, 53, 1.0);
-        } else if (id === DOOR_OPEN_ID) {
-          pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx - 0.28, y + 0.5, wz + 0.48, 14, 14, 53, 53, 0.96);
+        } else if (id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID) {
+          const zJambs = (isOpaqueAt(wx, y, wz - 1) || isOpaqueAt(wx, y, wz + 1)) && !(isOpaqueAt(wx - 1, y, wz) && isOpaqueAt(wx + 1, y, wz));
+          if (id === DOOR_CLOSED_ID) {
+            if (zJambs) pushSubBox(wx - 0.10, y - 0.5, wz - 0.48, wx + 0.10, y + 0.5, wz + 0.48, 14, 14, 53, 53, 1.0);
+            else pushSubBox(wx - 0.48, y - 0.5, wz - 0.10, wx + 0.48, y + 0.5, wz + 0.10, 14, 14, 53, 53, 1.0);
+          } else {
+            if (zJambs) pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx + 0.48, y + 0.5, wz - 0.28, 14, 14, 53, 53, 0.96);
+            else pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx - 0.28, y + 0.5, wz + 0.48, 14, 14, 53, 53, 0.96);
+          }
+        } else if (id === WOOD_SLAB_ID || id === STONE_SLAB_ID) {
+          const st = id === WOOD_SLAB_ID ? 14 : 44;
+          pushSubBox(wx - 0.5, y - 0.5, wz - 0.5, wx + 0.5, y, wz + 0.5, st, st, st, st, 1.0);
+        } else if (id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID) {
+          const st = id === WOOD_STAIRS_ID ? 14 : 44;
+          pushSubBox(wx - 0.5, y - 0.5, wz - 0.5, wx + 0.5, y, wz + 0.5, st, st, st, st, 1.0);
+          const backN = isOpaqueAt(wx, y, wz - 1) || isOpaqueAt(wx, y + 1, wz - 1);
+          const backS = isOpaqueAt(wx, y, wz + 1) || isOpaqueAt(wx, y + 1, wz + 1);
+          const backW = isOpaqueAt(wx - 1, y, wz) || isOpaqueAt(wx - 1, y + 1, wz);
+          const backE = isOpaqueAt(wx + 1, y, wz) || isOpaqueAt(wx + 1, y + 1, wz);
+          if (backS && !backN) pushSubBox(wx - 0.5, y, wz, wx + 0.5, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
+          else if (backW && !backE) pushSubBox(wx - 0.5, y, wz - 0.5, wx, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
+          else if (backE && !backW) pushSubBox(wx, y, wz - 0.5, wx + 0.5, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
+          else pushSubBox(wx - 0.5, y, wz - 0.5, wx + 0.5, y + 0.5, wz, st, st, st, st, 1.0);
         } else if (id === WATER_ID) {
           const wy = sampleId(wx, y + 1, wz) === WATER_ID ? y + 0.5 : y + 0.38;
           if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
