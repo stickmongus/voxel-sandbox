@@ -51,6 +51,19 @@ const HELD_COLORS = {
   stone_stairs: '#8c94a0',
   wheat: '#eab308',
   bread: '#d97706',
+  wood_axe: '#a67c52',
+  stone_axe: '#94a3b8',
+  iron_axe: '#e2e8f0',
+  diamond_axe: '#38bdf8',
+  wood_shovel: '#a67c52',
+  stone_shovel: '#94a3b8',
+  iron_shovel: '#e2e8f0',
+  diamond_shovel: '#38bdf8',
+  shield: '#cbd5e1',
+  boat: '#a16207',
+  wool: '#f8fafc',
+  obsidian: '#3b2667',
+  emerald: '#10b981',
 };
 
 function pickColor(seed) {
@@ -81,7 +94,7 @@ function createNameTagSprite(name) {
   return sprite;
 }
 
-function createPlayerAvatar(name, colorHex) {
+export function createPlayerAvatar(name, colorHex) {
   const root = new THREE.Group();
   const skinMat = new THREE.MeshLambertMaterial({ color: '#f3c69f' });
   const shirtMat = new THREE.MeshLambertMaterial({ color: colorHex });
@@ -127,7 +140,7 @@ function createPlayerAvatar(name, colorHex) {
 
   const tag = createNameTagSprite(name);
   root.add(leftLeg, rightLeg, body, leftArm, rightArmGroup, headGroup, tag);
-  root.userData = { headGroup, tag, rightArmGroup, heldItemMesh, heldItemMat };
+  root.userData = { headGroup, tag, rightArmGroup, heldItemMesh, heldItemMat, leftLeg, rightLeg, leftArm, body, shirtMat };
   return root;
 }
 
@@ -411,8 +424,12 @@ export class MultiplayerManager {
       return;
     }
     heldItemMesh.visible = true;
-    const isTool = rp.heldId.includes('_pick') || rp.heldId.includes('_sword') || rp.heldId.includes('_hoe') || rp.heldId === 'bow';
-    heldItemMesh.scale.set(isTool ? 0.45 : 1, isTool ? 2.1 : 1, isTool ? 0.45 : 1);
+    const isTool = rp.heldId.includes('_pick') || rp.heldId.includes('_sword') || rp.heldId.includes('_hoe') || rp.heldId.includes('_axe') || rp.heldId.includes('_shovel') || rp.heldId === 'bow';
+    if (rp.heldId === 'shield') {
+      heldItemMesh.scale.set(1.15, 1.55, 0.32);
+    } else {
+      heldItemMesh.scale.set(isTool ? 0.45 : 1, isTool ? 2.1 : 1, isTool ? 0.45 : 1);
+    }
     heldItemMat.color.set(HELD_COLORS[rp.heldId] || '#facc15');
     if (rightArmGroup) rightArmGroup.rotation.x = -0.45;
   }
@@ -533,10 +550,28 @@ export class MultiplayerManager {
   updateAvatars(dt) {
     const alpha = Math.min(1, dt * 14);
     for (const rp of this.remotePlayers.values()) {
+      const prevX = rp.mesh.position.x;
+      const prevZ = rp.mesh.position.z;
       rp.mesh.position.lerp(rp.targetPos, alpha);
       rp.mesh.rotation.y = rp.targetYaw;
       if (rp.mesh.userData.headGroup) {
         rp.mesh.userData.headGroup.rotation.x = rp.targetPitch;
+      }
+      const speed = Math.hypot(rp.mesh.position.x - prevX, rp.mesh.position.z - prevZ) / Math.max(0.016, dt);
+      const { leftLeg, rightLeg, leftArm, rightArmGroup } = rp.mesh.userData;
+      if (speed > 0.35) {
+        rp.walkPhase = (rp.walkPhase || 0) + dt * Math.min(14, 6 + speed * 1.1);
+        const swing = Math.sin(rp.walkPhase) * 0.65;
+        if (leftLeg) leftLeg.rotation.x = swing;
+        if (rightLeg) rightLeg.rotation.x = -swing;
+        if (leftArm) leftArm.rotation.x = -swing * 0.7;
+        if (rightArmGroup) rightArmGroup.rotation.x = (rp.heldId ? -0.45 : 0) + swing * 0.5;
+      } else {
+        const damp = Math.min(1, dt * 10);
+        if (leftLeg) leftLeg.rotation.x *= (1 - damp);
+        if (rightLeg) rightLeg.rotation.x *= (1 - damp);
+        if (leftArm) leftArm.rotation.x *= (1 - damp);
+        if (rightArmGroup) rightArmGroup.rotation.x += ((rp.heldId ? -0.45 : 0) - rightArmGroup.rotation.x) * damp;
       }
     }
   }

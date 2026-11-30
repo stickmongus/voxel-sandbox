@@ -317,7 +317,7 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
   let lastSeed = null;
 
   return {
-    update(dt, px, pz, yaw, worldSeed, bedSpawn, mobs) {
+    update(dt, px, pz, yaw, worldSeed, bedSpawn, mobs, waypoints = [], deathPos = null) {
       timer += dt;
       if (timer < 0.22) return;
       timer = 0;
@@ -367,8 +367,41 @@ export function createMinimap(canvasEl, getColumnInfo, seaLevel) {
         const mx = half + (m.pos.x - lastPx) / blockPerPx;
         const mz = half + (m.pos.z - lastPz) / blockPerPx;
         if (mx < 3 || mx > size - 3 || mz < 3 || mz > size - 3) continue;
-        ctx.fillStyle = (m.kind === 'pig' || m.kind === 'cow') ? '#f9a8d4' : '#ef4444';
+        ctx.fillStyle = m.kind === 'villager' ? '#10b981' : m.kind === 'sheep' ? '#f8fafc' : (m.kind === 'pig' || m.kind === 'cow') ? '#f9a8d4' : '#ef4444';
         ctx.fillRect(mx - 1.5, mz - 1.5, 3, 3);
+      }
+
+      if (Array.isArray(waypoints)) {
+        for (const wp of waypoints) {
+          let wxp = (wp.x - lastPx) / blockPerPx;
+          let wzp = (wp.z - lastPz) / blockPerPx;
+          const wd = Math.hypot(wxp, wzp);
+          if (wd > half - 7) { wxp = (wxp / wd) * (half - 7); wzp = (wzp / wd) * (half - 7); }
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(half + wxp, half + wzp - 4.5);
+          ctx.lineTo(half + wxp + 4, half + wzp);
+          ctx.lineTo(half + wxp, half + wzp + 4.5);
+          ctx.lineTo(half + wxp - 4, half + wzp);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+      if (deathPos) {
+        let dxp = (deathPos[0] - lastPx) / blockPerPx;
+        let dzp = (deathPos[2] - lastPz) / blockPerPx;
+        const dd = Math.hypot(dxp, dzp);
+        if (dd > half - 7) { dxp = (dxp / dd) * (half - 7); dzp = (dzp / dd) * (half - 7); }
+        const cxm = half + dxp, czm = half + dzp;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cxm - 3.5, czm - 3.5); ctx.lineTo(cxm + 3.5, czm + 3.5);
+        ctx.moveTo(cxm + 3.5, czm - 3.5); ctx.lineTo(cxm - 3.5, czm + 3.5);
+        ctx.stroke();
       }
 
       if (bedSpawn) {
