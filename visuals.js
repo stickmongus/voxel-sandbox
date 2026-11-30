@@ -1,6 +1,6 @@
 // --- Procedural 16x16 Pixel Art Texture Atlas (v13: Multi-face + Vegetation + Creeper) ---
 export const ATLAS_COLS = 8;
-export const ATLAS_ROWS = 8;
+export const ATLAS_ROWS = 16;
 
 // 32 tiles (128x64 power-of-two atlas)
 export const TILE_NAMES = [
@@ -15,6 +15,7 @@ export const TILE_NAMES = [
   'pumpkin_side', 'pumpkin_top', 'jack_front', 'ladder', 'door',
   'farmland_top', 'farmland_side', 'wheat_0', 'wheat_1', 'wheat_2', 'gravel',
   'wood_slab_icon', 'stone_slab_icon', 'wood_stairs_icon', 'stone_stairs_icon',
+  'wool', 'obsidian', 'lava',
 ];
 
 function drawTile16(ctx, ox, oy, tileName) {
@@ -421,6 +422,24 @@ function drawTile16(ctx, ox, oy, tileName) {
       px(6, 2, 4, 7, '#f87171');
       px(7, 4, 2, 2, '#fde047');
       break;
+    case 'wool':
+      noiseDots('#f8fafc', '#e2e8f0', '#ffffff', 6);
+      for (let y = 2; y < 16; y += 4) px(0, y, 16, 1, '#e2e8f0');
+      break;
+    case 'obsidian':
+      noiseDots('#1e1b2e', '#0f0d1a', '#3b2667', 7);
+      for (const [ox2, oy2] of [[2,3],[10,2],[6,8],[12,11],[3,13],[9,6]]) {
+        px(ox2, oy2, 2, 2, '#581c87');
+        px(ox2, oy2, 1, 1, '#7e22ce');
+      }
+      break;
+    case 'lava':
+      noiseDots('#ea580c', '#c2410c', '#f97316', 6);
+      for (const [lx2, ly2, lw, lh] of [[1,2,5,3],[9,1,6,3],[3,7,6,4],[11,8,4,3],[2,13,7,2],[10,12,5,3]]) {
+        px(lx2, ly2, lw, lh, '#fb923c');
+        px(lx2 + 1, ly2 + 1, Math.max(1, lw - 2), Math.max(1, lh - 2), '#fde047');
+      }
+      break;
     default:
       noiseDots('#94a3b8', '#64748b', '#cbd5e1', 7);
   }
@@ -465,6 +484,7 @@ const SWATCH_TILE_MAP = {
   wheat_0: 'wheat_0', wheat_1: 'wheat_1', wheat_2: 'wheat_2',
   wood_slab: 'wood_slab_icon', stone_slab: 'stone_slab_icon',
   wood_stairs: 'wood_stairs_icon', stone_stairs: 'stone_stairs_icon',
+  wool: 'wool', obsidian: 'obsidian', lava: 'lava',
 };
 
 export function createBlockTexture(id) {
@@ -483,6 +503,8 @@ export function createBlockTexture(id) {
 export function createMobMesh(kind) {
   const g = new THREE.Group();
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
+  const legs = [];
+  const arms = [];
 
   if (kind === 'zombie') {
     const skin = new THREE.MeshLambertMaterial({ color: '#4d8b31' });
@@ -491,6 +513,7 @@ export function createMobMesh(kind) {
     const legGeo = new THREE.BoxGeometry(0.24, 0.65, 0.24);
     const lLeg = new THREE.Mesh(legGeo, pants); lLeg.position.set(-0.14, 0.325, 0);
     const rLeg = new THREE.Mesh(legGeo, pants); rLeg.position.set(0.14, 0.325, 0);
+    legs.push(lLeg, rLeg);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.66, 0.28), shirt); body.position.set(0, 0.98, 0);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skin); head.position.set(0, 1.56, 0);
     const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.02), eyeMat); lEye.position.set(-0.1, 1.58, -0.25);
@@ -498,6 +521,7 @@ export function createMobMesh(kind) {
     const armGeo = new THREE.BoxGeometry(0.18, 0.2, 0.62);
     const lArm = new THREE.Mesh(armGeo, skin); lArm.position.set(-0.37, 1.15, -0.25);
     const rArm = new THREE.Mesh(armGeo, skin); rArm.position.set(0.37, 1.15, -0.25);
+    arms.push(lArm, rArm);
     g.add(lLeg, rLeg, body, head, lEye, rEye, lArm, rArm);
   } else if (kind === 'skeleton') {
     const bone = new THREE.MeshLambertMaterial({ color: '#e2e8f0' });
@@ -505,6 +529,7 @@ export function createMobMesh(kind) {
     const legGeo = new THREE.BoxGeometry(0.14, 0.7, 0.14);
     const lLeg = new THREE.Mesh(legGeo, bone); lLeg.position.set(-0.13, 0.35, 0);
     const rLeg = new THREE.Mesh(legGeo, bone); rLeg.position.set(0.13, 0.35, 0);
+    legs.push(lLeg, rLeg);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.64, 0.22), bone); body.position.set(0, 1.0, 0);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), bone); head.position.set(0, 1.58, 0);
     const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.02), eyeMat); lEye.position.set(-0.1, 1.58, -0.24);
@@ -512,6 +537,7 @@ export function createMobMesh(kind) {
     const armGeo = new THREE.BoxGeometry(0.12, 0.14, 0.56);
     const lArm = new THREE.Mesh(armGeo, bone); lArm.position.set(-0.32, 1.15, -0.22);
     const rArm = new THREE.Mesh(armGeo, bone); rArm.position.set(0.32, 1.15, -0.22);
+    arms.push(lArm, rArm);
     const bow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.08), bowMat); bow.position.set(0.34, 1.18, -0.52);
     g.add(lLeg, rLeg, body, head, lEye, rEye, lArm, rArm, bow);
   } else if (kind === 'creeper') {
@@ -519,6 +545,7 @@ export function createMobMesh(kind) {
     const legGeo = new THREE.BoxGeometry(0.22, 0.42, 0.22);
     for (const [lx, lz] of [[-0.14, -0.16], [0.14, -0.16], [-0.14, 0.16], [0.14, 0.16]]) {
       const leg = new THREE.Mesh(legGeo, green); leg.position.set(lx, 0.21, lz); g.add(leg);
+      legs.push(leg);
     }
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.28), green); body.position.set(0, 0.81, 0);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), green); head.position.set(0, 1.45, 0);
@@ -533,6 +560,7 @@ export function createMobMesh(kind) {
     const legGeo = new THREE.BoxGeometry(0.18, 0.32, 0.18);
     for (const [lx, lz] of [[-0.2, -0.28], [0.2, -0.28], [-0.2, 0.28], [0.2, 0.28]]) {
       const leg = new THREE.Mesh(legGeo, pink); leg.position.set(lx, 0.16, lz); g.add(leg);
+      legs.push(leg);
     }
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.9), pink); body.position.set(0, 0.52, 0);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.42, 0.42), pink); head.position.set(0, 0.65, -0.56);
@@ -540,12 +568,43 @@ export function createMobMesh(kind) {
     const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); lEye.position.set(-0.12, 0.72, -0.78);
     const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); rEye.position.set(0.12, 0.72, -0.78);
     g.add(body, head, snout, lEye, rEye);
+  } else if (kind === 'sheep') {
+    const woolMat = new THREE.MeshLambertMaterial({ color: '#f8fafc' });
+    const faceMat = new THREE.MeshLambertMaterial({ color: '#d6b89c' });
+    const legGeo = new THREE.BoxGeometry(0.18, 0.38, 0.18);
+    for (const [lx, lz] of [[-0.22, -0.32], [0.22, -0.32], [-0.22, 0.32], [0.22, 0.32]]) {
+      const leg = new THREE.Mesh(legGeo, faceMat); leg.position.set(lx, 0.19, lz); g.add(leg);
+      legs.push(leg);
+    }
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.62, 1.04), woolMat); body.position.set(0, 0.66, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.48), faceMat); head.position.set(0, 0.84, -0.66);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.44), woolMat); crown.position.set(0, 1.06, -0.62);
+    const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); lEye.position.set(-0.12, 0.88, -0.91);
+    const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat); rEye.position.set(0.12, 0.88, -0.91);
+    g.add(body, head, crown, lEye, rEye);
+  } else if (kind === 'villager') {
+    const skin = new THREE.MeshLambertMaterial({ color: '#e5b892' });
+    const robe = new THREE.MeshLambertMaterial({ color: '#7c2d12' });
+    const apron = new THREE.MeshLambertMaterial({ color: '#15803d' });
+    const legGeo = new THREE.BoxGeometry(0.22, 0.66, 0.22);
+    const lLeg = new THREE.Mesh(legGeo, robe); lLeg.position.set(-0.13, 0.33, 0);
+    const rLeg = new THREE.Mesh(legGeo, robe); rLeg.position.set(0.13, 0.33, 0);
+    legs.push(lLeg, rLeg);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.32), robe); body.position.set(0, 0.98, 0);
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.34), apron); sash.position.set(0, 0.88, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.46), skin); head.position.set(0, 1.62, 0);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.14), skin); nose.position.set(0, 1.52, -0.28);
+    const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.02), new THREE.MeshBasicMaterial({ color: '#10b981' })); lEye.position.set(-0.11, 1.66, -0.24);
+    const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.02), new THREE.MeshBasicMaterial({ color: '#10b981' })); rEye.position.set(0.11, 1.66, -0.24);
+    const foldedArms = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.22), robe); foldedArms.position.set(0, 1.04, -0.2);
+    g.add(lLeg, rLeg, body, sash, head, nose, lEye, rEye, foldedArms);
   } else {
     const brown = new THREE.MeshLambertMaterial({ color: '#6b4423' });
     const spot = new THREE.MeshLambertMaterial({ color: '#e2e8f0' });
     const legGeo = new THREE.BoxGeometry(0.2, 0.45, 0.2);
     for (const [lx, lz] of [[-0.24, -0.36], [0.24, -0.36], [-0.24, 0.36], [0.24, 0.36]]) {
       const leg = new THREE.Mesh(legGeo, brown); leg.position.set(lx, 0.225, lz); g.add(leg);
+      legs.push(leg);
     }
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.62, 1.12), brown); body.position.set(0, 0.74, 0);
     const patch = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.3, 0.42), spot); patch.position.set(0, 0.8, 0.12);
@@ -567,12 +626,14 @@ export function createMobMesh(kind) {
   hpFill.position.z = 0.005;
   const hpBar = new THREE.Group();
   hpBar.add(hpBg, hpFill);
-  hpBar.position.set(0, kind === 'pig' ? 1.15 : kind === 'cow' ? 1.48 : 2.08, 0);
+  hpBar.position.set(0, kind === 'pig' ? 1.15 : (kind === 'cow' || kind === 'sheep') ? 1.48 : 2.12, 0);
   hpBar.visible = false;
   g.add(hpBar);
   g.userData.hpBar = hpBar;
   g.userData.hpFill = hpFill;
   g.userData.hpFillMat = hpFillMat;
+  g.userData.legs = legs;
+  g.userData.arms = arms;
   return g;
 }
 
@@ -763,6 +824,46 @@ export function createItemIcon(id, def = {}) {
     px(5, 6, 2, 1, '#fef08a');
     px(9, 7, 2, 1, '#fef08a');
     px(3, 11, 10, 1, '#78350f');
+  } else if (def.toolType === 'axe') {
+    for (let i = 0; i < 9; i++) {
+      dot(2 + i, 13 - i, '#7c4d25');
+      dot(3 + i, 13 - i, '#a16207');
+    }
+    px(7, 2, 5, 4, pal.mid);
+    px(6, 3, 2, 4, pal.hi);
+    px(10, 5, 3, 3, pal.mid);
+    px(12, 6, 1, 2, pal.out);
+    px(7, 2, 4, 1, pal.hi);
+  } else if (def.toolType === 'shovel') {
+    for (let i = 0; i < 8; i++) {
+      dot(2 + i, 13 - i, '#7c4d25');
+      dot(3 + i, 13 - i, '#a16207');
+    }
+    px(9, 2, 5, 5, pal.mid);
+    px(10, 2, 3, 2, pal.hi);
+    px(13, 5, 1, 2, pal.out);
+    px(9, 6, 2, 1, pal.lo);
+  } else if (id === 'shield') {
+    px(3, 2, 10, 9, '#94a3b8');
+    px(4, 11, 8, 2, '#94a3b8');
+    px(6, 13, 4, 2, '#64748b');
+    px(4, 3, 8, 7, '#a16207');
+    px(5, 4, 6, 5, '#c4935a');
+    px(7, 3, 2, 8, '#cbd5e1');
+    px(4, 6, 8, 2, '#cbd5e1');
+  } else if (id === 'boat') {
+    px(2, 8, 12, 4, '#7c4d25');
+    px(3, 7, 10, 4, '#a16207');
+    px(4, 8, 8, 2, '#d4a373');
+    px(1, 9, 2, 2, '#5c3818');
+    px(13, 9, 2, 2, '#5c3818');
+    px(3, 12, 10, 1, '#38bdf8');
+  } else if (id === 'emerald') {
+    px(5, 2, 6, 12, '#047857');
+    px(4, 4, 8, 8, '#10b981');
+    px(5, 3, 6, 10, '#34d399');
+    px(6, 4, 3, 4, '#a7f3d0');
+    px(9, 9, 2, 3, '#059669');
   } else if (id === 'bonemeal') {
     px(4, 6, 8, 6, '#e2e8f0');
     px(5, 4, 6, 8, '#f8fafc');
