@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=35" />
+  <link rel="stylesheet" href="style.css?v=36" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -14,6 +14,7 @@
   <!-- Damage & Underwater Vignettes -->
   <div id="damage-flash"></div>
   <div id="underwater-tint"></div>
+  <div id="sleep-fade"></div>
 
   <!-- Main Menu (v16 Game Title Screen) -->
   <div id="main-menu">
@@ -68,7 +69,7 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v20.2</span>
+      <span class="menu-ver">Voxel Survival v21.0</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
@@ -124,6 +125,16 @@
         <span>실시간 FPS 표시</span>
       </label>
 
+      <label class="check-row">
+        <input id="pause-creative" type="checkbox" />
+        <span>크리에이티브 모드 (비행 · 무한 블록 · 즉파괴)</span>
+      </label>
+
+      <label class="check-row">
+        <input id="pause-ambient" type="checkbox" />
+        <span>자연 환경음 (바람·동굴 앰비언트)</span>
+      </label>
+
       <div class="setting-box mobile-only">
         <div class="setting-head">
           <label for="pause-sens-range">모바일 터치 감도</label>
@@ -138,7 +149,7 @@
       </label>
 
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD · Ctrl/더블W 달리기 · Space 점프 · 좌클릭 채굴/공격 · 우클릭 설치/장착/TNT·뼛가루 · E 가방 · Q 버리기 · T 채팅</div>
+        <div><strong>PC</strong>: WASD · Ctrl/더블W 달리기 · Space 점프(크리에이티브 2연타 비행) · F5 3인칭 · 좌클릭 채굴/공격 · 우클릭 설치/장착/거래/보트 · E 가방 · Q 버리기 · T 채팅(/help)</div>
         <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/장착/공격 · 길게 눌러 채굴</div>
       </div>
       <div class="pause-buttons">
@@ -177,7 +188,7 @@
   </header>
 
   <!-- Minimap & Bed-Home Compass HUD -->
-  <div id="minimap-wrap" class="hidden" title="미니맵 (노란 점: 침대 집)">
+  <div id="minimap-wrap" class="hidden" title="미니맵 (노란 점: 침대 · 청록: 웨이포인트 · 빨간 X: 사망지점)">
     <canvas id="minimap-canvas" width="112" height="112"></canvas>
   </div>
 
@@ -220,6 +231,10 @@
     <div id="status-bars">
       <div id="hp-bar" class="stat-row" title="체력"></div>
       <div id="hunger-bar" class="stat-row" title="허기"></div>
+    </div>
+    <div id="xp-bar-wrap">
+      <span id="xp-level"></span>
+      <div id="xp-bar"><div id="xp-bar-fill"></div></div>
     </div>
     <div id="held-label"></div>
     <div id="hotbar"></div>
@@ -296,6 +311,18 @@
     </div>
   </div>
 
+  <!-- Villager Trade Modal -->
+  <div id="trade-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>💚 주민 거래소</h2>
+        <button id="btn-close-trade" class="icon-btn">✕</button>
+      </div>
+      <div class="inv-detail">에메랄드와 자원을 교환해 유용한 장비를 얻어보세요.</div>
+      <div id="trade-list" class="craft-list"></div>
+    </div>
+  </div>
+
   <!-- Multiplayer Modal -->
   <div id="mp-modal" class="modal hidden">
     <div class="modal-card">
@@ -347,6 +374,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=35"></script>
+  <script type="module" src="app.js?v=36"></script>
 </body>
 </html>
