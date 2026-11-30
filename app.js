@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=34';
+import { MultiplayerManager } from './multiplayer.js?v=35';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=34';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=34';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=34';
+} from './world-defs.js?v=35';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=35';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=35';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -520,7 +520,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=34');
+    const w = new Worker('./chunk-worker.js?v=35');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -943,7 +943,7 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
   z = Math.round(z);
   if (!BLOCK_DEFS[type]) return false;
   const existing = getBlock(x, y, z);
-  const isDoorToggle = (existing === 'door_closed' && type === 'door_open') || (existing === 'door_open' && type === 'door_closed');
+  const isDoorToggle = (existing === 'door_closed' && type === 'door_open') || (existing === 'door_open' && type === 'door_closed') || (existing === 'door_top_closed' && type === 'door_top_open') || (existing === 'door_top_open' && type === 'door_top_closed');
   if (!allowReplace && existing && existing !== 'water' && !BLOCK_DEFS[existing]?.cross && !isDoorToggle) return false;
 
   if (withSound) playSfx('place', BLOCK_DEFS[type]?.mat || 'dirt');
@@ -974,7 +974,7 @@ function triggerColumnGravity(x, startY, z) {
   }
 }
 
-function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit = true, allowWater = false } = {}) {
+function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit = true, allowWater = false, skipPair = false } = {}) {
   const t = getBlock(x, y, z);
   if (!t || t === 'bedrock' || (t === 'water' && !allowWater)) return false;
   const k = keyOf(x, y, z);
@@ -995,6 +995,32 @@ function removeBlock(x, y, z, { withSound = false, broadcast = false, recordEdit
   spawnParticles(x, y, z, BLOCK_DEFS[t]?.base || '#94a3b8', 9);
   if (withSound) playSfx('break', BLOCK_DEFS[t]?.mat || 'dirt');
   if (broadcast) mp.sendBlockRemove(x, y, z);
+
+  if (!skipPair) {
+    if (t === 'door_closed' || t === 'door_open') {
+      const above = getBlock(x, y + 1, z);
+      if (above === 'door_top_closed' || above === 'door_top_open') {
+        removeBlock(x, y + 1, z, { withSound: false, broadcast, recordEdit, skipPair: true });
+      }
+    } else if (t === 'door_top_closed' || t === 'door_top_open') {
+      const below = getBlock(x, y - 1, z);
+      if (below === 'door_closed' || below === 'door_open') {
+        removeBlock(x, y - 1, z, { withSound: false, broadcast, recordEdit, skipPair: true });
+      }
+    } else if (t === 'bed' || t === 'bed_head') {
+      const partner = t === 'bed' ? 'bed_head' : 'bed';
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (getBlock(x + dx, y, z + dz) === partner) {
+          removeBlock(x + dx, y, z + dz, { withSound: false, broadcast, recordEdit, skipPair: true });
+          break;
+        }
+      }
+      if (bedSpawn && bedSpawn[1] === y + 1 && Math.abs(bedSpawn[0] - x) <= 1 && Math.abs(bedSpawn[2] - z) <= 1) {
+        bedSpawn = null;
+      }
+    }
+  }
+
   triggerColumnGravity(x, y + 1, z);
   return true;
 }
@@ -2673,13 +2699,28 @@ function igniteTntAt(x, y, z, broadcast = false) {
 function handleRightClick() {
   const interactHit = raycastVoxel(5.5);
   if (interactHit) {
-    if (interactHit.type === 'door_closed' || interactHit.type === 'door_open') {
-      const nextDoor = interactHit.type === 'door_closed' ? 'door_open' : 'door_closed';
-      const dx = interactHit.x, dy = interactHit.y, dz = interactHit.z;
-      worldEdits.set(keyOf(dx, dy, dz), nextDoor);
-      writeChunkBlock(dx, dy, dz, nextDoor);
+    if (
+      interactHit.type === 'door_closed' || interactHit.type === 'door_open' ||
+      interactHit.type === 'door_top_closed' || interactHit.type === 'door_top_open'
+    ) {
+      const isTop = interactHit.type === 'door_top_closed' || interactHit.type === 'door_top_open';
+      const isClosed = interactHit.type === 'door_closed' || interactHit.type === 'door_top_closed';
+      const dx = interactHit.x, by = isTop ? interactHit.y - 1 : interactHit.y, dz = interactHit.z;
+      const nextBot = isClosed ? 'door_open' : 'door_closed';
+      const nextTop = isClosed ? 'door_top_open' : 'door_top_closed';
+      const curBot = getBlock(dx, by, dz);
+      const curTop = getBlock(dx, by + 1, dz);
+      if (curBot === 'door_closed' || curBot === 'door_open') {
+        worldEdits.set(keyOf(dx, by, dz), nextBot);
+        writeChunkBlock(dx, by, dz, nextBot);
+        mp.sendBlockAdd(dx, by, dz, nextBot);
+      }
+      if (curTop === 'door_top_closed' || curTop === 'door_top_open') {
+        worldEdits.set(keyOf(dx, by + 1, dz), nextTop);
+        writeChunkBlock(dx, by + 1, dz, nextTop);
+        mp.sendBlockAdd(dx, by + 1, dz, nextTop);
+      }
       playSfx('place', 'wood');
-      mp.sendBlockAdd(dx, dy, dz, nextDoor);
       return;
     }
     if (interactHit.type === 'tnt') {
@@ -2689,18 +2730,19 @@ function handleRightClick() {
     }
     if (interactHit.type === 'furnace') { openFurnaceModal(); return; }
     if (interactHit.type === 'chest') { openChestModal(keyOf(interactHit.x, interactHit.y, interactHit.z)); return; }
-    if (interactHit.type === 'bed') {
+    if (interactHit.type === 'bed' || interactHit.type === 'bed_head') {
       bedSpawn = [interactHit.x, interactHit.y + 1, interactHit.z];
       playSfx('sleep');
-      if (worldTime >= 0.50 && worldTime < 0.94) {
+      if (worldTime >= 0.46 || worldTime < 0.04) {
         worldTime = 0.08;
         dayCount++;
-        player.hp = Math.min(player.maxHp, player.hp + 4);
+        player.hp = Math.min(player.maxHp, player.hp + 6);
+        player.hunger = Math.min(player.maxHunger, player.hunger + 4);
         renderStatusBars();
         mp.sendTimeSync(worldTime, dayCount, performance.now(), true);
-        showToast('🛏️ 침대에서 자고 아침이 되었습니다! (리스폰 지점 저장)');
+        showToast('🛏️ 푹 자고 아침이 되었습니다! (체력 +6 · 허기 +4 · 리스폰 저장)');
       } else {
-        showToast('🛏️ 리스폰 지점이 침대로 설정되었습니다! (밤에 자면 아침으로 스킵)');
+        showToast('🛏️ 리스폰 지점이 침대로 설정되었습니다! (해질녘·밤에 우클릭하면 취침)');
       }
       return;
     }
@@ -2889,6 +2931,39 @@ function handleRightClick() {
     const tx = hit.x + hit.nx;
     const ty = hit.y + hit.ny;
     const tz = hit.z + hit.nz;
+    if (def.block === 'door_closed') {
+      const topExist = getBlock(tx, ty + 1, tz);
+      if (topExist && topExist !== 'water' && !BLOCK_DEFS[topExist]?.cross) {
+        showToast('문은 위쪽으로 2칸 높이가 필요합니다.');
+        return;
+      }
+      if (blockOverlapsPlayer(tx, ty, tz) || blockOverlapsPlayer(tx, ty + 1, tz)) return;
+      if (setBlock(tx, ty, tz, 'door_closed', { checkGravity: false, withSound: true, broadcast: true })) {
+        setBlock(tx, ty + 1, tz, 'door_top_closed', { checkGravity: false, withSound: false, broadcast: true });
+        consumeSelectedSlot(1);
+        swingTimer = 0.16;
+      }
+      return;
+    }
+    if (def.block === 'bed') {
+      const sinY = -Math.sin(yaw), cosY = -Math.cos(yaw);
+      let fx = 0, fz = 0;
+      if (Math.abs(sinY) >= Math.abs(cosY)) fx = sinY >= 0 ? 1 : -1;
+      else fz = cosY >= 0 ? 1 : -1;
+      const hx = tx + fx, hz = tz + fz;
+      const headExist = getBlock(hx, ty, hz);
+      if (headExist && headExist !== 'water' && !BLOCK_DEFS[headExist]?.cross) {
+        showToast('침대는 바라보는 방향으로 2칸 공간이 필요합니다.');
+        return;
+      }
+      if (blockOverlapsPlayer(tx, ty, tz) || blockOverlapsPlayer(hx, ty, hz)) return;
+      if (setBlock(tx, ty, tz, 'bed', { checkGravity: false, withSound: true, broadcast: true })) {
+        setBlock(hx, ty, hz, 'bed_head', { checkGravity: false, withSound: false, broadcast: true });
+        consumeSelectedSlot(1);
+        swingTimer = 0.16;
+      }
+      return;
+    }
     if (BLOCK_DEFS[def.block]?.solid && blockOverlapsPlayer(tx, ty, tz)) return;
     if (setBlock(tx, ty, tz, def.block, { checkGravity: true, withSound: true, broadcast: true })) {
       consumeSelectedSlot(1);
