@@ -1,4 +1,4 @@
-import { MultiplayerManager } from './multiplayer.js?v=33';
+import { MultiplayerManager } from './multiplayer.js?v=34';
 
 const SETTINGS_KEY = 'voxel-survival-settings-v7';
 import {
@@ -8,9 +8,9 @@ import {
   parseSeedInput, hash2, isCaveAt, getColumnInfo, findSafeSpawn,
   buildChunkGeometryArrays,
   ensureAudio, playSfx, toggleSoundEnabled,
-} from './world-defs.js?v=33';
-import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=33';
-import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=33';
+} from './world-defs.js?v=34';
+import { createTextureAtlas, createBlockTexture, createItemIcon, createHudIcons, createMobMesh } from './visuals.js?v=34';
+import { createSkySystem, createDropSystem, createMinimap, WorldStore } from './world-extras.js?v=34';
 
 // --- Automatic Mobile Detection & Settings ---
 let isMobile = Boolean(
@@ -520,7 +520,7 @@ const WORKER_COUNT = isMobile ? 2 : Math.min(4, navigator.hardwareConcurrency ||
 
 for (let wi = 0; wi < WORKER_COUNT; wi++) {
   try {
-    const w = new Worker('./chunk-worker.js?v=33');
+    const w = new Worker('./chunk-worker.js?v=34');
     w.onmessage = (e) => {
       const { cx, cz, seed, isDistant, structureChests, structureTorches, buffer, opaque, trans, cross } = e.data;
       const k = chunkKeyOf(cx, cz);
@@ -937,14 +937,14 @@ function writeChunkBlock(x, y, z, type) {
   markChunkAndNeighborsDirty(x, z);
 }
 
-function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broadcast = false, recordEdit = true } = {}) {
+function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broadcast = false, recordEdit = true, allowReplace = false } = {}) {
   x = Math.round(x);
   y = Math.max(1, Math.min(MAX_Y - 1, Math.round(y)));
   z = Math.round(z);
   if (!BLOCK_DEFS[type]) return false;
   const existing = getBlock(x, y, z);
   const isDoorToggle = (existing === 'door_closed' && type === 'door_open') || (existing === 'door_open' && type === 'door_closed');
-  if (existing && existing !== 'water' && !BLOCK_DEFS[existing]?.cross && !isDoorToggle) return false;
+  if (!allowReplace && existing && existing !== 'water' && !BLOCK_DEFS[existing]?.cross && !isDoorToggle) return false;
 
   if (withSound) playSfx('place', BLOCK_DEFS[type]?.mat || 'dirt');
   if (broadcast) mp.sendBlockAdd(x, y, z, type);
@@ -957,6 +957,7 @@ function setBlock(x, y, z, type, { checkGravity = true, withSound = false, broad
   const k = keyOf(x, y, z);
   if (recordEdit) worldEdits.set(k, type);
   if (type === 'torch' || type === 'glowstone' || type === 'jack_o_lantern') torchCoords.add(k);
+  else if (existing === 'torch' || existing === 'glowstone' || existing === 'jack_o_lantern') torchCoords.delete(k);
   writeChunkBlock(x, y, z, type);
   return true;
 }
@@ -1068,7 +1069,10 @@ function applyWorldSyncData(data) {
   if (typeof data.worldTime === 'number') worldTime = data.worldTime;
   if (typeof data.dayCount === 'number') dayCount = data.dayCount;
   loadInfiniteWorld(data.seed || 1337, data.edits || [], null, data.chests || null, null, null);
+  if (inventory.every((s) => !s)) resetStarterInventory();
+  closeMpModal();
   if (inMainMenu) enterGameFromMenu();
+  else lockPointer();
 }
 
 // --- Survival Player State & 36-Slot Inventory ---
@@ -2190,16 +2194,20 @@ function updateProjectiles(dt) {
       }
       if (hitMob) {
         const dmg = p.damage || 9;
-        hitMob.hp -= dmg;
-        hitMob.hurtFlash = 0.25;
         playSfx('hit');
         spawnParticles(p.pos.x, p.pos.y, p.pos.z, '#ef4444', 8);
-        const kbX = p.vel.x, kbZ = p.vel.z;
-        const kbLen = Math.hypot(kbX, kbZ) || 1;
-        for (let s = 0; s < 4; s++) {
-          tryMoveMob(hitMob, (kbX / kbLen) * 0.22, (kbZ / kbLen) * 0.22);
+        if (mp.isGuest) {
+          mp.sendMobHit(hitMob.id, dmg);
+        } else {
+          hitMob.hp -= dmg;
+          hitMob.hurtFlash = 0.25;
+          const kbX = p.vel.x, kbZ = p.vel.z;
+          const kbLen = Math.hypot(kbX, kbZ) || 1;
+          for (let s = 0; s < 4; s++) {
+            tryMoveMob(hitMob, (kbX / kbLen) * 0.22, (kbZ / kbLen) * 0.22);
+          }
+          if (hitMob.hp <= 0) killMobAndDrop(hitMob);
         }
-        if (hitMob.hp <= 0) killMobAndDrop(hitMob);
         scene.remove(p.mesh);
         projectiles.splice(i, 1);
         continue;
@@ -2226,6 +2234,11 @@ function updateProjectiles(dt) {
   }
 }
 
+function spawnMobLootDrop(x, y, z, id, count) {
+  dropSystem.spawn(x, y, z, id, count, blockMaterials, ITEM_DEFS, itemTextures);
+  if (mp.isHost) mp.sendItemDrop(x, y, z, id, count);
+}
+
 function killMobAndDrop(mob) {
   spawnParticles(mob.pos.x, mob.pos.y + 0.8, mob.pos.z, isHostileMob(mob.kind) ? '#ef4444' : '#f9a8d4', 12);
   const mx = mob.pos.x, my = mob.pos.y, mz = mob.pos.z;
@@ -2234,15 +2247,15 @@ function killMobAndDrop(mob) {
   if (idx !== -1) mobs.splice(idx, 1);
 
   if (mob.kind === 'zombie') {
-    dropSystem.spawn(mx, my, mz, 'raw_meat', 1, blockMaterials, ITEM_DEFS, itemTextures);
+    spawnMobLootDrop(mx, my, mz, 'raw_meat', 1);
   } else if (mob.kind === 'skeleton') {
-    dropSystem.spawn(mx, my, mz, 'bone', 1, blockMaterials, ITEM_DEFS, itemTextures);
-    dropSystem.spawn(mx + 0.3, my, mz, 'arrow', 2, blockMaterials, ITEM_DEFS, itemTextures);
+    spawnMobLootDrop(mx, my, mz, 'bone', 1);
+    spawnMobLootDrop(mx + 0.3, my, mz, 'arrow', 2);
   } else if (mob.kind === 'creeper') {
-    dropSystem.spawn(mx, my, mz, 'gunpowder', 2, blockMaterials, ITEM_DEFS, itemTextures);
+    spawnMobLootDrop(mx, my, mz, 'gunpowder', 2);
     showToast('크리퍼 처치! 💥 화약 드롭');
   } else {
-    dropSystem.spawn(mx, my, mz, 'raw_meat', 2, blockMaterials, ITEM_DEFS, itemTextures);
+    spawnMobLootDrop(mx, my, mz, 'raw_meat', 2);
   }
 }
 
@@ -2320,11 +2333,19 @@ function applyRemoteMobHit(mobId, dmg) {
   if (!mob) return;
   mob.hp -= dmg || 3;
   mob.vy = 4.0;
-  if (mob.hp <= 0) {
-    scene.remove(mob.mesh);
-    const idx = mobs.indexOf(mob);
-    if (idx !== -1) mobs.splice(idx, 1);
+  mob.hurtFlash = 0.18;
+  mob.mesh.traverse((ch) => {
+    if (ch.isMesh && ch.material?.emissive) ch.material.emissive.set('#dc2626');
+  });
+  if (mob.mesh.userData.hpBar) {
+    mob.mesh.userData.hpBar.visible = true;
+    const ratio = Math.max(0.01, mob.hp / (mob.maxHp || 14));
+    mob.mesh.userData.hpFill.scale.x = ratio;
+    mob.mesh.userData.hpFillMat.color.set(ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#facc15' : '#ef4444');
   }
+  spawnParticles(mob.pos.x, mob.pos.y + 0.9, mob.pos.z, '#ef4444', 6);
+  if (!isHostileMob(mob.kind)) mob.fleeTimer = 3.0;
+  if (mob.hp <= 0) killMobAndDrop(mob);
 }
 
 function applyMobsSyncFromHost(list) {
@@ -3023,7 +3044,7 @@ const mp = new MultiplayerManager({
   scene,
   getWorldSyncData,
   applyWorldSyncData,
-  onRemoteBlockAdd: (x, y, z, blockType) => setBlock(x, y, z, blockType, { checkGravity: true }),
+  onRemoteBlockAdd: (x, y, z, blockType) => setBlock(x, y, z, blockType, { checkGravity: true, allowReplace: true }),
   onRemoteBlockRemove: (x, y, z) => removeBlock(x, y, z),
   onTimeSync: (wt, dc) => {
     if (typeof wt === 'number') worldTime = wt;
@@ -3714,7 +3735,7 @@ function animate() {
         for (let dy = -2; dy <= 3; dy++) {
           for (let dz = -3; dz <= 3; dz++) {
             if (dx * dx + dy * dy + dz * dz <= 9) {
-              removeBlock(pt.x + dx, pt.y + dy, pt.z + dz, { withSound: false, broadcast: true });
+              removeBlock(pt.x + dx, pt.y + dy, pt.z + dz, { withSound: false, broadcast: false });
             }
           }
         }
@@ -3723,11 +3744,13 @@ function animate() {
       if (pDist < 6.5 && !player.dead) {
         hurtPlayer(Math.max(2, Math.round((1 - pDist / 6.8) * 14)), 'TNT 폭발에 휘말렸습니다.');
       }
-      for (let mi = mobs.length - 1; mi >= 0; mi--) {
-        const m = mobs[mi];
-        if (Math.hypot(m.pos.x - pt.x, m.pos.y - pt.y, m.pos.z - pt.z) < 6.5) {
-          m.hp -= 16;
-          if (m.hp <= 0) killMobAndDrop(m);
+      if (!mp.isGuest) {
+        for (let mi = mobs.length - 1; mi >= 0; mi--) {
+          const m = mobs[mi];
+          if (Math.hypot(m.pos.x - pt.x, m.pos.y - pt.y, m.pos.z - pt.z) < 6.5) {
+            m.hp -= 16;
+            if (m.hp <= 0) killMobAndDrop(m);
+          }
         }
       }
     }
