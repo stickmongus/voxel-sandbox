@@ -376,7 +376,7 @@ self.onmessage = (e) => {
           const isDoor = lx === 5 && lz === 3 && dy <= 2;
           const isWin = dy === 2 && ((lz === 1 && lx === 3) || (lz === 5 && lx === 3) || (lx === 1 && lz === 3));
           let bid = 0;
-          if (isDoor) bid = dy === 1 ? ID.door_closed : 0;
+          if (isDoor) bid = dy === 1 ? ID.door_closed : (ID.door_top_closed || 0);
           else if (isWin) bid = ID.glass;
           else if (isCorner) bid = pillarId;
           else if (isEdge) bid = wallId;
@@ -387,7 +387,8 @@ self.onmessage = (e) => {
     }
     data[localIdx(2, baseH + 1, 2)] = ID.bookshelf;
     data[localIdx(2, baseH + 1, 3)] = ID.chest;
-    data[localIdx(2, baseH + 1, 4)] = ID.bed;
+    data[localIdx(2, baseH + 1, 4)] = ID.bed_head || ID.bed;
+    data[localIdx(3, baseH + 1, 4)] = ID.bed;
     data[localIdx(3, baseH + 3, 3)] = ID.torch;
     structureTorches.push(`${x0 + 3},${baseH + 3},${z0 + 3}`);
     structureChests.push({
@@ -410,7 +411,7 @@ self.onmessage = (e) => {
           const isDoor = lx === 10 && lz === 3 && dy <= 2;
           const isWin = dy === 2 && ((lz === 5 && lx === 12) || (lz === 1 && lx === 12));
           let bid = 0;
-          if (isDoor) bid = dy === 1 ? ID.door_closed : 0;
+          if (isDoor) bid = dy === 1 ? ID.door_closed : (ID.door_top_closed || 0);
           else if (isWin) bid = ID.glass;
           else if (isCorner) bid = ID.stone_bricks || ID.stone;
           else if (isEdge) bid = isDesert ? ID.sandstone : (ID.bricks || ID.plank);
@@ -503,7 +504,7 @@ self.onmessage = (e) => {
           const isDoor = dz === 2 && dx === 0 && dy <= 2;
           const isWindow = dy === 2 && ((Math.abs(dx) === 2 && dz === 0) || (dz === -2 && dx === 0));
           let bid = 0;
-          if (isDoor) bid = dy === 1 ? ID.door_closed : 0;
+          if (isDoor) bid = dy === 1 ? ID.door_closed : (ID.door_top_closed || 0);
           else if (isWindow) bid = ID.glass;
           else if (isCorner) bid = ID.log;
           else if (isEdge) bid = ID.plank;
@@ -679,16 +680,16 @@ self.onmessage = (e) => {
   }
 
   const WATER_ID = ID.water, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
-  const BED_ID = ID.bed, CHEST_ID = ID.chest;
+  const BED_ID = ID.bed, BED_HEAD_ID = ID.bed_head, CHEST_ID = ID.chest;
   const TALL_GRASS_ID = ID.tall_grass, FLOWER_ID = ID.flower;
   const WHEAT0_ID = ID.wheat_0, WHEAT1_ID = ID.wheat_1, WHEAT2_ID = ID.wheat_2;
   const LADDER_ID = ID.ladder, FENCE_ID = ID.fence;
-  const DOOR_CLOSED_ID = ID.door_closed, DOOR_OPEN_ID = ID.door_open;
+  const DOOR_CLOSED_ID = ID.door_closed, DOOR_OPEN_ID = ID.door_open, DOOR_TOP_CLOSED_ID = ID.door_top_closed, DOOR_TOP_OPEN_ID = ID.door_top_open;
   const GLOWSTONE_ID = ID.glowstone, JACK_ID = ID.jack_o_lantern;
   const WOOD_SLAB_ID = ID.wood_slab, STONE_SLAB_ID = ID.stone_slab;
   const WOOD_STAIRS_ID = ID.wood_stairs, STONE_STAIRS_ID = ID.stone_stairs;
   const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID || id === WHEAT0_ID || id === WHEAT1_ID || id === WHEAT2_ID;
-  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID || id === WOOD_SLAB_ID || id === STONE_SLAB_ID || id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID;
+  const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === BED_HEAD_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID || id === DOOR_TOP_CLOSED_ID || id === DOOR_TOP_OPEN_ID || id === WOOD_SLAB_ID || id === STONE_SLAB_ID || id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID;
   const isLeafId = (id) => id === ID.leaves || id === ID.snow_leaves || id === ID.acacia_leaves || id === ID.jungle_leaves;
   const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
 
@@ -1031,10 +1032,92 @@ self.onmessage = (e) => {
         if (id === TORCH_ID) {
           pushSubBox(wx - 0.08, y - 0.5, wz - 0.08, wx + 0.08, y + 0.14, wz + 0.08, 9, 9, 8, 8, 1.0);
           pushSubBox(wx - 0.11, y + 0.14, wz - 0.11, wx + 0.11, y + 0.34, wz + 0.11, 19, 19, 19, 19, 1.25);
-        } else if (id === BED_ID) {
-          pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx + 0.48, y - 0.34, wz + 0.48, 14, 14, 14, 14, 0.95);
-          pushSubBox(wx - 0.47, y - 0.34, wz - 0.47, wx + 0.47, y + 0.02, wz + 0.47, 24, 25, 25, 25, 1.0);
-          pushSubBox(wx - 0.40, y + 0.02, wz - 0.44, wx + 0.40, y + 0.14, wz - 0.16, 16, 16, 16, 16, 1.0);
+        } else if (id === BED_ID || id === BED_HEAD_ID) {
+          const isHead = id === BED_HEAD_ID;
+          const partnerId = isHead ? BED_ID : BED_HEAD_ID;
+          let hx = 0, hz = 0, paired = false;
+          if (sampleId(wx + 1, y, wz) === partnerId) { hx = isHead ? -1 : 1; paired = true; }
+          else if (sampleId(wx - 1, y, wz) === partnerId) { hx = isHead ? 1 : -1; paired = true; }
+          else if (sampleId(wx, y, wz + 1) === partnerId) { hz = isHead ? -1 : 1; paired = true; }
+          else if (sampleId(wx, y, wz - 1) === partnerId) { hz = isHead ? 1 : -1; paired = true; }
+
+          if (!paired) {
+            // Legacy 1-block bed fallback (upgraded with 4 legs + headboard + pillow)
+            for (const lx0 of [-0.46, 0.32]) {
+              for (const lz0 of [-0.46, 0.32]) {
+                pushSubBox(wx + lx0, y - 0.5, wz + lz0, wx + lx0 + 0.14, y - 0.28, wz + lz0 + 0.14, 8, 8, 8, 8, 0.92);
+              }
+            }
+            pushSubBox(wx - 0.46, y - 0.28, wz - 0.46, wx + 0.46, y - 0.14, wz + 0.46, 14, 14, 14, 14, 0.96);
+            pushSubBox(wx - 0.46, y - 0.14, wz - 0.46, wx + 0.46, y + 0.30, wz - 0.36, 8, 8, 8, 8, 0.95);
+            pushSubBox(wx - 0.45, y - 0.14, wz - 0.36, wx + 0.45, y + 0.08, wz + 0.45, 24, 25, 25, 25, 1.0);
+            pushSubBox(wx - 0.36, y + 0.08, wz - 0.34, wx + 0.36, y + 0.20, wz - 0.06, 16, 16, 16, 16, 1.0);
+          } else {
+            // True 2-block bed oriented along (hx, hz) from foot -> head
+            const fx0 = hx === 1 ? (isHead ? -0.50 : -0.46) : (hx === -1 ? (isHead ? -0.46 : -0.50) : -0.46);
+            const fx1 = hx === 1 ? (isHead ? 0.46 : 0.50) : (hx === -1 ? (isHead ? 0.50 : 0.46) : 0.46);
+            const fz0 = hz === 1 ? (isHead ? -0.50 : -0.46) : (hz === -1 ? (isHead ? -0.46 : -0.50) : -0.46);
+            const fz1 = hz === 1 ? (isHead ? 0.46 : 0.50) : (hz === -1 ? (isHead ? 0.50 : 0.46) : 0.46);
+
+            // Wooden bed frame
+            pushSubBox(wx + fx0, y - 0.28, wz + fz0, wx + fx1, y - 0.14, wz + fz1, 14, 14, 14, 14, 0.96);
+
+            if (!isHead) {
+              // Foot end: 2 sturdy corner legs + low footboard + plush red quilt
+              if (hx === 1) {
+                pushSubBox(wx - 0.46, y - 0.5, wz - 0.46, wx - 0.32, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.5, wz + 0.32, wx - 0.32, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.14, wz - 0.46, wx - 0.36, y + 0.14, wz + 0.46, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.36, y - 0.14, wz - 0.45, wx + 0.50, y + 0.08, wz + 0.45, 24, 25, 25, 25, 1.0);
+              } else if (hx === -1) {
+                pushSubBox(wx + 0.32, y - 0.5, wz - 0.46, wx + 0.46, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.32, y - 0.5, wz + 0.32, wx + 0.46, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.36, y - 0.14, wz - 0.46, wx + 0.46, y + 0.14, wz + 0.46, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.50, y - 0.14, wz - 0.45, wx + 0.36, y + 0.08, wz + 0.45, 24, 25, 25, 25, 1.0);
+              } else if (hz === 1) {
+                pushSubBox(wx - 0.46, y - 0.5, wz - 0.46, wx - 0.32, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.32, y - 0.5, wz - 0.46, wx + 0.46, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.14, wz - 0.46, wx + 0.46, y + 0.14, wz - 0.36, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.45, y - 0.14, wz - 0.36, wx + 0.45, y + 0.08, wz + 0.50, 24, 25, 25, 25, 1.0);
+              } else {
+                pushSubBox(wx - 0.46, y - 0.5, wz + 0.32, wx - 0.32, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.32, y - 0.5, wz + 0.32, wx + 0.46, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.14, wz + 0.36, wx + 0.46, y + 0.14, wz + 0.46, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.45, y - 0.14, wz - 0.50, wx + 0.45, y + 0.08, wz + 0.36, 24, 25, 25, 25, 1.0);
+              }
+            } else {
+              // Head end: 2 sturdy legs + tall oak headboard + folded white sheet + plump 3D pillow
+              if (hx === 1) {
+                pushSubBox(wx + 0.32, y - 0.5, wz - 0.46, wx + 0.46, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.32, y - 0.5, wz + 0.32, wx + 0.46, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.36, y - 0.14, wz - 0.46, wx + 0.46, y + 0.36, wz + 0.46, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.50, y - 0.14, wz - 0.45, wx - 0.08, y + 0.08, wz + 0.45, 24, 25, 25, 25, 1.0);
+                pushSubBox(wx - 0.08, y - 0.14, wz - 0.45, wx + 0.36, y + 0.08, wz + 0.45, 16, 16, 16, 16, 0.98);
+                pushSubBox(wx + 0.02, y + 0.08, wz - 0.36, wx + 0.34, y + 0.21, wz + 0.36, 16, 16, 16, 16, 1.0);
+              } else if (hx === -1) {
+                pushSubBox(wx - 0.46, y - 0.5, wz - 0.46, wx - 0.32, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.5, wz + 0.32, wx - 0.32, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.14, wz - 0.46, wx - 0.36, y + 0.36, wz + 0.46, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx + 0.08, y - 0.14, wz - 0.45, wx + 0.50, y + 0.08, wz + 0.45, 24, 25, 25, 25, 1.0);
+                pushSubBox(wx - 0.36, y - 0.14, wz - 0.45, wx + 0.08, y + 0.08, wz + 0.45, 16, 16, 16, 16, 0.98);
+                pushSubBox(wx - 0.34, y + 0.08, wz - 0.36, wx - 0.02, y + 0.21, wz + 0.36, 16, 16, 16, 16, 1.0);
+              } else if (hz === 1) {
+                pushSubBox(wx - 0.46, y - 0.5, wz + 0.32, wx - 0.32, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.32, y - 0.5, wz + 0.32, wx + 0.46, y - 0.28, wz + 0.46, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.14, wz + 0.36, wx + 0.46, y + 0.36, wz + 0.46, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.45, y - 0.14, wz - 0.50, wx + 0.45, y + 0.08, wz - 0.08, 24, 25, 25, 25, 1.0);
+                pushSubBox(wx - 0.45, y - 0.14, wz - 0.08, wx + 0.45, y + 0.08, wz + 0.36, 16, 16, 16, 16, 0.98);
+                pushSubBox(wx - 0.36, y + 0.08, wz + 0.02, wx + 0.36, y + 0.21, wz + 0.34, 16, 16, 16, 16, 1.0);
+              } else {
+                pushSubBox(wx - 0.46, y - 0.5, wz - 0.46, wx - 0.32, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx + 0.32, y - 0.5, wz - 0.46, wx + 0.46, y - 0.28, wz - 0.32, 8, 8, 8, 8, 0.92);
+                pushSubBox(wx - 0.46, y - 0.14, wz - 0.46, wx + 0.46, y + 0.36, wz - 0.36, 8, 8, 8, 8, 0.95);
+                pushSubBox(wx - 0.45, y - 0.14, wz + 0.08, wx + 0.45, y + 0.08, wz + 0.50, 24, 25, 25, 25, 1.0);
+                pushSubBox(wx - 0.45, y - 0.14, wz - 0.36, wx + 0.45, y + 0.08, wz + 0.08, 16, 16, 16, 16, 0.98);
+                pushSubBox(wx - 0.36, y + 0.08, wz - 0.34, wx + 0.36, y + 0.21, wz - 0.02, 16, 16, 16, 16, 1.0);
+              }
+            }
+          }
         } else if (id === CHEST_ID) {
           pushSubBox(wx - 0.44, y - 0.5, wz - 0.44, wx + 0.44, y + 0.38, wz + 0.44, 23, 23, 23, 22, 1.0);
           pushSubBox(wx - 0.08, y - 0.02, wz + 0.44, wx + 0.08, y + 0.14, wz + 0.50, 19, 19, 19, 19, 0.95);
@@ -1088,14 +1171,47 @@ self.onmessage = (e) => {
             pushSubBox(wx - 0.06, y - 0.18, wz - 0.5, wx + 0.06, y - 0.04, wz - 0.14, 14, 14, 14, 14, 0.95);
             pushSubBox(wx - 0.06, y + 0.16, wz - 0.5, wx + 0.06, y + 0.30, wz - 0.14, 14, 14, 14, 14, 0.95);
           }
-        } else if (id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID) {
-          const zJambs = (isOpaqueAt(wx, y, wz - 1) || isOpaqueAt(wx, y, wz + 1)) && !(isOpaqueAt(wx - 1, y, wz) && isOpaqueAt(wx + 1, y, wz));
-          if (id === DOOR_CLOSED_ID) {
-            if (zJambs) pushSubBox(wx - 0.10, y - 0.5, wz - 0.48, wx + 0.10, y + 0.5, wz + 0.48, 14, 14, 53, 53, 1.0);
-            else pushSubBox(wx - 0.48, y - 0.5, wz - 0.10, wx + 0.48, y + 0.5, wz + 0.10, 14, 14, 53, 53, 1.0);
+        } else if (id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID || id === DOOR_TOP_CLOSED_ID || id === DOOR_TOP_OPEN_ID) {
+          const isTop = id === DOOR_TOP_CLOSED_ID || id === DOOR_TOP_OPEN_ID;
+          const isClosed = id === DOOR_CLOSED_ID || id === DOOR_TOP_CLOSED_ID;
+          const pairY = isTop ? y - 1 : y + 1;
+          const hasZWall = isOpaqueAt(wx, y, wz - 1) || isOpaqueAt(wx, y, wz + 1) || isOpaqueAt(wx, pairY, wz - 1) || isOpaqueAt(wx, pairY, wz + 1);
+          const hasBothXWall = (isOpaqueAt(wx - 1, y, wz) || isOpaqueAt(wx - 1, pairY, wz)) && (isOpaqueAt(wx + 1, y, wz) || isOpaqueAt(wx + 1, pairY, wz));
+          const zJambs = hasZWall && !hasBothXWall;
+          // Oriented along Z if (closed && zJambs) or (!closed && !zJambs)
+          const alongZ = isClosed ? zJambs : !zJambs;
+          if (alongZ) {
+            const cx0 = isClosed ? wx - 0.09 : wx - 0.49;
+            const cx1 = isClosed ? wx + 0.09 : wx - 0.31;
+            if (!isTop) {
+              pushSubBox(cx0, y - 0.5, wz - 0.49, cx1, y + 0.5, wz + 0.49, 14, 14, 53, 53, 1.0);
+              // 3D brass doorknob on both faces
+              pushSubBox(cx0 - 0.04, y + 0.28, wz + 0.24, cx1 + 0.04, y + 0.42, wz + 0.38, 19, 19, 19, 19, 1.05);
+            } else {
+              // Top half: oak door frame + window mullions + recessed glass pane
+              pushSubBox(cx0, y - 0.5, wz - 0.49, cx1, y - 0.34, wz + 0.49, 14, 14, 14, 14, 0.98);
+              pushSubBox(cx0, y + 0.34, wz - 0.49, cx1, y + 0.5, wz + 0.49, 14, 14, 14, 14, 0.98);
+              pushSubBox(cx0, y - 0.34, wz - 0.49, cx1, y + 0.34, wz - 0.33, 14, 14, 14, 14, 0.96);
+              pushSubBox(cx0, y - 0.34, wz + 0.33, cx1, y + 0.34, wz + 0.49, 14, 14, 14, 14, 0.96);
+              pushSubBox(cx0 + 0.02, y - 0.04, wz - 0.33, cx1 - 0.02, y + 0.04, wz + 0.33, 8, 8, 8, 8, 0.94);
+              pushSubBox(cx0 + 0.02, y - 0.34, wz - 0.04, cx1 - 0.02, y + 0.34, wz + 0.04, 8, 8, 8, 8, 0.94);
+              pushSubBox(cx0 + 0.05, y - 0.33, wz - 0.33, cx1 - 0.05, y + 0.33, wz + 0.33, 26, 26, 26, 26, 0.92);
+            }
           } else {
-            if (zJambs) pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx + 0.48, y + 0.5, wz - 0.28, 14, 14, 53, 53, 0.96);
-            else pushSubBox(wx - 0.48, y - 0.5, wz - 0.48, wx - 0.28, y + 0.5, wz + 0.48, 14, 14, 53, 53, 0.96);
+            const cz0 = isClosed ? wz - 0.09 : wz - 0.49;
+            const cz1 = isClosed ? wz + 0.09 : wz - 0.31;
+            if (!isTop) {
+              pushSubBox(wx - 0.49, y - 0.5, cz0, wx + 0.49, y + 0.5, cz1, 14, 14, 53, 53, 1.0);
+              pushSubBox(wx + 0.24, y + 0.28, cz0 - 0.04, wx + 0.38, y + 0.42, cz1 + 0.04, 19, 19, 19, 19, 1.05);
+            } else {
+              pushSubBox(wx - 0.49, y - 0.5, cz0, wx + 0.49, y - 0.34, cz1, 14, 14, 14, 14, 0.98);
+              pushSubBox(wx - 0.49, y + 0.34, cz0, wx + 0.49, y + 0.5, cz1, 14, 14, 14, 14, 0.98);
+              pushSubBox(wx - 0.49, y - 0.34, cz0, wx - 0.33, y + 0.34, cz1, 14, 14, 14, 14, 0.96);
+              pushSubBox(wx + 0.33, y - 0.34, cz0, wx + 0.49, y + 0.34, cz1, 14, 14, 14, 14, 0.96);
+              pushSubBox(wx - 0.33, y - 0.04, cz0 + 0.02, wx + 0.33, y + 0.04, cz1 - 0.02, 8, 8, 8, 8, 0.94);
+              pushSubBox(wx - 0.04, y - 0.34, cz0 + 0.02, wx + 0.04, y + 0.34, cz1 - 0.02, 8, 8, 8, 8, 0.94);
+              pushSubBox(wx - 0.33, y - 0.33, cz0 + 0.05, wx + 0.33, y + 0.33, cz1 - 0.05, 26, 26, 26, 26, 0.92);
+            }
           }
         } else if (id === WOOD_SLAB_ID || id === STONE_SLAB_ID) {
           const st = id === WOOD_SLAB_ID ? 14 : 44;
