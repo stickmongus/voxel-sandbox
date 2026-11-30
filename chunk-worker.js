@@ -201,7 +201,10 @@ self.onmessage = (e) => {
 
       const oreSeed = mixSeed(seed, 555);
       for (let y = 1; y < h; y++) {
-        if (!isDistant && isCaveAt(wx, y, wz, seed, h)) continue;
+        if (!isDistant && isCaveAt(wx, y, wz, seed, h)) {
+          if (y <= 5 && ID.lava) data[localIdx(lx, y, lz)] = ID.lava;
+          continue;
+        }
         let id = y <= 7 ? ID.deepslate : ID.stone;
         if (!rockySurface && y >= h - 3) {
           id = sandySurface ? ID.sand : ID.dirt;
@@ -679,7 +682,7 @@ self.onmessage = (e) => {
     }
   }
 
-  const WATER_ID = ID.water, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
+  const WATER_ID = ID.water, LAVA_ID = ID.lava || 0, GLASS_ID = ID.glass, TORCH_ID = ID.torch;
   const BED_ID = ID.bed, BED_HEAD_ID = ID.bed_head, CHEST_ID = ID.chest;
   const TALL_GRASS_ID = ID.tall_grass, FLOWER_ID = ID.flower;
   const WHEAT0_ID = ID.wheat_0, WHEAT1_ID = ID.wheat_1, WHEAT2_ID = ID.wheat_2;
@@ -691,7 +694,7 @@ self.onmessage = (e) => {
   const isCrossId = (id) => id === TALL_GRASS_ID || id === FLOWER_ID || id === WHEAT0_ID || id === WHEAT1_ID || id === WHEAT2_ID;
   const isSpecialId = (id) => id === TORCH_ID || id === BED_ID || id === BED_HEAD_ID || id === CHEST_ID || id === LADDER_ID || id === FENCE_ID || id === DOOR_CLOSED_ID || id === DOOR_OPEN_ID || id === DOOR_TOP_CLOSED_ID || id === DOOR_TOP_OPEN_ID || id === WOOD_SLAB_ID || id === STONE_SLAB_ID || id === WOOD_STAIRS_ID || id === STONE_STAIRS_ID;
   const isLeafId = (id) => id === ID.leaves || id === ID.snow_leaves || id === ID.acacia_leaves || id === ID.jungle_leaves;
-  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
+  const isOpaqueId = (id) => id !== 0 && id !== WATER_ID && id !== LAVA_ID && id !== GLASS_ID && !isCrossId(id) && !isSpecialId(id);
 
   // --- v20.0 Fast Voxel Skylight + Blocklight BFS Propagation ---
   const skyLight = new Uint8Array(16 * MAX_Y * 16);
@@ -767,7 +770,7 @@ self.onmessage = (e) => {
         for (let lx = 0; lx < 16; lx++) {
           const idx = localIdx(lx, y, lz);
           const id = data[idx];
-          if (id === TORCH_ID || id === GLOWSTONE_ID || id === JACK_ID) {
+          if (id === TORCH_ID || id === GLOWSTONE_ID || id === JACK_ID || (LAVA_ID && id === LAVA_ID)) {
             blkLight[idx] = 15;
             q[qTail++] = idx;
           }
@@ -833,7 +836,7 @@ self.onmessage = (e) => {
   const trPos = [], trNor = [], trUv = [], trCol = [], trIdx = [];
   const crPos = [], crNor = [], crUv = [], crCol = [], crIdx = [];
 
-  const eps = 0.0012, invCols = 1 / 8, invRows = 1 / 8;
+  const eps = 0.0012, invCols = 1 / 8, invRows = 1 / 16;
   const tileDu = invCols - eps * 2, tileDv = invRows - eps * 2;
 
   const pushGreedyQuad = (p0, p1, p2, p3, nx, ny, nz, rw, rh, tile, aos, shade, isTorch, sky = 15, blk = 0) => {
@@ -1030,8 +1033,31 @@ self.onmessage = (e) => {
         };
 
         if (id === TORCH_ID) {
-          pushSubBox(wx - 0.08, y - 0.5, wz - 0.08, wx + 0.08, y + 0.14, wz + 0.08, 9, 9, 8, 8, 1.0);
-          pushSubBox(wx - 0.11, y + 0.14, wz - 0.11, wx + 0.11, y + 0.34, wz + 0.11, 19, 19, 19, 19, 1.25);
+          const onFloor = isOpaqueAt(wx, y - 1, wz);
+          const wallN = !onFloor && isOpaqueAt(wx, y, wz - 1);
+          const wallS = !onFloor && !wallN && isOpaqueAt(wx, y, wz + 1);
+          const wallW = !onFloor && !wallN && !wallS && isOpaqueAt(wx - 1, y, wz);
+          const wallE = !onFloor && !wallN && !wallS && !wallW && isOpaqueAt(wx + 1, y, wz);
+          if (wallN) {
+            pushSubBox(wx - 0.07, y - 0.22, wz - 0.48, wx + 0.07, y + 0.04, wz - 0.30, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.07, y + 0.02, wz - 0.36, wx + 0.07, y + 0.24, wz - 0.18, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.10, y + 0.22, wz - 0.26, wx + 0.10, y + 0.42, wz - 0.06, 19, 19, 19, 19, 1.25);
+          } else if (wallS) {
+            pushSubBox(wx - 0.07, y - 0.22, wz + 0.30, wx + 0.07, y + 0.04, wz + 0.48, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.07, y + 0.02, wz + 0.18, wx + 0.07, y + 0.24, wz + 0.36, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.10, y + 0.22, wz + 0.06, wx + 0.10, y + 0.42, wz + 0.26, 19, 19, 19, 19, 1.25);
+          } else if (wallW) {
+            pushSubBox(wx - 0.48, y - 0.22, wz - 0.07, wx - 0.30, y + 0.04, wz + 0.07, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.36, y + 0.02, wz - 0.07, wx - 0.18, y + 0.24, wz + 0.07, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.26, y + 0.22, wz - 0.10, wx - 0.06, y + 0.42, wz + 0.10, 19, 19, 19, 19, 1.25);
+          } else if (wallE) {
+            pushSubBox(wx + 0.30, y - 0.22, wz - 0.07, wx + 0.48, y + 0.04, wz + 0.07, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx + 0.18, y + 0.02, wz - 0.07, wx + 0.36, y + 0.24, wz + 0.07, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx + 0.06, y + 0.22, wz - 0.10, wx + 0.26, y + 0.42, wz + 0.10, 19, 19, 19, 19, 1.25);
+          } else {
+            pushSubBox(wx - 0.08, y - 0.5, wz - 0.08, wx + 0.08, y + 0.14, wz + 0.08, 9, 9, 8, 8, 1.0);
+            pushSubBox(wx - 0.11, y + 0.14, wz - 0.11, wx + 0.11, y + 0.34, wz + 0.11, 19, 19, 19, 19, 1.25);
+          }
         } else if (id === BED_ID || id === BED_HEAD_ID) {
           const isHead = id === BED_HEAD_ID;
           const partnerId = isHead ? BED_ID : BED_HEAD_ID;
@@ -1227,6 +1253,16 @@ self.onmessage = (e) => {
           else if (backW && !backE) pushSubBox(wx - 0.5, y, wz - 0.5, wx, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
           else if (backE && !backW) pushSubBox(wx, y, wz - 0.5, wx + 0.5, y + 0.5, wz + 0.5, st, st, st, st, 1.0);
           else pushSubBox(wx - 0.5, y, wz - 0.5, wx + 0.5, y + 0.5, wz, st, st, st, st, 1.0);
+        } else if (LAVA_ID && id === LAVA_ID) {
+          const ly = sampleId(wx, y + 1, wz) === LAVA_ID ? y + 0.5 : y + 0.38;
+          if (sampleId(wx, y + 1, wz) !== LAVA_ID && !isOpaqueAt(wx, y + 1, wz)) {
+            pushGreedyQuad([wx - 0.5, ly, wz + 0.5], [wx + 0.5, ly, wz + 0.5], [wx + 0.5, ly, wz - 0.5], [wx - 0.5, ly, wz - 0.5], 0, 1, 0, 1, 1, 66, [1, 1, 1, 1], 1.0, true, 15, 15);
+          }
+          const lOpen = (dx, dz) => { const n = sampleId(wx + dx, y, wz + dz); return n !== LAVA_ID && !isOpaqueId(n); };
+          if (lOpen(1, 0)) pushGreedyQuad([wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz - 0.5], [wx + 0.5, ly, wz - 0.5], [wx + 0.5, ly, wz + 0.5], 1, 0, 0, 1, 1, 66, [1, 1, 1, 1], 0.92, true, 15, 15);
+          if (lOpen(-1, 0)) pushGreedyQuad([wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz + 0.5], [wx - 0.5, ly, wz + 0.5], [wx - 0.5, ly, wz - 0.5], -1, 0, 0, 1, 1, 66, [1, 1, 1, 1], 0.92, true, 15, 15);
+          if (lOpen(0, 1)) pushGreedyQuad([wx - 0.5, y - 0.5, wz + 0.5], [wx + 0.5, y - 0.5, wz + 0.5], [wx + 0.5, ly, wz + 0.5], [wx - 0.5, ly, wz + 0.5], 0, 0, 1, 1, 1, 66, [1, 1, 1, 1], 0.95, true, 15, 15);
+          if (lOpen(0, -1)) pushGreedyQuad([wx + 0.5, y - 0.5, wz - 0.5], [wx - 0.5, y - 0.5, wz - 0.5], [wx - 0.5, ly, wz - 0.5], [wx + 0.5, ly, wz - 0.5], 0, 0, -1, 1, 1, 66, [1, 1, 1, 1], 0.95, true, 15, 15);
         } else if (id === WATER_ID) {
           const wy = sampleId(wx, y + 1, wz) === WATER_ID ? y + 0.5 : y + 0.38;
           if (sampleId(wx, y + 1, wz) === 0 || isCrossId(sampleId(wx, y + 1, wz))) {
