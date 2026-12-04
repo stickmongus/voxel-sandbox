@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=42" />
+  <link rel="stylesheet" href="style.css?v=43" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
@@ -32,6 +32,10 @@
 
     <div class="menu-card">
       <div id="saved-worlds-list" class="saved-worlds-list hidden"></div>
+      <div class="world-import-row">
+        <button type="button" id="btn-import-world" class="btn-import-world">📂 월드 백업(.json) 불러오기</button>
+        <input id="input-import-world" type="file" accept=".json,application/json" class="hidden" />
+      </div>
 
       <div class="menu-grid-2">
         <div class="seed-box">
@@ -74,16 +78,19 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v21.1</span>
+      <span class="menu-ver">Voxel Survival v21.3</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
 
-  <!-- Center Crosshair & Mining Bar -->
+  <!-- Center Crosshair, Mining & Bow Charge Bar -->
   <div id="crosshair-wrap" class="hidden">
     <div id="crosshair">+</div>
     <div id="mine-bar" class="hidden"><div id="mine-fill"></div></div>
+    <div id="bow-charge-bar" class="hidden"><div id="bow-charge-fill"></div></div>
   </div>
+  <div id="sign-hud-pill" class="hidden"></div>
+  <div id="dmg-popup-layer"></div>
 
   <!-- In-Game Pause Overlay -->
   <div id="pause-overlay" class="hidden">
@@ -400,9 +407,38 @@
     </div>
   </div>
 
+  <!-- Enchanting Table Modal -->
+  <div id="enchant-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🔮 마법부여대 (인챈트)</h2>
+        <button id="btn-enchant-close" class="icon-btn">✕</button>
+      </div>
+      <div id="enchant-info" class="inv-detail">경험치 레벨을 사용해 손에 든 도구·무기나 장착한 방어구를 강화하세요.</div>
+      <div id="enchant-list" class="craft-list"></div>
+    </div>
+  </div>
+
+  <!-- Sign Text Modal -->
+  <div id="sign-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🪧 표지판 문구</h2>
+        <button id="btn-sign-close" class="icon-btn">✕</button>
+      </div>
+      <div class="field">
+        <label for="sign-input">표지판에 남길 문구 (최대 48자)</label>
+        <input id="sign-input" type="text" maxlength="48" placeholder="예: 우리 집 · 다이아 광산 입구" autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-sign-save" class="primary">저장</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=42"></script>
+  <script type="module" src="app.js?v=43"></script>
 </body>
 </html>
