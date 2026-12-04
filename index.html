@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=41" />
+  <link rel="stylesheet" href="style.css?v=42" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
@@ -60,6 +60,11 @@
           <span id="menu-render-val">5 청크</span>
         </div>
         <input id="menu-render-range" type="range" min="2" max="32" step="1" value="5" />
+      </div>
+
+      <div class="mode-toggle" id="menu-mode-toggle">
+        <button type="button" class="mode-btn active" data-mode="survival">⚔️ 서바이벌</button>
+        <button type="button" class="mode-btn" data-mode="creative">✨ 크리에이티브</button>
       </div>
 
       <div class="menu-buttons">
@@ -149,11 +154,13 @@
       </label>
 
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD · Ctrl/더블W 달리기 · Space 점프(크리에이티브 2연타 비행) · F5 3인칭 · 좌클릭 채굴/공격 · 우클릭 설치/장착/거래/보트 · E 가방 · Q 버리기 · T 채팅(/help)</div>
+        <div><strong>PC</strong>: WASD · R/Ctrl/더블W 달리기 · Space 점프(크리에이티브 2연타 비행) · 휠클릭 블록 픽업 · F5 3인칭 · 좌클릭 채굴/공격 · 우클릭 설치/장착/거래/보트 · E 가방/도감 · Q 버리기 · T 채팅(/help)</div>
+        <div><strong>단축키 보호</strong>: 전체화면 모드에서는 Ctrl+W 등 브라우저 단축키까지 차단됩니다.</div>
         <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/장착/공격 · 길게 눌러 채굴</div>
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">게임으로 돌아가기</button>
+        <button id="btn-pause-fullscreen" class="pc-only">⛶ 전체화면 전환 (단축키 차단)</button>
         <button id="btn-open-mp-from-pause">멀티플레이 방 만들기 / 참가</button>
         <button id="btn-to-menu" class="danger">저장 후 메인 메뉴로</button>
       </div>
@@ -177,12 +184,14 @@
       <span id="coords-badge" class="badge coords">X:0 Y:25 Z:0</span>
       <span id="seed-badge" class="badge seed">시드: 1337</span>
       <span id="fps-badge" class="badge fps hidden">60 FPS</span>
+      <span id="creative-badge" class="badge creative hidden">✨ 크리에이티브</span>
       <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
     <div class="panel-group actions">
       <button id="btn-craft" class="primary">가방 / 제작</button>
       <button id="btn-mp">멀티</button>
       <button id="btn-sound">소리: 켜짐</button>
+      <button id="btn-fullscreen" class="pc-only" title="전체화면 (브라우저 단축키 차단)">⛶ 전체화면</button>
       <button id="btn-save">저장</button>
     </div>
   </header>
@@ -199,6 +208,7 @@
     </div>
     <div id="touch-actions">
       <div class="touch-row">
+        <button id="btn-touch-fly" class="touch-btn small fly hidden" title="비행 전환">🕊️</button>
         <button id="btn-touch-full" class="touch-btn small" title="전체화면">⛶</button>
         <button id="btn-touch-chat" class="touch-btn small" title="채팅">💬</button>
         <button id="btn-touch-pause" class="touch-btn small" title="일시정지">⏸</button>
@@ -247,6 +257,7 @@
         <div class="tab-group">
           <button id="tab-inv" class="tab-btn active">🎒 가방 (36칸)</button>
           <button id="tab-craft" class="tab-btn">🔨 제작대</button>
+          <button id="tab-creative" class="tab-btn hidden">✨ 도감</button>
         </div>
         <button id="btn-craft-close" class="icon-btn">✕</button>
       </div>
@@ -280,6 +291,24 @@
 
       <div id="panel-craft" class="hidden">
         <div id="craft-list" class="craft-list"></div>
+      </div>
+
+      <div id="panel-creative" class="hidden">
+        <div class="creative-toolbar">
+          <input id="creative-search" type="text" maxlength="24" placeholder="아이템·블록 검색 (예: 다이아, 유리, 문)..." autocomplete="off" />
+          <div class="creative-cats" id="creative-cats">
+            <button type="button" class="cat-chip active" data-cat="all">전체</button>
+            <button type="button" class="cat-chip" data-cat="block">블록</button>
+            <button type="button" class="cat-chip" data-cat="tool">도구·무기</button>
+            <button type="button" class="cat-chip" data-cat="armor">방어구</button>
+            <button type="button" class="cat-chip" data-cat="food">음식</button>
+            <button type="button" class="cat-chip" data-cat="mat">재료</button>
+          </div>
+        </div>
+        <div id="creative-grid" class="creative-grid"></div>
+        <div class="inv-toolbar">
+          <button id="btn-creative-clear" class="danger">인벤토리 비우기</button>
+        </div>
       </div>
     </div>
   </div>
@@ -374,6 +403,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=41"></script>
+  <script type="module" src="app.js?v=42"></script>
 </body>
 </html>
