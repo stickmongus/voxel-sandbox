@@ -1410,3 +1410,123 @@ body:not(.is-mobile) .mobile-only { display: none !important; }
   background: linear-gradient(90deg, #22c55e, #86efac);
   transition: width 0.2s ease;
 }
+
+/* Creative Mode & Catalog UI (v21.2) */
+.mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mode-btn {
+  padding: 9px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+}
+
+.mode-btn.active[data-mode="survival"] {
+  background: rgba(22, 163, 74, 0.28);
+  border-color: #4ade80;
+  color: #dcfce7;
+}
+
+.mode-btn.active[data-mode="creative"] {
+  background: rgba(168, 85, 247, 0.32);
+  border-color: #c084fc;
+  color: #f3e8ff;
+}
+
+.badge.creative {
+  background: rgba(168, 85, 247, 0.26);
+  border-color: rgba(192, 132, 252, 0.6);
+  color: #f3e8ff;
+}
+
+.touch-btn.fly {
+  background: rgba(168, 85, 247, 0.42);
+  border-color: rgba(216, 180, 254, 0.72);
+}
+
+.touch-btn.fly.active-toggle {
+  background: rgba(56, 189, 248, 0.58);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.creative-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#creative-search {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.75);
+  color: #f8fafc;
+  font-size: 13px;
+}
+
+.creative-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cat-chip {
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+}
+
+.cat-chip.active {
+  background: rgba(168, 85, 247, 0.36);
+  border-color: #c084fc;
+  color: #ffffff;
+}
+
+.creative-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.creative-item-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  text-align: center;
+}
+
+.creative-item-btn:hover {
+  background: rgba(168, 85, 247, 0.24);
+  border-color: rgba(192, 132, 252, 0.7);
+}
+
+.creative-item-name {
+  font-size: 10px;
+  line-height: 1.2;
+  word-break: keep-all;
+}
