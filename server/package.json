@@ -1,0 +1,12 @@
+{
+  "name": "voxel-survival-server",
+  "version": "23.0.0",
+  "description": "24/7 always-on WebSocket dedicated server for Voxel Survival v23.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

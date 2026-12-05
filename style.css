@@ -1679,3 +1679,232 @@ body:not(.is-mobile) .mobile-only { display: none !important; }
   color: #f8fafc;
   font-size: 12.5px;
 }
+
+/* v23.0: Nether Portal, Boss Bar, Advancements, Offhand, 4-Slot Armor, Buffs, Keybinds & Touch Scale */
+#portal-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 44;
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.22), rgba(88, 28, 135, 0.78));
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+#portal-overlay.active {
+  opacity: 1;
+}
+
+#boss-bar-wrap {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, 84vw);
+  z-index: 35;
+  pointer-events: none;
+  text-align: center;
+}
+#boss-bar-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f5d0fe;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  margin-bottom: 4px;
+}
+#boss-bar {
+  width: 100%;
+  height: 11px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 2px solid rgba(192, 132, 252, 0.75);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.45);
+}
+#boss-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #9333ea, #ec4899, #f43f5e);
+  transition: width 0.16s ease;
+}
+
+#adv-toast {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #facc15;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+#adv-toast-icon {
+  font-size: 24px;
+}
+.adv-toast-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  color: #fde047;
+  letter-spacing: 0.4px;
+}
+#adv-toast-title {
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.badge.nether {
+  background: rgba(153, 27, 27, 0.42);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: #fecaca;
+}
+.badge.buffs {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #e0f2fe;
+}
+
+#hotbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#offhand-slot {
+  position: relative;
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(30, 41, 59, 0.85);
+}
+#fishing-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: #bae6fd;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-bottom: 4px;
+}
+
+.inv-equip-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.equip-slot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.inv-offhand-slot {
+  border-color: rgba(250, 204, 21, 0.7);
+}
+
+.adv-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.adv-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0.62;
+}
+.adv-card.done {
+  background: rgba(250, 204, 21, 0.14);
+  border-color: rgba(250, 204, 21, 0.65);
+  opacity: 1;
+}
+.adv-card-icon {
+  font-size: 22px;
+}
+.adv-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.adv-card-text strong {
+  font-size: 12.5px;
+  color: #f8fafc;
+}
+.adv-card-text small {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.keybinds-wrap {
+  margin: 8px 0;
+}
+.btn-sub-toggle {
+  width: 100%;
+  font-size: 12px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  border-radius: 8px;
+}
+.keybinds-panel {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 8px;
+}
+.kb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+.kb-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 66px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+.kb-btn.listening {
+  background: rgba(250, 204, 21, 0.28);
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+#touch-controls {
+  --touch-scale: 1;
+}
+#touch-actions {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom right;
+}
+#touch-joy {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom left;
+}
+#topbar .panel-group.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
