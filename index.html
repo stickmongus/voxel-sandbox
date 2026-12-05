@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=46" />
+  <link rel="stylesheet" href="style.css?v=47" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
@@ -486,7 +486,7 @@
 
         <div class="mp-section">
           <h3>🌐 24시간 전용 서버 접속 (WebSocket)</h3>
-          <p class="hint"><code>server/</code> 패키지를 Fly.io·클라우드에 띄워 PC를 꺼도 유지되는 상시 서버에 접속합니다. 로그인하면 내 아이템 저장 및 관리자 권한(<code>ADMIN_USERS</code>)이 자동 적용됩니다.</p>
+          <p class="hint">상시 운영되는 24시간 전용 서버에 접속합니다. 서버 계정으로 로그인하면 내 아이템과 위치가 자동 저장됩니다.</p>
           <div class="mp-auth-row">
             <span id="mp-auth-status" class="mp-auth-status">계정: 게스트</span>
             <button type="button" id="btn-mp-open-auth" class="btn-account">🔑 서버 로그인</button>
@@ -567,7 +567,7 @@
         <button type="button" class="tab-btn active" data-auth-mode="server">🌐 24시간 서버 계정</button>
         <button type="button" class="tab-btn" data-auth-mode="local">👤 로컬 프로필</button>
       </div>
-      <div id="auth-mode-hint" class="inv-detail">24시간 서버 계정으로 로그인하면 서버에 인벤토리·위치가 자동 저장되고, <code>ADMIN_USERS</code> 계정은 접속 시 👑 관리자 권한을 자동으로 받습니다.</div>
+      <div id="auth-mode-hint" class="inv-detail">24시간 서버 계정으로 로그인하면 인벤토리와 위치가 서버에 자동 저장됩니다.</div>
 
       <div id="auth-server-field" class="field">
         <label for="auth-server-url">24시간 서버 주소 (WebSocket URL)</label>
@@ -576,17 +576,12 @@
 
       <div class="field">
         <label for="auth-username">아이디 (닉네임)</label>
-        <input id="auth-username" type="text" maxlength="16" placeholder="예: stickmongus" autocomplete="username" />
+        <input id="auth-username" type="text" maxlength="16" placeholder="2~16자 아이디 입력" autocomplete="username" />
       </div>
 
       <div class="field">
         <label for="auth-password">비밀번호</label>
         <input id="auth-password" type="password" maxlength="64" placeholder="4자 이상 입력" autocomplete="current-password" />
-      </div>
-
-      <div id="auth-secret-field" class="field">
-        <label for="auth-admin-secret">관리자 비밀키 (선택 — 최초 관리자 가입 시)</label>
-        <input id="auth-admin-secret" type="password" maxlength="64" placeholder="서버에 ADMIN_SECRET 설정 시 입력" autocomplete="off" />
       </div>
 
       <div class="modal-actions">
@@ -636,6 +631,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=46"></script>
+  <script type="module" src="app.js?v=47"></script>
 </body>
 </html>

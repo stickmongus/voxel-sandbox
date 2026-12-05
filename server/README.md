@@ -2,17 +2,18 @@
 
 내 PC가 꺼져 있어도 월드가 항상 열려 있고, **계정 로그인 + 관리자 권한 + 계정별 인벤토리/위치 자동 저장**을 지원하는 WebSocket 전용 서버입니다.
 
-## 관리자 계정 설정 (환경변수)
-- `ADMIN_USERS`: 관리자로 자동 지정할 아이디 목록 (쉼표 구분, 기본값: `stickmongus`)
-- `ADMIN_PASSWORD`: *(권장)* 서버 최초 실행 시 첫 번째 관리자 계정을 자동 생성해 다른 사람이 선점하지 못하게 보호
-- `ADMIN_SECRET`: *(선택)* 게임 내 채팅에서 `/admin <비밀키>`로 즉시 관리자 승격 가능
+## 관리자 계정 설정 (비공개 환경변수 / 시크릿)
+관리자 아이디와 비밀번호는 코드나 `fly.toml`에 적지 말고 **반드시 호스팅 시크릿(환경변수)**으로만 설정하세요.
+- `ADMIN_USERS`: 관리자로 자동 지정할 아이디 목록 (쉼표 구분, 미설정 시 자동 관리자 없음)
+- `ADMIN_PASSWORD`: *(강력 권장)* 서버 최초 실행 시 첫 번째 관리자 계정을 자동 생성해 다른 사람이 선점하지 못하게 보호
+- `ADMIN_SECRET`: *(선택)* 게임 내 채팅에서 `/admin <인증키>`로 즉시 관리자 승격 가능
 
 ### Fly.io 시크릿 설정 예시
 ```bash
 cd server
 fly launch --copy-config --no-deploy
 fly volumes create voxel_world_data --size 1 --region nrt
-fly secrets set ADMIN_USERS=stickmongus ADMIN_PASSWORD=내강력한비밀번호 ADMIN_SECRET=내관리자비밀키
+fly secrets set ADMIN_USERS="<내_관리자_아이디>" ADMIN_PASSWORD="<강력한_비밀번호>" ADMIN_SECRET="<비상용_비밀키>"
 fly deploy
 ```
 
@@ -20,10 +21,10 @@ fly deploy
 ```bash
 cd server
 npm install
-ADMIN_USERS=stickmongus npm start
+ADMIN_USERS="<내_관리자_아이디>" ADMIN_PASSWORD="<비밀번호>" npm start
 ```
-1. 게임 메인 화면 상단의 **👤 로그인 / 회원가입**에서 `24시간 서버` 탭 선택
-2. 서버 주소(`ws://localhost:8080` 또는 `wss://<앱이름>.fly.dev`) 입력 후 `stickmongus`로 회원가입/로그인
+1. 게임 메인 화면 상단의 **🔑 로그인 / 회원가입**에서 `24시간 서버 계정` 탭 선택
+2. 서버 주소(`ws://localhost:8080` 또는 `wss://<앱이름>.fly.dev`)와 본인의 관리자 아이디·비밀번호로 로그인
 3. **멀티플레이 → 🌐 24시간 전용 서버 접속**을 누르면 자동으로 **👑 관리자** 권한과 전용 관리자 패널이 활성화됩니다!
 
 ## 관리자 명령어 (서버 측 권한 검증)

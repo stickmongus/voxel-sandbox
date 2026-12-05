@@ -10,7 +10,7 @@ const DATA_FILE = path.join(DATA_DIR, "world-data.json");
 const USERS_FILE = path.join(DATA_DIR, "users-data.json");
 const DEFAULT_SEED = Number(process.env.WORLD_SEED || 1001);
 const ADMIN_USERS = new Set(
-  String(process.env.ADMIN_USERS || "stickmongus")
+  String(process.env.ADMIN_USERS || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean)
@@ -327,7 +327,7 @@ function handleAdminAction(ws, info, action, args) {
   // Special case: /admin <secret> allows self-promotion if ADMIN_SECRET is set
   if (action === "claim_admin") {
     if (!ADMIN_SECRET) {
-      return sendJson(ws, { type: "chat", system: true, text: "서버에 ADMIN_SECRET이 설정되지 않았습니다." });
+      return sendJson(ws, { type: "chat", system: true, text: "관리자 키 인증이 비활성화되어 있습니다." });
     }
     if (String(args.secret || "") !== ADMIN_SECRET) {
       return sendJson(ws, { type: "chat", system: true, text: "⛔ 관리자 비밀키가 일치하지 않습니다." });
@@ -410,7 +410,7 @@ function handleAdminAction(ws, info, action, args) {
     }
     case "deop": {
       const targetKey = String(args.target || "").trim().toLowerCase();
-      if (ADMIN_USERS.has(targetKey)) return sendJson(ws, { type: "chat", system: true, text: "서버 소유자(ADMIN_USERS)는 권한을 해제할 수 없습니다." });
+      if (ADMIN_USERS.has(targetKey)) return sendJson(ws, { type: "chat", system: true, text: "서버 소유자는 권한을 해제할 수 없습니다." });
       if (userStore.users[targetKey]) {
         userStore.users[targetKey].role = "player";
         usersDirty = true;
@@ -684,5 +684,5 @@ process.on("SIGINT", () => { saveAll(true); process.exit(0); });
 process.on("SIGTERM", () => { saveAll(true); process.exit(0); });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival v23.1 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${Array.from(ADMIN_USERS).join(",")})`);
+  console.log(`[Voxel Survival v23.1 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size})`);
 });

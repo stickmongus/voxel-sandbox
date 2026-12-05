@@ -5,7 +5,7 @@ primary_region = "nrt"
   PORT = "8080"
   DATA_DIR = "/data"
   WORLD_SEED = "1001"
-  ADMIN_USERS = "stickmongus"
+  # 관리자 아이디·비밀번호·비밀키는 공개 저장소에 적지 말고 반드시 fly secrets set으로 설정하세요.
 
 [http_service]
   internal_port = 8080

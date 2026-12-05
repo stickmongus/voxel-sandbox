@@ -1,16 +1,16 @@
 import{
   MultiplayerManager as e,createPlayerAvatar as t
-}from"./multiplayer.js?v=46";
+}from"./multiplayer.js?v=47";
 const n="voxel-survival-settings-v7";
 import{
   CHUNK_SIZE as o,MAX_Y as s,SEA_LEVEL as a,LEGACY_SEA_LEVEL as _LEGACY_SEA,BLOCK_DEFS as i,BLOCK_KEYS as r,BLOCK_ID as d,ID_TO_BLOCK as c,ID_TO_TILES as l,WATER_ID as u,ITEM_DEFS as m,RECIPES as h,SMELT_RECIPES as p,BREW_RECIPES as _BREW_RECIPES,ADVANCEMENTS as _ADVANCEMENTS,BIOME_LABELS as f,parseSeedInput as y,mixSeed as _mixSeed,hash2 as v,valueNoise2D as _valueNoise2D,isCaveAt as g,getColumnInfo as b,getNetherColumnInfo as _getNetherCol,findSafeSpawn as E,buildChunkGeometryArrays as x,ensureAudio as M,playSfx as w,toggleSoundEnabled as k
-}from"./world-defs.js?v=46";
+}from"./world-defs.js?v=47";
 import{
   createTextureAtlas as L,updateAnimatedAtlas as T,createBlockTexture as B,createItemIcon as I,createHudIcons as z,createMobMesh as H,createMinecartMesh as _createMinecartMesh
-}from"./visuals.js?v=46";
+}from"./visuals.js?v=47";
 import{
   createSkySystem as $,createDropSystem as C,createMinimap as S,WorldStore as R
-}from"./world-extras.js?v=46";
+}from"./world-extras.js?v=47";
 const _MAX_Y=s,_isLightBlk=e=>"torch"===e||"lantern"===e||"glowstone"===e||"jack_o_lantern"===e||"enchant_table"===e||"nether_portal"===e||"redstone_lamp_on"===e||"beacon"===e,_isHeldLight=e=>"torch"===e||"lantern"===e||"glowstone"===e||"lava_bucket"===e||"jack_o_lantern"===e,_maxLights=()=>"ultra_low"===j?0:"low"===j?2:"medium"===j?4:6,_maxParticles=()=>"ultra_low"===j?16:"low"===j?28:"medium"===j?56:90,_atlasRate=()=>"ultra_low"===j?2:"low"===j?2.5:4.5;
 const _DEFAULT_KEYS={forward:"KeyW",back:"KeyS",left:"KeyA",right:"KeyD",jump:"Space",sneak:"ShiftLeft",inv:"KeyE",offhand:"KeyF",drop:"KeyQ",chat:"KeyT"};
 let _keybinds={..._DEFAULT_KEYS},_listeningBind=null,_autoLod=!0,_lowFpsStreak=0,_touchScale=1;
@@ -331,7 +331,7 @@ function $t(e,t,n=!1){
 let Rt=0;
 const _t=new Set,Dt=_?2:Math.min(4,navigator.hardwareConcurrency||4);
 for(let e=0;e<Dt;e++)try{
-  const e=new Worker("./chunk-worker.js?v=46");
+  const e=new Worker("./chunk-worker.js?v=47");
   e.onmessage=e=>{
     const{
       cx:t,cz:n,seed:s,dimension:_wDim,isDistant:a,structureChests:i,structureTorches:r,buffer:d,opaque:c,trans:l,cross:u
@@ -1840,12 +1840,12 @@ function ka(){
   e.preventDefault();const t=da.value.trim();t&&(t.startsWith("/")?function(e){
     const t=e.trim().slice(1).split(/\s+/),n=(t[0]||"").toLowerCase();
     const _needAdm=()=>{
-      if(Ia.isServer&&!Ia.isAdmin)return ha({system:!0,text:"⛔ 24시간 서버에서는 관리자 권한이 필요합니다. (계정 로그인 또는 /admin 비밀키)"}),!1;
+      if(Ia.isServer&&!Ia.isAdmin)return ha({system:!0,text:"⛔ 관리자 권한이 필요합니다."}),!1;
       return!0
     };
     if("admin"===n){
-      if(!Ia.isServer)return void ha({system:!0,text:"/admin 비밀키는 24시간 전용 서버 접속 중에 사용할 수 있습니다."});
-      if(!t[1])return void ha({system:!0,text:"사용법: /admin <서버 ADMIN_SECRET>"});
+      if(!Ia.isServer)return void ha({system:!0,text:"24시간 전용 서버 접속 중에 사용할 수 있습니다."});
+      if(!t[1])return void ha({system:!0,text:"사용법: /admin <인증키>"});
       return void Ia.sendAdminCmd("claim_admin",{secret:t[1]})
     }
     if("players"===n){
@@ -1948,7 +1948,7 @@ function ka(){
         system:!0,text:"사용법: /time day 또는 /time night"
       })
     }else ha({
-      system:!0,text:"명령어: /time day|night · /tp x y z · /give 아이템 · /gamemode c|s · /fill · /summon · /dim · /pvp · /waypoint | 관리자: /players · /announce · /kick · /ban · /unban · /op · /deop · /save · /admin"
+      system:!0,text:"명령어: /time day|night · /tp x y z · /give 아이템 · /gamemode c|s · /fill · /summon · /dim · /pvp · /waypoint · /players · /save"
     })
   }(t):Ia.sendChat(t)),La(),de()
 }));
@@ -2152,9 +2152,8 @@ function _setAuthMode(mode){
   _authMode="local"===mode?"local":"server";
   document.querySelectorAll("#auth-mode-tabs .tab-btn").forEach((b=>b.classList.toggle("active",b.dataset.authMode===_authMode)));
   document.getElementById("auth-server-field")?.classList.toggle("hidden","server"!==_authMode);
-  document.getElementById("auth-secret-field")?.classList.toggle("hidden","server"!==_authMode);
   const hint=document.getElementById("auth-mode-hint");
-  hint&&(hint.innerHTML="server"===_authMode?"24시간 서버 계정으로 로그인하면 서버에 인벤토리·위치가 자동 저장되고, <code>ADMIN_USERS</code>(기본 <code>stickmongus</code>) 계정은 접속 시 👑 관리자 권한을 자동으로 받습니다.":"로컬 프로필은 브라우저에 암호화(SHA-256) 저장되며 솔로/P2P 닉네임과 로컬 관리자 패널을 바로 사용할 수 있습니다.");
+  hint&&(hint.textContent="server"===_authMode?"24시간 서버 계정으로 로그인하면 인벤토리와 위치가 서버에 자동 저장됩니다.":"로컬 프로필은 브라우저에 암호화(SHA-256) 저장되며 솔로·P2P 멀티플레이 닉네임으로 사용됩니다.");
   document.getElementById("auth-error")?.classList.add("hidden")
 }
 function _openAuthModal(preferMode=null){
@@ -2183,7 +2182,7 @@ async function _doAuth(isRegister){
     if(isRegister){
       if(users[key])return showErr("이미 존재하는 로컬 아이디입니다. 로그인을 눌러주세요.");
       const salt=Math.random().toString(36).slice(2)+Date.now().toString(36),hash=await _hashLocalPw(password,salt);
-      users[key]={username,salt,hash,role:"stickmongus"===key?"admin":"player",createdAt:Date.now()};
+      users[key]={username,salt,hash,role:"player",createdAt:Date.now()};
       try{localStorage.setItem(_LOCAL_USERS_KEY,JSON.stringify(users))}catch{}
     }else{
       const u=users[key];
