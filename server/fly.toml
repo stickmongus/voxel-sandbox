@@ -5,6 +5,7 @@ primary_region = "nrt"
   PORT = "8080"
   DATA_DIR = "/data"
   WORLD_SEED = "1001"
+  ADMIN_USERS = "stickmongus"
 
 [http_service]
   internal_port = 8080

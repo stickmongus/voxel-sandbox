@@ -1908,3 +1908,174 @@ body:not(.is-mobile) .mobile-only { display: none !important; }
   gap: 6px;
   align-items: center;
 }
+
+/* v23.1 Account Bar, Login Modal, Announcement Banner & Admin Panel */
+.account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.account-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.account-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.account-role {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.28), rgba(245, 158, 11, 0.36));
+  border: 1px solid rgba(250, 204, 21, 0.75);
+  color: #fef08a;
+}
+.account-bar-actions {
+  display: flex;
+  gap: 6px;
+}
+.btn-account {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+}
+.btn-account.danger {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+.mp-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.mp-auth-status {
+  font-size: 12px;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.auth-tabs .tab-btn {
+  flex: 1 1 0;
+  text-align: center;
+}
+.badge.admin {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.28), rgba(234, 88, 12, 0.34));
+  border-color: rgba(250, 204, 21, 0.8);
+  color: #fef08a;
+  font-weight: 800;
+}
+.admin-btn {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.26), rgba(245, 158, 11, 0.34)) !important;
+  border: 1px solid rgba(250, 204, 21, 0.78) !important;
+  color: #fef08a !important;
+  font-weight: 700;
+}
+#server-announce {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(69, 26, 3, 0.94));
+  border: 1.5px solid rgba(250, 204, 21, 0.85);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.announce-icon {
+  font-size: 22px;
+}
+.announce-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.announce-from {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde047;
+}
+#announce-text {
+  font-size: 13.5px;
+  color: #ffffff;
+}
+.admin-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.admin-quick-grid button {
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.admin-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+.admin-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.admin-player-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.admin-player-actions {
+  display: flex;
+  gap: 5px;
+}
+.admin-player-actions button {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#admin-modal .join-row button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}

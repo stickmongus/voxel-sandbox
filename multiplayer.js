@@ -101,9 +101,9 @@ export function createPlayerAvatar(e,t){
   },o
 }export class MultiplayerManager{
   constructor({
-    scene:e,getWorldSyncData:t,applyWorldSyncData:o,onRemoteBlockAdd:s,onRemoteBlockRemove:n,onTimeSync:i,onMobsSync:r,onRemoteMobHit:a,onRemoteMobBreed:h,onRemoteChestSync:c,onRemoteTntIgnite:l,onRemoteItemDrop:d,onRemoteItemPickup:g,onRemotePlayerHit:ph,onRemoteEditsChunk:ec,onChat:m,onStatusChange:p
+    scene:e,getWorldSyncData:t,applyWorldSyncData:o,onRemoteBlockAdd:s,onRemoteBlockRemove:n,onTimeSync:i,onMobsSync:r,onRemoteMobHit:a,onRemoteMobBreed:h,onRemoteChestSync:c,onRemoteTntIgnite:l,onRemoteItemDrop:d,onRemoteItemPickup:g,onRemotePlayerHit:ph,onRemoteEditsChunk:ec,onAuthResult:ar,onAdminRoster:ad,onAnnouncement:an,onKicked:kk,onChat:m,onStatusChange:p
   }){
-    this.scene=e,this.getWorldSyncData=t,this.applyWorldSyncData=o,this.onRemoteBlockAdd=s,this.onRemoteBlockRemove=n,this.onTimeSync=i,this.onMobsSync=r,this.onRemoteMobHit=a,this.onRemoteMobBreed=h,this.onRemoteChestSync=c,this.onRemoteTntIgnite=l,this.onRemoteItemDrop=d,this.onRemoteItemPickup=g,this.onRemotePlayerHit=ph,this.onRemoteEditsChunk=ec,this.onChat=m,this.onStatusChange=p,this.peer=null,this.ws=null,this.localId=null,this.role=null,this.connected=!1,this.roomCode=null,this.nickname=`Steve_${Math.floor(100+900*Math.random())}`,this.connections=new Map,this.remotePlayers=new Map,this.lockedChests=new Map,this.pvpEnabled=!1,this.localDim="overworld",this.lastSendTime=0,this.lastMobSyncTime=0,this.lastTimeSyncTime=0,this._joinTimer=null
+    this.scene=e,this.getWorldSyncData=t,this.applyWorldSyncData=o,this.onRemoteBlockAdd=s,this.onRemoteBlockRemove=n,this.onTimeSync=i,this.onMobsSync=r,this.onRemoteMobHit=a,this.onRemoteMobBreed=h,this.onRemoteChestSync=c,this.onRemoteTntIgnite=l,this.onRemoteItemDrop=d,this.onRemoteItemPickup=g,this.onRemotePlayerHit=ph,this.onRemoteEditsChunk=ec,this.onAuthResult=ar,this.onAdminRoster=ad,this.onAnnouncement=an,this.onKicked=kk,this.onChat=m,this.onStatusChange=p,this.peer=null,this.ws=null,this.localId=null,this.role=null,this.connected=!1,this.roomCode=null,this.authToken=null,this.serverRole="player",this.onlineRoster=[],this.nickname=`Steve_${Math.floor(100+900*Math.random())}`,this.connections=new Map,this.remotePlayers=new Map,this.lockedChests=new Map,this.pvpEnabled=!1,this.localDim="overworld",this.lastSendTime=0,this.lastMobSyncTime=0,this.lastTimeSyncTime=0,this._joinTimer=null
   }get isConnected(){
     return Boolean(this.connected&&(this.ws&&1===this.ws.readyState||this.peer&&!this.peer.destroyed)&&this.role)
   }get isHost(){
@@ -112,6 +112,8 @@ export function createPlayerAvatar(e,t){
     return this.isConnected&&("guest"===this.role||"server"===this.role)
   }get isServer(){
     return Boolean(this.connected&&this.ws&&1===this.ws.readyState)
+  }get isAdmin(){
+    return this.isServer?"admin"===this.serverRole:!this.isGuest
   }get playerCount(){
     return 1+this.remotePlayers.size
   }setNickname(e){
@@ -122,10 +124,10 @@ export function createPlayerAvatar(e,t){
     for(const p of this.remotePlayers.values())p.mesh.visible=(p.dim||"overworld")===this.localDim
   }setPvpEnabled(v,broadcast=!0){
     this.pvpEnabled=Boolean(v),broadcast&&this.isConnected&&this._broadcast({type:"pvp_toggle",enabled:this.pvpEnabled})
-  }connectServer(wsUrl,onErr){
+  }connectServer(wsUrl,onErr,token=null){
     const url=(wsUrl||"").trim();
     if(!/^wss?:\/\//i.test(url))return void onErr?.("ws:// 또는 wss:// 형식의 24시간 서버 주소를 입력해 주세요.");
-    this.disconnect(),this.role="server",this.connected=!1,this.roomCode=url.replace(/^wss?:\/\//i,"").slice(0,22),this.localId=`ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`;
+    this.disconnect(),this.role="server",this.connected=!1,this.authToken=token||null,this.serverRole="player",this.onlineRoster=[],this.roomCode=url.replace(/^wss?:\/\//i,"").slice(0,22),this.localId=`ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`;
     this.onStatusChange?.({connected:!1,connecting:!0,role:"server",roomCode:this.roomCode,count:1});
     try{
       const ws=new WebSocket(url);
@@ -135,7 +137,7 @@ export function createPlayerAvatar(e,t){
       }),12e3);
       ws.onopen=()=>{
         this._joinTimer&&(clearTimeout(this._joinTimer),this._joinTimer=null),this.connected=!0,ws.send(JSON.stringify({
-          type:"hello",id:this.localId,name:this.nickname,color:i(this.localId)
+          type:"hello",id:this.localId,name:this.nickname,color:i(this.localId),token:this.authToken||void 0
         })),this.onStatusChange?.({connected:!0,role:"server",roomCode:this.roomCode,count:this.playerCount}),this.onChat?.({system:!0,text:`🌐 24시간 서버(${this.roomCode})에 연결되었습니다!`})
       };
       ws.onmessage=ev=>{
@@ -220,18 +222,30 @@ export function createPlayerAvatar(e,t){
       },e.peer));
       break;
       case"player_join":if(t.id===(this.peer?.id||this.localId))return;
-      this._upsertRemotePlayer(t.id,t.name,t.color,t.pos,t.yaw,t.pitch,t.held),this.onStatusChange?.({
+      this._upsertRemotePlayer(t.id,t.name,t.color,t.pos,t.yaw,t.pitch,t.held,t.role),this.isServer&&(this.onlineRoster=this.onlineRoster.filter((p=>p.id!==t.id)).concat([{id:t.id,name:t.name||"Player",role:t.role||"player"}]),this.onAdminRoster?.(this.onlineRoster)),this.onStatusChange?.({
         connected:!0,role:this.role,roomCode:this.roomCode,count:this.playerCount
       });
       break;
       case"player_leave":{
         const e=this.remotePlayers.get(t.id);
         for(const[k,v]of this.lockedChests.entries())v.peerId===t.id&&this.lockedChests.delete(k);
-        this._removeRemotePlayer(t.id),e&&this.onChat?.({
+        this._removeRemotePlayer(t.id),this.isServer&&(this.onlineRoster=this.onlineRoster.filter((p=>p.id!==t.id)),this.onAdminRoster?.(this.onlineRoster)),e&&this.onChat?.({
           system:!0,text:`${e.name} 님이 나갔습니다.`
         }),this.onStatusChange?.({
           connected:!0,role:this.role,roomCode:this.roomCode,count:this.playerCount
         });
+        break
+      }case"auth_result":{
+        this.serverRole=t.role||"player",t.username&&(this.nickname=t.username),Array.isArray(t.players)&&(this.onlineRoster=t.players),this.onAuthResult?.(t),this.onAdminRoster?.(this.onlineRoster);
+        break
+      }case"admin_roster":{
+        Array.isArray(t.players)&&(this.onlineRoster=t.players,this.onAdminRoster?.(this.onlineRoster));
+        break
+      }case"announcement":{
+        this.onAnnouncement?.(t.text||"",t.from||"관리자");
+        break
+      }case"kicked":{
+        this.onKicked?.(t.reason||"서버에서 연결이 종료되었습니다."),this.disconnect();
         break
       }case"world_sync":t.data&&this.applyWorldSyncData(t.data);
       break;
@@ -251,9 +265,9 @@ export function createPlayerAvatar(e,t){
         t.locked?this.lockedChests.set(t.key,{peerId:t.peerId,name:t.name||"다른 플레이어"}):this.lockedChests.delete(t.key),"host"===this.role&&this._broadcast(t,e.peer);
         break
       }
-      case"block_add":this.onRemoteBlockAdd?.(t.x,t.y,t.z,t.blockType),"host"===this.role&&this._broadcast(t,e.peer);
+      case"block_add":(!t.dim||t.dim===this.localDim)&&this.onRemoteBlockAdd?.(t.x,t.y,t.z,t.blockType,t.dim),"host"===this.role&&this._broadcast(t,e.peer);
       break;
-      case"block_remove":this.onRemoteBlockRemove?.(t.x,t.y,t.z),"host"===this.role&&this._broadcast(t,e.peer);
+      case"block_remove":(!t.dim||t.dim===this.localDim)&&this.onRemoteBlockRemove?.(t.x,t.y,t.z,t.dim),"host"===this.role&&this._broadcast(t,e.peer);
       break;
       case"time_sync":this.onTimeSync?.(t.worldTime,t.dayCount),"host"===this.role&&this._broadcast(t,e.peer);
       break;
@@ -276,7 +290,9 @@ export function createPlayerAvatar(e,t){
         const o=this.remotePlayers.get(t.id);
         o&&(o.targetPos.set(t.x,t.y,t.z),(!o.hasPos||o.mesh.position.distanceTo(o.targetPos)>32)&&(o.mesh.position.copy(o.targetPos),o.hasPos=!0),o.targetYaw=t.yaw,o.targetPitch=t.pitch,o.sneak=Boolean(t.sneak),t.swing&&(o.swingTimer=.22),o.dim=t.dim||"overworld",o.mesh.visible=o.dim===this.localDim,t.held!==o.heldId&&(o.heldId=t.held||null,this._updateRemoteHeld(o))),"host"===this.role&&this._broadcast(t,e.peer);
         break
-      }case"chat":this.onChat?.({
+      }case"chat":this.onChat?.(t.system?{
+        system:!0,text:t.text
+      }:{
         name:t.name,text:t.text
       }),"host"===this.role&&this._broadcast(t,e.peer)
     }
@@ -289,12 +305,12 @@ export function createPlayerAvatar(e,t){
     t.visible=!0;
     const i=e.heldId.includes("_pick")||e.heldId.includes("_sword")||e.heldId.includes("_hoe")||e.heldId.includes("_axe")||e.heldId.includes("_shovel")||"bow"===e.heldId;
     "shield"===e.heldId?t.scale.set(1.15,1.55,.32):t.scale.set(i?.45:1,i?2.1:1,i?.45:1),o.color.set(n[e.heldId]||"#facc15"),s&&(s.rotation.x=-.45)
-  }_upsertRemotePlayer(e,t,o,s=null,n=0,r=0,a=null){
+  }_upsertRemotePlayer(e,t,o,s=null,n=0,r=0,a=null,role="player"){
     if(this.remotePlayers.has(e))return;
-    const d=Array.isArray(s),u=d?s:[0,26,0],h=createPlayerAvatar(t||"Player",o||i(e));
+    const d=Array.isArray(s),u=d?s:[0,42,0],label=("admin"===role?"👑 ":"")+(t||"Player"),h=createPlayerAvatar(label,o||i(e));
     h.position.set(u[0],u[1],u[2]),this.scene.add(h);
     const c={
-      id:e,name:t||"Player",color:o||i(e),mesh:h,targetPos:new THREE.Vector3(u[0],u[1],u[2]),targetYaw:n,targetPitch:r,heldId:a||null,hasPos:d,sneak:!1,swingTimer:0,dim:"overworld"
+      id:e,name:t||"Player",role:role||"player",color:o||i(e),mesh:h,targetPos:new THREE.Vector3(u[0],u[1],u[2]),targetYaw:n,targetPitch:r,heldId:a||null,hasPos:d,sneak:!1,swingTimer:0,dim:"overworld"
     };
     h.traverse((m=>{m.userData.remotePlayerId=e,m.userData.remotePlayerName=c.name})),this._updateRemoteHeld(c),this.remotePlayers.set(e,c)
   }_removeRemotePlayer(e){
@@ -325,12 +341,16 @@ export function createPlayerAvatar(e,t){
     return info&&info.peerId!==pid?info.name:null
   }sendBlockAdd(e,t,o,s){
     this.isConnected&&this._broadcast({
-      type:"block_add",x:e,y:t,z:o,blockType:s
+      type:"block_add",x:e,y:t,z:o,blockType:s,dim:this.localDim
     })
   }sendBlockRemove(e,t,o){
     this.isConnected&&this._broadcast({
-      type:"block_remove",x:e,y:t,z:o
+      type:"block_remove",x:e,y:t,z:o,dim:this.localDim
     })
+  }sendPlayerSave(data){
+    this.isServer&&data&&this._broadcast({type:"player_save",data})
+  }sendAdminCmd(action,args={}){
+    this.isServer&&action&&this._broadcast({type:"admin_cmd",action,args})
   }sendWorldSync(){
     this.isHost&&this._broadcast({
       type:"world_sync",data:this.getWorldSyncData()
@@ -375,9 +395,9 @@ export function createPlayerAvatar(e,t){
       type:"item_pickup",dropId:e
     })
   }sendChat(e){
-    const t=(e||"").trim().slice(0,120);
+    const t=(e||"").trim().slice(0,120),label=this.isServer&&"admin"===this.serverRole?`👑 ${this.nickname}`:this.nickname;
     t&&(this.onChat?.({
-      name:this.nickname,text:t
+      name:label,text:t
     }),this.isConnected&&this._broadcast({
       type:"chat",name:this.nickname,text:t
     }))
@@ -408,7 +428,7 @@ export function createPlayerAvatar(e,t){
       }
     }
   }disconnect(){
-    this._joinTimer&&(clearTimeout(this._joinTimer),this._joinTimer=null),this.role=null,this.connected=!1,this.roomCode=null,this.lockedChests.clear();
+    this._joinTimer&&(clearTimeout(this._joinTimer),this._joinTimer=null),this.role=null,this.connected=!1,this.roomCode=null,this.serverRole="player",this.onlineRoster=[],this.lockedChests.clear();
     if(this.ws){
       try{this.ws.close()}catch{}
       this.ws=null

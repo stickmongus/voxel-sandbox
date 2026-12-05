@@ -1,11 +1,23 @@
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
+const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 
 const PORT = Number(process.env.PORT || 8080);
-const DATA_FILE = path.join(process.env.DATA_DIR || __dirname, "world-data.json");
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+const DATA_FILE = path.join(DATA_DIR, "world-data.json");
+const USERS_FILE = path.join(DATA_DIR, "users-data.json");
 const DEFAULT_SEED = Number(process.env.WORLD_SEED || 1001);
+const ADMIN_USERS = new Set(
+  String(process.env.ADMIN_USERS || "stickmongus")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+);
+const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "").trim();
+const ADMIN_SECRET = String(process.env.ADMIN_SECRET || "").trim();
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 let world = {
   seed: DEFAULT_SEED,
@@ -16,61 +28,428 @@ let world = {
   signs: {},
   worldTime: 0.15,
   dayCount: 1,
-  pvpEnabled: false
+  pvpEnabled: false,
+  bans: {}
 };
 
-function loadWorld() {
+// users: { [lowerName]: { username, salt, hash, role: 'admin'|'player', createdAt, playerData } }
+// sessions: { [token]: { username, expiresAt } }
+let userStore = {
+  users: {},
+  sessions: {}
+};
+
+function hashPassword(password, saltHex) {
+  const salt = saltHex || crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(String(password), salt, 32).toString("hex");
+  return { salt, hash };
+}
+
+function verifyPassword(password, salt, expectedHash) {
+  try {
+    const derived = crypto.scryptSync(String(password), salt, 32);
+    const expected = Buffer.from(expectedHash, "hex");
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function createSession(username) {
+  const token = crypto.randomBytes(32).toString("hex");
+  userStore.sessions[token] = { username, expiresAt: Date.now() + TOKEN_TTL_MS };
+  usersDirty = true;
+  return token;
+}
+
+function getSessionUser(token) {
+  if (!token || typeof token !== "string") return null;
+  const sess = userStore.sessions[token];
+  if (!sess) return null;
+  if (sess.expiresAt < Date.now()) {
+    delete userStore.sessions[token];
+    usersDirty = true;
+    return null;
+  }
+  const u = userStore.users[sess.username.toLowerCase()];
+  return u || null;
+}
+
+function sanitizeUsername(raw) {
+  const s = String(raw || "").trim();
+  if (!/^[A-Za-z0-9가-힣_-]{2,16}$/.test(s)) return null;
+  return s;
+}
+
+function loadAll() {
   try {
     if (fs.existsSync(DATA_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
       if (parsed && typeof parsed.seed === "number") {
-        world = { ...world, ...parsed };
+        world = { ...world, ...parsed, bans: parsed.bans || {} };
       }
       console.log(`[Server] Loaded world seed=${world.seed}, edits=${Object.keys(world.edits).length}`);
     }
   } catch (err) {
     console.error("[Server] Failed to load world-data.json:", err.message);
   }
+  try {
+    if (fs.existsSync(USERS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
+      if (parsed && typeof parsed.users === "object") {
+        userStore = { users: parsed.users || {}, sessions: parsed.sessions || {} };
+      }
+      console.log(`[Server] Loaded ${Object.keys(userStore.users).length} accounts`);
+    }
+  } catch (err) {
+    console.error("[Server] Failed to load users-data.json:", err.message);
+  }
+
+  // Ensure configured ADMIN_USERS have admin role, and optionally seed first admin account if ADMIN_PASSWORD is set
+  for (const adminName of ADMIN_USERS) {
+    if (userStore.users[adminName]) {
+      userStore.users[adminName].role = "admin";
+    }
+  }
+  if (ADMIN_PASSWORD && ADMIN_USERS.size > 0) {
+    const primaryAdmin = Array.from(ADMIN_USERS)[0];
+    if (!userStore.users[primaryAdmin]) {
+      const { salt, hash } = hashPassword(ADMIN_PASSWORD);
+      userStore.users[primaryAdmin] = {
+        username: primaryAdmin,
+        salt,
+        hash,
+        role: "admin",
+        createdAt: Date.now(),
+        playerData: null
+      };
+      usersDirty = true;
+      console.log(`[Server] Seeded primary admin account: ${primaryAdmin}`);
+    }
+  }
 }
 
 let dirty = false;
-function saveWorld() {
-  if (!dirty) return;
-  dirty = false;
-  try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(world));
-  } catch (err) {
-    console.error("[Server] Failed to save world:", err.message);
+let usersDirty = false;
+function saveAll(force = false) {
+  if (dirty || force) {
+    dirty = false;
+    try {
+      fs.writeFileSync(DATA_FILE, JSON.stringify(world));
+    } catch (err) {
+      console.error("[Server] Failed to save world:", err.message);
+    }
+  }
+  if (usersDirty || force) {
+    usersDirty = false;
+    try {
+      fs.writeFileSync(USERS_FILE, JSON.stringify(userStore));
+    } catch (err) {
+      console.error("[Server] Failed to save users:", err.message);
+    }
   }
 }
 
-loadWorld();
+loadAll();
 
-const server = http.createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, players: clients.size, seed: world.seed, day: world.dayCount }));
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 65536) req.destroy();
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(body || "{}"));
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on("error", () => resolve(null));
+  });
+}
+
+function sendHttpJson(res, status, data) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization"
+  });
+  res.end(JSON.stringify(data));
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization"
+    });
+    res.end();
     return;
   }
+
+  if (req.url === "/health") {
+    sendHttpJson(res, 200, {
+      ok: true,
+      version: "23.1",
+      players: clients.size,
+      accounts: Object.keys(userStore.users).length,
+      seed: world.seed,
+      day: world.dayCount
+    });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/register") {
+    const body = await readJsonBody(req);
+    if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
+    const username = sanitizeUsername(body.username);
+    const password = String(body.password || "");
+    if (!username) {
+      return sendHttpJson(res, 400, { ok: false, error: "아이디는 2~16자 한글/영문/숫자/_/- 만 사용할 수 있습니다." });
+    }
+    if (password.length < 4 || password.length > 64) {
+      return sendHttpJson(res, 400, { ok: false, error: "비밀번호는 4자 이상 입력해 주세요." });
+    }
+    const key = username.toLowerCase();
+    if (userStore.users[key]) {
+      return sendHttpJson(res, 409, { ok: false, error: "이미 사용 중인 아이디입니다. 로그인해 주세요." });
+    }
+    const isAdmin = ADMIN_USERS.has(key);
+    if (isAdmin && ADMIN_SECRET && String(body.adminSecret || "") !== ADMIN_SECRET) {
+      return sendHttpJson(res, 403, { ok: false, error: "관리자 예약 아이디입니다. 관리자 비밀키가 필요합니다." });
+    }
+    const { salt, hash } = hashPassword(password);
+    userStore.users[key] = {
+      username,
+      salt,
+      hash,
+      role: isAdmin ? "admin" : "player",
+      createdAt: Date.now(),
+      playerData: null
+    };
+    const token = createSession(username);
+    saveAll(true);
+    return sendHttpJson(res, 200, {
+      ok: true,
+      token,
+      user: { username, role: userStore.users[key].role }
+    });
+  }
+
+  if (req.method === "POST" && req.url === "/api/login") {
+    const body = await readJsonBody(req);
+    if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
+    const key = String(body.username || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const user = userStore.users[key];
+    if (!user || !verifyPassword(password, user.salt, user.hash)) {
+      return sendHttpJson(res, 401, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." });
+    }
+    if (world.bans[key]) {
+      return sendHttpJson(res, 403, { ok: false, error: `차단된 계정입니다: ${world.bans[key].reason || "관리자 조치"}` });
+    }
+    if (ADMIN_USERS.has(key) && user.role !== "admin") {
+      user.role = "admin";
+      usersDirty = true;
+    }
+    const token = createSession(user.username);
+    saveAll();
+    return sendHttpJson(res, 200, {
+      ok: true,
+      token,
+      user: { username: user.username, role: user.role }
+    });
+  }
+
+  if (req.method === "GET" && req.url === "/api/me") {
+    const auth = String(req.headers.authorization || "");
+    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    const user = getSessionUser(token);
+    if (!user) return sendHttpJson(res, 401, { ok: false, error: "세션이 만료되었습니다." });
+    return sendHttpJson(res, 200, {
+      ok: true,
+      user: { username: user.username, role: user.role }
+    });
+  }
+
+  if (req.method === "POST" && req.url === "/api/logout") {
+    const body = await readJsonBody(req);
+    if (body?.token && userStore.sessions[body.token]) {
+      delete userStore.sessions[body.token];
+      usersDirty = true;
+    }
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
   res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end("Voxel Survival v23.0 24/7 WebSocket Server is running.\n");
+  res.end("Voxel Survival v23.1 24/7 WebSocket Server (Auth + Admin) is running.\n");
 });
 
 const wss = new WebSocketServer({ server });
-const clients = new Map(); // ws -> { id, name, color, pos, yaw, pitch, held }
-const lockedChests = new Map(); // key -> { peerId, name }
+const clients = new Map(); // ws -> { id, name, accountKey, role, color, pos, yaw, pitch, held }
+const lockedChests = new Map();
 
 function broadcast(msg, exceptWs = null) {
   const payload = JSON.stringify(msg);
   for (const ws of clients.keys()) {
-    if (ws !== exceptWs && ws.readyState === 1) {
-      ws.send(payload);
-    }
+    if (ws !== exceptWs && ws.readyState === 1) ws.send(payload);
   }
 }
 
 function sendJson(ws, msg) {
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+
+function findClientByName(name) {
+  const target = String(name || "").trim().toLowerCase();
+  if (!target) return null;
+  for (const [ws, info] of clients.entries()) {
+    if (info.name.toLowerCase() === target || (info.accountKey && info.accountKey === target)) {
+      return { ws, info };
+    }
+  }
+  return null;
+}
+
+function getOnlineRoster() {
+  return Array.from(clients.values()).map((c) => ({
+    id: c.id,
+    name: c.name,
+    role: c.role
+  }));
+}
+
+function handleAdminAction(ws, info, action, args) {
+  // Special case: /admin <secret> allows self-promotion if ADMIN_SECRET is set
+  if (action === "claim_admin") {
+    if (!ADMIN_SECRET) {
+      return sendJson(ws, { type: "chat", system: true, text: "서버에 ADMIN_SECRET이 설정되지 않았습니다." });
+    }
+    if (String(args.secret || "") !== ADMIN_SECRET) {
+      return sendJson(ws, { type: "chat", system: true, text: "⛔ 관리자 비밀키가 일치하지 않습니다." });
+    }
+    info.role = "admin";
+    if (info.accountKey && userStore.users[info.accountKey]) {
+      userStore.users[info.accountKey].role = "admin";
+      usersDirty = true;
+      saveAll(true);
+    }
+    sendJson(ws, { type: "auth_result", ok: true, username: info.name, role: "admin", players: getOnlineRoster() });
+    broadcast({ type: "chat", system: true, text: `👑 ${info.name} 님이 서버 관리자가 되었습니다!` });
+    return;
+  }
+
+  if (info.role !== "admin") {
+    return sendJson(ws, { type: "chat", system: true, text: "⛔ 관리자 권한이 필요합니다." });
+  }
+
+  switch (action) {
+    case "players": {
+      const list = getOnlineRoster().map((p) => `${p.role === "admin" ? "👑" : "👤"}${p.name}`).join(", ");
+      sendJson(ws, { type: "admin_roster", players: getOnlineRoster() });
+      sendJson(ws, { type: "chat", system: true, text: `접속자 (${clients.size}명): ${list}` });
+      break;
+    }
+    case "kick": {
+      const found = findClientByName(args.target);
+      if (!found) return sendJson(ws, { type: "chat", system: true, text: `대상 플레이어를 찾을 수 없습니다: ${args.target}` });
+      if (found.ws === ws) return sendJson(ws, { type: "chat", system: true, text: "자기 자신은 추방할 수 없습니다." });
+      const reason = String(args.reason || "관리자에 의해 추방되었습니다.").slice(0, 80);
+      sendJson(found.ws, { type: "kicked", reason });
+      found.ws.close(4001, "Kicked");
+      broadcast({ type: "chat", system: true, text: `👢 ${found.info.name} 님이 추방되었습니다. (${reason})` });
+      break;
+    }
+    case "ban": {
+      const targetKey = String(args.target || "").trim().toLowerCase();
+      if (!targetKey) return;
+      if (ADMIN_USERS.has(targetKey)) return sendJson(ws, { type: "chat", system: true, text: "기본 관리자는 차단할 수 없습니다." });
+      const reason = String(args.reason || "관리자에 의해 차단되었습니다.").slice(0, 80);
+      world.bans[targetKey] = { reason, by: info.name, at: Date.now() };
+      dirty = true;
+      saveAll(true);
+      const found = findClientByName(targetKey);
+      if (found) {
+        sendJson(found.ws, { type: "kicked", reason: `차단됨: ${reason}` });
+        found.ws.close(4003, "Banned");
+      }
+      broadcast({ type: "chat", system: true, text: `🔨 ${args.target} 계정이 서버에서 차단되었습니다. (${reason})` });
+      break;
+    }
+    case "unban": {
+      const targetKey = String(args.target || "").trim().toLowerCase();
+      if (world.bans[targetKey]) {
+        delete world.bans[targetKey];
+        dirty = true;
+        saveAll(true);
+        sendJson(ws, { type: "chat", system: true, text: `✅ ${args.target} 차단을 해제했습니다.` });
+      } else {
+        sendJson(ws, { type: "chat", system: true, text: `차단 목록에 없는 계정입니다: ${args.target}` });
+      }
+      break;
+    }
+    case "op": {
+      const targetKey = String(args.target || "").trim().toLowerCase();
+      if (userStore.users[targetKey]) {
+        userStore.users[targetKey].role = "admin";
+        usersDirty = true;
+        saveAll(true);
+      }
+      const found = findClientByName(targetKey);
+      if (found) {
+        found.info.role = "admin";
+        sendJson(found.ws, { type: "auth_result", ok: true, username: found.info.name, role: "admin", players: getOnlineRoster() });
+      }
+      broadcast({ type: "chat", system: true, text: `👑 ${args.target} 님에게 관리자 권한이 부여되었습니다.` });
+      sendJson(ws, { type: "admin_roster", players: getOnlineRoster() });
+      break;
+    }
+    case "deop": {
+      const targetKey = String(args.target || "").trim().toLowerCase();
+      if (ADMIN_USERS.has(targetKey)) return sendJson(ws, { type: "chat", system: true, text: "서버 소유자(ADMIN_USERS)는 권한을 해제할 수 없습니다." });
+      if (userStore.users[targetKey]) {
+        userStore.users[targetKey].role = "player";
+        usersDirty = true;
+        saveAll(true);
+      }
+      const found = findClientByName(targetKey);
+      if (found) {
+        found.info.role = "player";
+        sendJson(found.ws, { type: "auth_result", ok: true, username: found.info.name, role: "player", players: getOnlineRoster() });
+      }
+      broadcast({ type: "chat", system: true, text: `👤 ${args.target} 님의 관리자 권한이 해제되었습니다.` });
+      sendJson(ws, { type: "admin_roster", players: getOnlineRoster() });
+      break;
+    }
+    case "announce": {
+      const text = String(args.text || "").trim().slice(0, 140);
+      if (!text) return;
+      broadcast({ type: "announcement", text, from: info.name });
+      break;
+    }
+    case "save": {
+      saveAll(true);
+      sendJson(ws, { type: "chat", system: true, text: "💾 24시간 서버 월드와 계정 데이터를 즉시 저장했습니다!" });
+      break;
+    }
+    case "time": {
+      world.worldTime = args.mode === "night" ? 0.62 : 0.12;
+      dirty = true;
+      broadcast({ type: "time_sync", worldTime: world.worldTime, dayCount: world.dayCount });
+      broadcast({ type: "chat", system: true, text: `👑 관리자(${info.name})가 시간을 ${args.mode === "night" ? "밤" : "낮"}으로 변경했습니다.` });
+      break;
+    }
+    case "pvp": {
+      world.pvpEnabled = Boolean(args.enabled);
+      dirty = true;
+      broadcast({ type: "pvp_toggle", enabled: world.pvpEnabled });
+      break;
+    }
+  }
 }
 
 wss.on("connection", (ws) => {
@@ -79,26 +458,67 @@ wss.on("connection", (ws) => {
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || typeof msg !== "object") return;
 
+    const existing = clients.get(ws);
+
     switch (msg.type) {
       case "hello": {
+        let role = "player";
+        let accountKey = null;
+        let displayName = String(msg.name || "Player").trim().slice(0, 16) || "Player";
+        let savedPlayerData = null;
+
+        if (msg.token) {
+          const user = getSessionUser(msg.token);
+          if (user) {
+            accountKey = user.username.toLowerCase();
+            if (world.bans[accountKey]) {
+              sendJson(ws, { type: "kicked", reason: `차단된 계정입니다: ${world.bans[accountKey].reason || "관리자 조치"}` });
+              ws.close(4003, "Banned");
+              return;
+            }
+            displayName = user.username;
+            role = ADMIN_USERS.has(accountKey) ? "admin" : (user.role || "player");
+            if (role === "admin" && user.role !== "admin") {
+              user.role = "admin";
+              usersDirty = true;
+            }
+            savedPlayerData = user.playerData || null;
+          }
+        } else if (world.bans[displayName.toLowerCase()]) {
+          sendJson(ws, { type: "kicked", reason: "차단된 사용자입니다." });
+          ws.close(4003, "Banned");
+          return;
+        }
+
         const info = {
           id: String(msg.id || `p-${Date.now()}`).slice(0, 48),
-          name: String(msg.name || "Player").slice(0, 16),
+          name: displayName,
+          accountKey,
+          role,
           color: String(msg.color || "#38bdf8"),
-          pos: [0, 42, 0],
+          pos: savedPlayerData?.pos || [0, 42, 0],
           yaw: 0,
           pitch: 0,
           held: null
         };
         clients.set(ws, info);
 
-        // Send existing players
+        sendJson(ws, {
+          type: "auth_result",
+          ok: Boolean(accountKey),
+          username: info.name,
+          role: info.role,
+          playerData: savedPlayerData,
+          players: getOnlineRoster()
+        });
+
         for (const [otherWs, other] of clients.entries()) {
           if (otherWs !== ws) {
             sendJson(ws, {
               type: "player_join",
               id: other.id,
               name: other.name,
+              role: other.role,
               color: other.color,
               pos: other.pos,
               yaw: other.yaw,
@@ -108,7 +528,6 @@ wss.on("connection", (ws) => {
           }
         }
 
-        // Stream world sync in batches of 400 edits
         const editEntries = Object.entries(world.edits);
         sendJson(ws, {
           type: "world_sync",
@@ -133,24 +552,44 @@ wss.on("connection", (ws) => {
           type: "player_join",
           id: info.id,
           name: info.name,
+          role: info.role,
           color: info.color,
           pos: info.pos,
           yaw: 0,
           pitch: 0
         }, ws);
-        broadcast({ type: "chat", name: "시스템", text: `${info.name} 님이 서버에 입장했습니다.` }, ws);
+        broadcast({
+          type: "chat",
+          system: true,
+          text: `${info.role === "admin" ? "👑 [관리자] " : ""}${info.name} 님이 서버에 입장했습니다.`
+        }, ws);
+        break;
+      }
+      case "player_save": {
+        if (existing?.accountKey && userStore.users[existing.accountKey] && msg.data && typeof msg.data === "object") {
+          userStore.users[existing.accountKey].playerData = msg.data;
+          usersDirty = true;
+        }
+        break;
+      }
+      case "admin_cmd": {
+        if (existing) handleAdminAction(ws, existing, msg.action, msg.args || {});
         break;
       }
       case "block_add": {
+        if (!existing) return;
         const key = `${Math.round(msg.x)},${Math.round(msg.y)},${Math.round(msg.z)}`;
-        world.edits[key] = msg.blockType;
+        if (msg.dim === "nether") world.netherEdits[key] = msg.blockType;
+        else world.edits[key] = msg.blockType;
         dirty = true;
         broadcast(msg, ws);
         break;
       }
       case "block_remove": {
+        if (!existing) return;
         const key = `${Math.round(msg.x)},${Math.round(msg.y)},${Math.round(msg.z)}`;
-        world.edits[key] = null;
+        if (msg.dim === "nether") world.netherEdits[key] = null;
+        else world.edits[key] = null;
         delete world.chests[key];
         delete world.signs[key];
         dirty = true;
@@ -158,7 +597,7 @@ wss.on("connection", (ws) => {
         break;
       }
       case "chest_sync": {
-        if (typeof msg.key === "string" && Array.isArray(msg.slots)) {
+        if (existing && typeof msg.key === "string" && Array.isArray(msg.slots)) {
           world.chests[msg.key] = msg.slots.slice(0, 18);
           dirty = true;
           broadcast(msg, ws);
@@ -166,40 +605,49 @@ wss.on("connection", (ws) => {
         break;
       }
       case "chest_lock": {
+        if (!existing) return;
         if (msg.locked) lockedChests.set(msg.key, { peerId: msg.peerId, name: msg.name });
         else lockedChests.delete(msg.key);
         broadcast(msg, ws);
         break;
       }
       case "pvp_toggle": {
+        if (existing?.role !== "admin") {
+          return sendJson(ws, { type: "chat", system: true, text: "⛔ PvP 설정은 관리자만 변경할 수 있습니다." });
+        }
         world.pvpEnabled = Boolean(msg.enabled);
         dirty = true;
         broadcast(msg);
         break;
       }
+      case "time_sync": {
+        if (existing?.role !== "admin") return;
+        if (typeof msg.worldTime === "number") world.worldTime = msg.worldTime;
+        if (typeof msg.dayCount === "number") world.dayCount = msg.dayCount;
+        broadcast(msg, ws);
+        break;
+      }
       case "player_state": {
-        const info = clients.get(ws);
-        if (info) {
-          info.pos = [msg.x, msg.y, msg.z];
-          info.yaw = msg.yaw;
-          info.pitch = msg.pitch;
-          info.held = msg.held || null;
+        if (existing) {
+          existing.pos = [msg.x, msg.y, msg.z];
+          existing.yaw = msg.yaw;
+          existing.pitch = msg.pitch;
+          existing.held = msg.held || null;
         }
         broadcast(msg, ws);
+        break;
+      }
+      case "chat": {
+        if (!existing) return;
+        const display = existing.role === "admin" ? `👑 ${existing.name}` : existing.name;
+        broadcast({ type: "chat", name: display, text: String(msg.text || "").slice(0, 120) }, ws);
         break;
       }
       case "player_hit":
       case "tnt_ignite":
       case "item_drop":
-      case "item_pickup":
-      case "chat": {
-        broadcast(msg, ws);
-        break;
-      }
-      case "time_sync": {
-        if (typeof msg.worldTime === "number") world.worldTime = msg.worldTime;
-        if (typeof msg.dayCount === "number") world.dayCount = msg.dayCount;
-        broadcast(msg, ws);
+      case "item_pickup": {
+        if (existing) broadcast(msg, ws);
         break;
       }
     }
@@ -220,7 +668,6 @@ wss.on("connection", (ws) => {
   });
 });
 
-// Advance authoritative world time every 2s when players are online
 setInterval(() => {
   if (clients.size === 0) return;
   world.worldTime += 2 / 150;
@@ -232,10 +679,10 @@ setInterval(() => {
   broadcast({ type: "time_sync", worldTime: Number(world.worldTime.toFixed(4)), dayCount: world.dayCount });
 }, 2000);
 
-setInterval(saveWorld, 15000);
-process.on("SIGINT", () => { saveWorld(); process.exit(0); });
-process.on("SIGTERM", () => { saveWorld(); process.exit(0); });
+setInterval(() => saveAll(false), 15000);
+process.on("SIGINT", () => { saveAll(true); process.exit(0); });
+process.on("SIGTERM", () => { saveAll(true); process.exit(0); });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival Server] Listening on port ${PORT} (seed=${world.seed})`);
+  console.log(`[Voxel Survival v23.1 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${Array.from(ADMIN_USERS).join(",")})`);
 });

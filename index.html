@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=45" />
+  <link rel="stylesheet" href="style.css?v=46" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
@@ -27,6 +27,13 @@
       <strong id="adv-toast-title"></strong>
     </div>
   </div>
+  <div id="server-announce" class="hidden">
+    <span class="announce-icon">📢</span>
+    <div class="announce-body">
+      <div id="announce-from" class="announce-from">서버 공지</div>
+      <strong id="announce-text"></strong>
+    </div>
+  </div>
 
   <!-- Main Menu (v16 Game Title Screen) -->
   <div id="main-menu">
@@ -43,6 +50,16 @@
     </div>
 
     <div class="menu-card">
+      <div id="menu-account-bar" class="account-bar">
+        <div class="account-bar-left">
+          <span id="menu-account-name" class="account-name">👤 게스트 (로그인 안 함)</span>
+          <span id="menu-account-role" class="account-role hidden">👑 관리자</span>
+        </div>
+        <div class="account-bar-actions">
+          <button type="button" id="btn-open-auth" class="btn-account">🔑 로그인 / 회원가입</button>
+          <button type="button" id="btn-logout" class="btn-account danger hidden">로그아웃</button>
+        </div>
+      </div>
       <div id="saved-worlds-list" class="saved-worlds-list hidden"></div>
       <div class="world-import-row">
         <button type="button" id="btn-import-world" class="btn-import-world">📂 월드 백업(.json) 불러오기</button>
@@ -90,7 +107,7 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v23.0</span>
+      <span class="menu-ver">Voxel Survival v23.1</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
@@ -203,6 +220,7 @@
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">게임으로 돌아가기</button>
+        <button id="btn-pause-admin" class="admin-btn hidden">👑 관리자 제어 패널</button>
         <button id="btn-pause-fullscreen" class="pc-only">⛶ 전체화면 전환 (단축키 차단)</button>
         <button id="btn-open-mp-from-pause">멀티플레이 방 만들기 / 참가</button>
         <button id="btn-to-menu" class="danger">저장 후 메인 메뉴로</button>
@@ -231,9 +249,11 @@
       <span id="regen-badge" class="badge regen hidden">✨ 재생</span>
       <span id="buffs-badge" class="badge buffs hidden"></span>
       <span id="creative-badge" class="badge creative hidden">✨ 크리에이티브</span>
+      <span id="admin-badge" class="badge admin hidden">👑 관리자</span>
       <span id="mp-badge" class="badge mp hidden">솔로</span>
     </div>
     <div class="panel-group actions">
+      <button id="btn-admin-panel" class="admin-btn hidden">👑 관리자</button>
       <button id="btn-craft" class="primary">가방 / 제작</button>
       <button id="btn-mp">멀티</button>
       <button id="btn-sound">소리: 켜짐</button>
@@ -466,7 +486,11 @@
 
         <div class="mp-section">
           <h3>🌐 24시간 전용 서버 접속 (WebSocket)</h3>
-          <p class="hint"><code>server/</code> 패키지를 Fly.io·클라우드에 띄워 PC를 꺼도 유지되는 상시 서버에 접속합니다.</p>
+          <p class="hint"><code>server/</code> 패키지를 Fly.io·클라우드에 띄워 PC를 꺼도 유지되는 상시 서버에 접속합니다. 로그인하면 내 아이템 저장 및 관리자 권한(<code>ADMIN_USERS</code>)이 자동 적용됩니다.</p>
+          <div class="mp-auth-row">
+            <span id="mp-auth-status" class="mp-auth-status">계정: 게스트</span>
+            <button type="button" id="btn-mp-open-auth" class="btn-account">🔑 서버 로그인</button>
+          </div>
           <div class="join-row">
             <input id="mp-ws-url" type="text" maxlength="120" placeholder="wss://your-server.fly.dev" />
             <button id="btn-connect-ws" class="primary">서버 접속</button>
@@ -532,9 +556,86 @@
     </div>
   </div>
 
+  <!-- Auth (Login / Register) Modal -->
+  <div id="auth-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🔑 계정 로그인 / 회원가입</h2>
+        <button id="btn-auth-close" class="icon-btn">✕</button>
+      </div>
+      <div class="auth-tabs" id="auth-mode-tabs">
+        <button type="button" class="tab-btn active" data-auth-mode="server">🌐 24시간 서버 계정</button>
+        <button type="button" class="tab-btn" data-auth-mode="local">👤 로컬 프로필</button>
+      </div>
+      <div id="auth-mode-hint" class="inv-detail">24시간 서버 계정으로 로그인하면 서버에 인벤토리·위치가 자동 저장되고, <code>ADMIN_USERS</code> 계정은 접속 시 👑 관리자 권한을 자동으로 받습니다.</div>
+
+      <div id="auth-server-field" class="field">
+        <label for="auth-server-url">24시간 서버 주소 (WebSocket URL)</label>
+        <input id="auth-server-url" type="text" maxlength="120" placeholder="wss://your-server.fly.dev" />
+      </div>
+
+      <div class="field">
+        <label for="auth-username">아이디 (닉네임)</label>
+        <input id="auth-username" type="text" maxlength="16" placeholder="예: stickmongus" autocomplete="username" />
+      </div>
+
+      <div class="field">
+        <label for="auth-password">비밀번호</label>
+        <input id="auth-password" type="password" maxlength="64" placeholder="4자 이상 입력" autocomplete="current-password" />
+      </div>
+
+      <div id="auth-secret-field" class="field">
+        <label for="auth-admin-secret">관리자 비밀키 (선택 — 최초 관리자 가입 시)</label>
+        <input id="auth-admin-secret" type="password" maxlength="64" placeholder="서버에 ADMIN_SECRET 설정 시 입력" autocomplete="off" />
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-auth-login" class="primary">로그인</button>
+        <button type="button" id="btn-auth-register">회원가입</button>
+      </div>
+      <p id="auth-error" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- Admin Control Panel Modal -->
+  <div id="admin-modal" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h2>👑 관리자 제어 패널</h2>
+        <button id="btn-admin-close" class="icon-btn">✕</button>
+      </div>
+      <div id="admin-status-info" class="inv-detail">관리자 권한 활성화됨 — 시간, PvP, 공지, 접속자 추방·차단을 즉시 제어할 수 있습니다.</div>
+
+      <div class="inv-section-label">빠른 제어</div>
+      <div class="admin-quick-grid">
+        <button type="button" id="btn-adm-day">☀️ 낮 전환</button>
+        <button type="button" id="btn-adm-night">🌙 밤 전환</button>
+        <button type="button" id="btn-adm-pvp">⚔️ PvP 토글</button>
+        <button type="button" id="btn-adm-creative">✨ 크리에이티브</button>
+        <button type="button" id="btn-adm-save" class="primary">💾 서버 저장</button>
+        <button type="button" id="btn-adm-refresh">🔄 접속자 갱신</button>
+      </div>
+
+      <div class="inv-section-label">전체 공지 방송</div>
+      <div class="join-row">
+        <input id="admin-announce-input" type="text" maxlength="140" placeholder="서버 전체에 띄울 공지 메시지 입력..." autocomplete="off" />
+        <button type="button" id="btn-admin-announce" class="primary">📢 공지</button>
+      </div>
+
+      <div class="inv-section-label">접속자 관리</div>
+      <div id="admin-players-list" class="admin-players-list"></div>
+
+      <div class="inv-section-label">계정 차단 해제</div>
+      <div class="join-row">
+        <input id="admin-unban-input" type="text" maxlength="20" placeholder="차단 해제할 아이디 입력" autocomplete="off" />
+        <button type="button" id="btn-admin-unban">차단 해제</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=45"></script>
+  <script type="module" src="app.js?v=46"></script>
 </body>
 </html>

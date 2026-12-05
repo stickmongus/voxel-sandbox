@@ -1,19 +1,21 @@
 import{
   MultiplayerManager as e,createPlayerAvatar as t
-}from"./multiplayer.js?v=45";
+}from"./multiplayer.js?v=46";
 const n="voxel-survival-settings-v7";
 import{
   CHUNK_SIZE as o,MAX_Y as s,SEA_LEVEL as a,LEGACY_SEA_LEVEL as _LEGACY_SEA,BLOCK_DEFS as i,BLOCK_KEYS as r,BLOCK_ID as d,ID_TO_BLOCK as c,ID_TO_TILES as l,WATER_ID as u,ITEM_DEFS as m,RECIPES as h,SMELT_RECIPES as p,BREW_RECIPES as _BREW_RECIPES,ADVANCEMENTS as _ADVANCEMENTS,BIOME_LABELS as f,parseSeedInput as y,mixSeed as _mixSeed,hash2 as v,valueNoise2D as _valueNoise2D,isCaveAt as g,getColumnInfo as b,getNetherColumnInfo as _getNetherCol,findSafeSpawn as E,buildChunkGeometryArrays as x,ensureAudio as M,playSfx as w,toggleSoundEnabled as k
-}from"./world-defs.js?v=45";
+}from"./world-defs.js?v=46";
 import{
   createTextureAtlas as L,updateAnimatedAtlas as T,createBlockTexture as B,createItemIcon as I,createHudIcons as z,createMobMesh as H,createMinecartMesh as _createMinecartMesh
-}from"./visuals.js?v=45";
+}from"./visuals.js?v=46";
 import{
   createSkySystem as $,createDropSystem as C,createMinimap as S,WorldStore as R
-}from"./world-extras.js?v=45";
+}from"./world-extras.js?v=46";
 const _MAX_Y=s,_isLightBlk=e=>"torch"===e||"lantern"===e||"glowstone"===e||"jack_o_lantern"===e||"enchant_table"===e||"nether_portal"===e||"redstone_lamp_on"===e||"beacon"===e,_isHeldLight=e=>"torch"===e||"lantern"===e||"glowstone"===e||"lava_bucket"===e||"jack_o_lantern"===e,_maxLights=()=>"ultra_low"===j?0:"low"===j?2:"medium"===j?4:6,_maxParticles=()=>"ultra_low"===j?16:"low"===j?28:"medium"===j?56:90,_atlasRate=()=>"ultra_low"===j?2:"low"===j?2.5:4.5;
 const _DEFAULT_KEYS={forward:"KeyW",back:"KeyS",left:"KeyA",right:"KeyD",jump:"Space",sneak:"ShiftLeft",inv:"KeyE",offhand:"KeyF",drop:"KeyQ",chat:"KeyT"};
 let _keybinds={..._DEFAULT_KEYS},_listeningBind=null,_autoLod=!0,_lowFpsStreak=0,_touchScale=1;
+const _AUTH_KEY="voxel-survival-auth-v1",_LOCAL_USERS_KEY="voxel-survival-local-users-v1",_WS_URL_KEY="voxel-survival-ws-url-v1";
+let _auth=null,_authMode="server",_announceTimer=null,_lastServerSave=0;
 let _dimension="overworld",_portalCharge=0,_offhand=null,_armorSlots={head:null,chest:null,legs:null,feet:null},_buffs={speed:0,strength:0,fire:0},_advUnlocked=new Set,_advToastTimer=null,_inMinecart=!1,_minecartMesh=null,_minecartDir={x:1,z:0},_minecartSpeed=0,_fishing=null,_localSwung=!1,_lastPlateKey="";
 const _dimEdits={overworld:new Map,nether:new Map},_dimChests={overworld:new Map,nether:new Map},_dimSigns={overworld:new Map,nether:new Map};
 let _dropSeq=1,_debugOn=!1,_lastTimeKey="",_lastCoordsKey="",_lastBiomeKey="",_lastFpsVal=60,_torchTimer=0,_debugTimer=0,_eyeSmooth=1.56,_regenLeft=0,_regenTick=0;
@@ -22,7 +24,7 @@ const _mkDropId=()=>`${Ia?.peer?.id||Ia?.localId||"local"}-${Date.now().toString
     e.geometry?.dispose?.(),e.material&&(Array.isArray(e.material)?e.material.forEach((e=>e.dispose?.())):e.material.dispose?.())
   })))
 },_hideModals=()=>{
-  Vo&&Ia.sendChestLock(Vo,!1),ho.classList.add("hidden"),No.classList.add("hidden"),qo.classList.add("hidden"),Js.classList.add("hidden"),ds&&ds.classList.add("hidden"),document.getElementById("enchant-modal")?.classList.add("hidden"),document.getElementById("sign-modal")?.classList.add("hidden"),document.getElementById("brew-modal")?.classList.add("hidden"),an=null,Vo=null
+  Vo&&Ia.sendChestLock(Vo,!1),ho.classList.add("hidden"),No.classList.add("hidden"),qo.classList.add("hidden"),Js.classList.add("hidden"),ds&&ds.classList.add("hidden"),document.getElementById("enchant-modal")?.classList.add("hidden"),document.getElementById("sign-modal")?.classList.add("hidden"),document.getElementById("brew-modal")?.classList.add("hidden"),document.getElementById("auth-modal")?.classList.add("hidden"),document.getElementById("admin-modal")?.classList.add("hidden"),an=null,Vo=null
 };
 function _getArmorDefense(){
   let def=0;
@@ -329,7 +331,7 @@ function $t(e,t,n=!1){
 let Rt=0;
 const _t=new Set,Dt=_?2:Math.min(4,navigator.hardwareConcurrency||4);
 for(let e=0;e<Dt;e++)try{
-  const e=new Worker("./chunk-worker.js?v=45");
+  const e=new Worker("./chunk-worker.js?v=46");
   e.onmessage=e=>{
     const{
       cx:t,cz:n,seed:s,dimension:_wDim,isDistant:a,structureChests:i,structureTorches:r,buffer:d,opaque:c,trans:l,cross:u
@@ -697,9 +699,12 @@ function Jt(e,t=[],n=null,o=null,s=null,a=null,i=null,r=null,d=null,c=0,nEdits=n
 }function Zt(){
   if(Ia.isGuest&&Ia.roomCode)try{
     localStorage.setItem(`voxel-guest-inv-${Ia.roomCode}`,JSON.stringify({
-      inventory:on,armor:en.armor,xp:en.xp,level:en.level
+      inventory:on,armor:en.armor,armorSlots:_armorSlots,offhand:_offhand,xp:en.xp,level:en.level
     }))
   }catch{}
+  if(Ia.isServer&&_auth?.mode==="server"&&_auth.token&&!Z&&performance.now()-_lastServerSave>=15e3){
+    _lastServerSave=performance.now(),Ia.sendPlayerSave(_getMyPlayerSaveData())
+  }
 }const en={
   pos:new THREE.Vector3(0,a+8,0),vel:new THREE.Vector3(0,0,0),halfW:.3,height:1.75,eyeHeight:1.56,grounded:!1,fallStartY:a+8,walkPhase:0,hp:20,maxHp:20,hunger:20,maxHunger:20,oxygen:10,drownTimer:0,armor:null,armorEnch:0,hungerTimer:0,regenTimer:0,dead:!1,hurtCooldown:0,xp:0,level:0,xpNext:20,lavaBurnTimer:0
 },tn=36,nn=64,on=Array(tn).fill(null);
@@ -889,7 +894,7 @@ function Zn(e){
     }
   }else gn.classList.add("hidden")
 }function lo(e=!1){
-  Z=!1,fn.classList.add("hidden"),Rn.classList.remove("hidden"),_n.classList.remove("hidden"),Dn.classList.remove("hidden"),An&&An.classList.remove("hidden"),He.visible=!Et,ft.visible=Et,so(),no(),e||de()
+  Z=!1,fn.classList.add("hidden"),Rn.classList.remove("hidden"),_n.classList.remove("hidden"),Dn.classList.remove("hidden"),An&&An.classList.remove("hidden"),He.visible=!Et,ft.visible=Et,so(),no(),_refreshAuthUI(),e||de()
 }Tn&&Tn.addEventListener("input",(e=>{
   P=Number(e.target.value),eo(),W()
 })),In&&In.addEventListener("input",(e=>{
@@ -928,7 +933,7 @@ function _creativeStarter(){
 })),document.getElementById("btn-menu-mp").addEventListener("click",(()=>{
   M(),za()
 })),document.getElementById("btn-to-menu").addEventListener("click",(function(){
-  xt&&(xt=!1,yt.visible=!1,vt||cn("boat",1)),Ia.isGuest||Sa(!0),(Ia.isConnected||Ia.peer)&&Ia.disconnect(),Z=!0,ce(),Vs.classList.add("hidden"),On.classList.add("hidden"),Kn&&Kn.classList.remove("show"),Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),La(),Et=!1,ft.visible=!1,xt=!1,yt.visible=!1,gt=!1,Rn.classList.add("hidden"),_n.classList.add("hidden"),Dn.classList.add("hidden"),An&&An.classList.add("hidden"),_debugOn=!1,document.getElementById("debug-overlay")?.classList.add("hidden"),document.getElementById("regen-badge")?.classList.add("hidden"),He.visible=!1,co(),fn.classList.remove("hidden")
+  xt&&(xt=!1,yt.visible=!1,vt||cn("boat",1)),Ia.isServer&&_auth?.mode==="server"&&_auth.token&&Ia.sendPlayerSave(_getMyPlayerSaveData()),Ia.isGuest||Sa(!0),(Ia.isConnected||Ia.peer||Ia.ws)&&Ia.disconnect(),Z=!0,ce(),Vs.classList.add("hidden"),On.classList.add("hidden"),Kn&&Kn.classList.remove("show"),Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),La(),_closeAuthModal(),_closeAdminModal(),Et=!1,ft.visible=!1,xt=!1,yt.visible=!1,gt=!1,Rn.classList.add("hidden"),_n.classList.add("hidden"),Dn.classList.add("hidden"),An&&An.classList.add("hidden"),_debugOn=!1,document.getElementById("debug-overlay")?.classList.add("hidden"),document.getElementById("regen-badge")?.classList.add("hidden"),He.visible=!1,co(),_refreshAuthUI(),fn.classList.remove("hidden")
 }));
 const ho=document.getElementById("craft-modal"),po=document.getElementById("craft-list"),fo=document.getElementById("inv-backpack"),yo=document.getElementById("inv-hotbar"),vo=document.getElementById("inv-detail"),go=document.getElementById("btn-inv-split"),bo=document.getElementById("btn-inv-drop"),Eo=document.getElementById("btn-inv-sort"),xo=document.getElementById("tab-inv"),Mo=document.getElementById("tab-craft"),wo=document.getElementById("tab-creative"),ko=document.getElementById("panel-inv"),Lo=document.getElementById("panel-craft"),To=document.getElementById("panel-creative"),Bo=document.getElementById("creative-search"),Io=document.getElementById("creative-grid");
 let zo="all",Ho="inv";
@@ -1815,7 +1820,7 @@ function Ea(){
     const e=ga.value.trim();e?et.set(ba,e):et.delete(ba),w("place","wood"),ma("🪧 표지판 문구를 저장했습니다!")
   }Ma(),_||Z||en.dead||de()
 }));
-const wa=()=>!Js.classList.contains("hidden")||!ho.classList.contains("hidden")||!No.classList.contains("hidden")||!qo.classList.contains("hidden")||ds&&!ds.classList.contains("hidden")||pa&&!pa.classList.contains("hidden")||va&&!va.classList.contains("hidden")||Boolean(document.getElementById("brew-modal")&&!document.getElementById("brew-modal").classList.contains("hidden"));
+const wa=()=>!Js.classList.contains("hidden")||!ho.classList.contains("hidden")||!No.classList.contains("hidden")||!qo.classList.contains("hidden")||ds&&!ds.classList.contains("hidden")||pa&&!pa.classList.contains("hidden")||va&&!va.classList.contains("hidden")||Boolean(document.getElementById("brew-modal")&&!document.getElementById("brew-modal").classList.contains("hidden"))||Boolean(document.getElementById("auth-modal")&&!document.getElementById("auth-modal").classList.contains("hidden"))||Boolean(document.getElementById("admin-modal")&&!document.getElementById("admin-modal").classList.contains("hidden"));
 function ka(){
   la=!0,ce(),Vs.classList.add("hidden"),ra.classList.remove("hidden"),da.focus()
 }function La(){
@@ -1833,13 +1838,50 @@ function ka(){
   s&&s.classList.toggle("hidden",vt),a&&a.classList.toggle("hidden",vt),i&&i.classList.toggle("hidden",vt),wo&&wo.classList.toggle("hidden",!vt),vt||"creative"!==Ho||Co("inv"),Ta(),t||ma(vt?"✨ 크리에이티브 모드 활성화 (E 도감 · 스페이스 2연타 비행 · 무한 블록)":"⚔️ 서바이벌 모드로 전환되었습니다.")
 }ra.addEventListener("submit",(e=>{
   e.preventDefault();const t=da.value.trim();t&&(t.startsWith("/")?function(e){
-    const t=e.trim().slice(1).split(/\s+/),n=(t[0]||"").toLowerCase();if("help"!==n)if("time"!==n){
+    const t=e.trim().slice(1).split(/\s+/),n=(t[0]||"").toLowerCase();
+    const _needAdm=()=>{
+      if(Ia.isServer&&!Ia.isAdmin)return ha({system:!0,text:"⛔ 24시간 서버에서는 관리자 권한이 필요합니다. (계정 로그인 또는 /admin 비밀키)"}),!1;
+      return!0
+    };
+    if("admin"===n){
+      if(!Ia.isServer)return void ha({system:!0,text:"/admin 비밀키는 24시간 전용 서버 접속 중에 사용할 수 있습니다."});
+      if(!t[1])return void ha({system:!0,text:"사용법: /admin <서버 ADMIN_SECRET>"});
+      return void Ia.sendAdminCmd("claim_admin",{secret:t[1]})
+    }
+    if("players"===n){
+      if(Ia.isServer)return void Ia.sendAdminCmd("players");
+      const names=[Ia.nickname,...Array.from(Ia.remotePlayers.values()).map((p=>p.name))];
+      return void ha({system:!0,text:`접속자 (${names.length}명): ${names.join(", ")}`})
+    }
+    if(["kick","ban","unban","op","deop"].includes(n)){
+      if(!_needAdm())return;
+      if(!Ia.isServer)return void ha({system:!0,text:`/${n} 명령어는 24시간 전용 서버에서 사용할 수 있습니다.`});
+      const target=t[1];
+      if(!target)return void ha({system:!0,text:`사용법: /${n} <아이디>${"kick"===n||"ban"===n?" [사유]":""}`});
+      return void Ia.sendAdminCmd(n,{target,reason:t.slice(2).join(" ")})
+    }
+    if("announce"===n){
+      if(!_needAdm())return;
+      const msg=t.slice(1).join(" ").trim();
+      if(!msg)return void ha({system:!0,text:"사용법: /announce <공지 내용>"});
+      return void(Ia.isServer?Ia.sendAdminCmd("announce",{text:msg}):_showAnnouncement(msg,Ia.nickname))
+    }
+    if("save"===n){
+      if(Ia.isServer){
+        if(!_needAdm())return;
+        return void Ia.sendAdminCmd("save")
+      }
+      return void Sa(!1)
+    }
+    if("help"!==n)if("time"!==n){
       if("gamemode"===n||"gm"===n){
+        if(!_needAdm())return;
         const e=(t[1]||"").toLowerCase();return Ba("c"===e||"creative"===e||"1"===e||"s"!==e&&"survival"!==e&&"0"!==e&&!vt),void ha({
           system:!0,text:"모드 변경: "+(vt?"크리에이티브":"서바이벌")
         })
       }if("tp"!==n)if("give"!==n)if("waypoint"!==n&&"wp"!==n){
         if("fill"===n){
+          if(!_needAdm())return;
           const e=(e,t)=>e?e.startsWith("~")?Math.round(t+(e.length>1?Number(e.slice(1)):0)):Math.round(Number(e)):NaN,n=e(t[1],en.pos.x),o=e(t[2],en.pos.y),a=e(t[3],en.pos.z),r=e(t[4],en.pos.x),d=e(t[5],en.pos.y),c=e(t[6],en.pos.z),l=t[7];if(![n,o,a,r,d,c].every(Number.isFinite)||!l||"air"!==l&&!i[l])return void ha({
             system:!0,text:"사용법: /fill x1 y1 z1 x2 y2 z2 블록명(또는 air) — 예: /fill ~-3 ~ ~-3 ~3 ~ ~3 stone"
           });const u=Math.min(n,r),m=Math.max(n,r),h=Math.max(1,Math.min(o,d)),p=Math.min(s-1,Math.max(o,d)),f=Math.min(a,c),y=Math.max(a,c),v=(m-u+1)*(p-h+1)*(y-f+1);if(v>4096)return void ha({
@@ -1852,16 +1894,20 @@ function ka(){
             system:!0,text:`🧱 ${v}개 블록을 ${l}(으)로 채웠습니다.`
           })
         }if("pvp"===n){
+          if(!_needAdm())return;
           const on="on"===t[1]||"1"===t[1]||"true"===t[1]||"off"!==t[1]&&"0"!==t[1]&&!Ia.pvpEnabled;
+          if(Ia.isServer)return void Ia.sendAdminCmd("pvp",{enabled:on});
           Ia.setPvpEnabled(on,!0);
           const chk=document.getElementById("pause-pvp");chk&&(chk.checked=on);
           return void ha({system:!0,text:on?"⚔️ PvP 전투가 켜졌습니다!":"🕊️ PvP 전투가 꺼졌습니다."})
         }if("summon"===n){
+          if(!_needAdm())return;
           const kind=(t[1]||"wither").toLowerCase();
           if("wither"===kind)return _spawnWither(Math.round(en.pos.x),Math.round(en.pos.y+5),Math.round(en.pos.z-6)),void ha({system:!0,text:"💀 위더 보스를 소환했습니다!"});
           if(["wolf","blaze","ghast","zombie","skeleton","creeper","spider","villager"].includes(kind))return ps(kind),void ha({system:!0,text:`✨ ${kind} 소환 완료`});
           return void ha({system:!0,text:"사용법: /summon wither|wolf|blaze|ghast|villager"})
         }if("dim"===n||"nether"===n){
+          if(!_needAdm())return;
           const target="nether"===n?"nether":"nether"===t[1]?"nether":"overworld";
           return _switchDimension(target),void ha({system:!0,text:`🌀 차원 이동: ${target}`})
         }ha({
@@ -1876,12 +1922,14 @@ function ka(){
           system:!0,text:`📍 웨이포인트 저장: ${e} (${Math.round(en.pos.x)}, ${Math.round(en.pos.z)})`
         })
       }else{
+        if(!_needAdm())return;
         const e=t[1],n=Math.max(1,Math.min(64,parseInt(t[2]||"1",10)||1));e&&m[e]?(cn(e,n),so(),ha({
           system:!0,text:`🎁 ${m[e].name} ×${n} 지급 완료`
         })):ha({
           system:!0,text:`알 수 없는 아이템: ${e||"(없음)"} (예: diamond_sword, shield, boat, obsidian, wool, emerald)`
         })
       }else{
+        if(!_needAdm())return;
         const e=Number(t[1]),n=Number(t[2]),o=Number(t[3]);Number.isFinite(e)&&Number.isFinite(n)&&Number.isFinite(o)?(en.pos.set(e,Math.max(2,Math.min(s-2,n)),o),en.vel.set(0,0,0),en.fallStartY=en.pos.y,ha({
           system:!0,text:`🧭 (${Math.round(e)}, ${Math.round(n)}, ${Math.round(o)}) 좌표로 이동했습니다.`
         })):ha({
@@ -1889,7 +1937,10 @@ function ka(){
         })
       }
     }else{
-      const e=(t[1]||"").toLowerCase();"day"===e?(Is=.12,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
+      if(!_needAdm())return;
+      const e=(t[1]||"").toLowerCase();
+      if(Ia.isServer&&("day"===e||"night"===e))return void Ia.sendAdminCmd("time",{mode:e});
+      "day"===e?(Is=.12,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
         system:!0,text:"☀️ 시간을 낮으로 변경했습니다."
       })):"night"===e?(Is=.62,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
         system:!0,text:"🌙 시간을 밤으로 변경했습니다."
@@ -1897,7 +1948,7 @@ function ka(){
         system:!0,text:"사용법: /time day 또는 /time night"
       })
     }else ha({
-      system:!0,text:"명령어: /time day|night · /tp x y z · /give 아이템 [수량] · /gamemode c|s · /fill ... · /summon wither|wolf|blaze · /dim nether|overworld · /pvp on|off · /waypoint [이름|clear]"
+      system:!0,text:"명령어: /time day|night · /tp x y z · /give 아이템 · /gamemode c|s · /fill · /summon · /dim · /pvp · /waypoint | 관리자: /players · /announce · /kick · /ban · /unban · /op · /deop · /save · /admin"
     })
   }(t):Ia.sendChat(t)),La(),de()
 }));
@@ -1965,10 +2016,26 @@ const Ia=new e({
         Kt(x,y,z,v)
       }else _dimEdits[dim]?.set(k,v)
     }
+  },onAuthResult:res=>{
+    if(!res)return;
+    if(res.playerData)_applyServerPlayerData(res.playerData);
+    if(res.ok&&"admin"===res.role){
+      if(_auth&&"server"===_auth.mode){_auth.role="admin",_saveAuth(_auth)}
+      ma("👑 관리자 권한으로 24시간 서버에 접속했습니다!"),ha({system:!0,text:`👑 [${res.username}] 서버 관리자 권한이 자동 부여되었습니다! 상단 '👑 관리자' 버튼으로 서버를 제어할 수 있습니다.`})
+    }else if(Ia.isServer&&!Ia.isAdmin&&vt){
+      Ba(!1,!0)
+    }
+    _refreshAuthUI(),_renderAdminPlayers()
+  },onAdminRoster:()=>{
+    _renderAdminPlayers()
+  },onAnnouncement:(text,from)=>{
+    _showAnnouncement(text,from)
+  },onKicked:reason=>{
+    ma(`⛔ ${reason}`),ha({system:!0,text:`⛔ ${reason}`}),_refreshAuthUI()
   },onChat:ha,onStatusChange:({
     connected:e,connecting:t,role:n,roomCode:o,count:s
   })=>{
-    const a=document.getElementById("btn-host"),i=document.getElementById("btn-join"),wsb=document.getElementById("btn-connect-ws");a&&(a.disabled=Boolean(t),a.textContent=t&&"host"===n?"방 생성 중...":"방 만들기"),i&&(i.disabled=Boolean(t),i.textContent=t&&"guest"===n?"연결 중...":"참가"),wsb&&(wsb.disabled=Boolean(t),wsb.textContent=t&&"server"===n?"접속 중...":"서버 접속"),e?(ea.classList.add("hidden"),ta.classList.remove("hidden"),na.textContent="host"===n?"호스트 (방장)":"server"===n?"🌐 24시간 전용 서버":"게스트 (참가 중)",oa.textContent=o,sa.textContent=`${s}명`,Xs.textContent="server"===n?`🌐 서버 (${s}명)`:`멀티 #${o} (${s}명)`,Xs.classList.remove("hidden")):(ea.classList.remove("hidden"),ta.classList.add("hidden"),Xs.classList.add("hidden"))
+    const a=document.getElementById("btn-host"),i=document.getElementById("btn-join"),wsb=document.getElementById("btn-connect-ws");a&&(a.disabled=Boolean(t),a.textContent=t&&"host"===n?"방 생성 중...":"방 만들기"),i&&(i.disabled=Boolean(t),i.textContent=t&&"guest"===n?"연결 중...":"참가"),wsb&&(wsb.disabled=Boolean(t),wsb.textContent=t&&"server"===n?"접속 중...":"서버 접속"),e?(ea.classList.add("hidden"),ta.classList.remove("hidden"),na.textContent="host"===n?"호스트 (방장)":"server"===n?"🌐 24시간 전용 서버":"게스트 (참가 중)",oa.textContent=o,sa.textContent=`${s}명`,Xs.textContent="server"===n?`🌐 서버 (${s}명)`:`멀티 #${o} (${s}명)`,Xs.classList.remove("hidden")):(ea.classList.remove("hidden"),ta.classList.add("hidden"),Xs.classList.add("hidden")),_refreshAuthUI()
   }
 });
 function za(){
@@ -1987,8 +2054,10 @@ function za(){
 })),document.getElementById("btn-join").addEventListener("click",(()=>{
   aa.classList.add("hidden"),Ia.setNickname(Qs.value),Ia.joinRoom(Zs.value,$a)
 })),document.getElementById("btn-connect-ws")?.addEventListener("click",(()=>{
-  const inp=document.getElementById("mp-ws-url");
-  aa.classList.add("hidden"),Ia.setNickname(Qs.value),Ia.connectServer(inp?.value||"",$a)
+  const inp=document.getElementById("mp-ws-url"),url=(inp?.value||"").trim();
+  if(url)try{localStorage.setItem(_WS_URL_KEY,url)}catch{}
+  const au=document.getElementById("auth-server-url");au&&url&&(au.value=url);
+  aa.classList.add("hidden"),Ia.setNickname(_auth?.username||Qs.value),Ia.connectServer(url,$a,_auth?.mode==="server"?_auth.token:null)
 })),document.getElementById("btn-copy-link").addEventListener("click",(async()=>{
   if(!Ia.roomCode)return;const e=`${window.location.origin}${window.location.pathname}?room=${Ia.roomCode}`;try{
     await navigator.clipboard.writeText(e),ma("초대 링크를 복사했습니다!")
@@ -2002,10 +2071,247 @@ function za(){
     ma(`방 코드: ${Ia.roomCode}`)
   }
 })),document.getElementById("btn-disconnect").addEventListener("click",(()=>{
-  Ia.disconnect(),ma("멀티플레이 연결 종료")
+  Ia.isServer&&_auth?.mode==="server"&&_auth.token&&Ia.sendPlayerSave(_getMyPlayerSaveData()),Ia.disconnect(),_refreshAuthUI(),ma("멀티플레이 연결 종료")
 })),document.getElementById("btn-play").addEventListener("click",(()=>{
-  M(),Ha(),Go(),Qo(),ns(),ms(),xa(),Ma(),La(),de()
+  M(),Ha(),Go(),Qo(),ns(),ms(),xa(),Ma(),La(),_closeAuthModal(),_closeAdminModal(),de()
 }));
+function _wsToHttp(u){
+  const s=(u||"").trim().replace(/\/+$/,"");
+  if(/^wss:\/\//i.test(s))return"https://"+s.slice(6);
+  if(/^ws:\/\//i.test(s))return"http://"+s.slice(5);
+  return/^https?:\/\//i.test(s)?s:""
+}
+async function _hashLocalPw(pw,salt){
+  const raw=`${salt}:${pw}`;
+  if(window.crypto?.subtle){
+    const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+    return Array.from(new Uint8Array(buf)).map((b=>b.toString(16).padStart(2,"0"))).join("")
+  }
+  let h=2166136261;
+  for(let i=0;i<raw.length;i++)h=Math.imul(h^raw.charCodeAt(i),16777619);
+  return(h>>>0).toString(16)
+}
+function _saveAuth(a){
+  _auth=a;
+  try{a?localStorage.setItem(_AUTH_KEY,JSON.stringify(a)):localStorage.removeItem(_AUTH_KEY)}catch{}
+}
+function _getMyPlayerSaveData(){
+  return{
+    inventory:on,offhand:_offhand,armorSlots:_armorSlots,armorEnch:en.armorEnch||0,pos:[Number(en.pos.x.toFixed(2)),Number(en.pos.y.toFixed(2)),Number(en.pos.z.toFixed(2))],bedSpawn:Lt,hp:en.hp,hunger:en.hunger,xp:en.xp,level:en.level,xpNext:en.xpNext,waypoints:kt,advancements:Array.from(_advUnlocked),dimension:_dimension
+  }
+}
+function _applyServerPlayerData(d){
+  if(!d||"object"!=typeof d)return;
+  if(Array.isArray(d.inventory)){
+    on.fill(null);
+    for(let i=0;i<Math.min(tn,d.inventory.length);i++){
+      const itm=d.inventory[i];
+      itm&&m[itm.id]&&itm.count>0&&(on[i]={...itm})
+    }
+  }
+  _offhand=d.offhand&&m[d.offhand.id]?{...d.offhand}:null;
+  if(d.armorSlots)_armorSlots=_normalizeArmor(d.armorSlots),en.armor=_armorSlots.chest;
+  "number"==typeof d.armorEnch&&(en.armorEnch=d.armorEnch);
+  "number"==typeof d.hp&&(en.hp=Math.max(1,Math.min(en.maxHp,d.hp)));
+  "number"==typeof d.hunger&&(en.hunger=Math.max(0,Math.min(en.maxHunger,d.hunger)));
+  "number"==typeof d.xp&&(en.xp=d.xp);
+  "number"==typeof d.level&&(en.level=d.level,en.xpNext=20+12*en.level);
+  Array.isArray(d.bedSpawn)&&(Lt=d.bedSpawn);
+  Array.isArray(d.waypoints)&&(kt=d.waypoints.slice(0,8));
+  Array.isArray(d.advancements)&&(_advUnlocked=new Set(d.advancements),_renderAdvPanel());
+  if(Array.isArray(d.pos)&&d.pos.length>=3){
+    en.pos.set(d.pos[0],Math.max(2,Math.min(_MAX_Y-2,d.pos[1])),d.pos[2]),en.vel.set(0,0,0),en.fallStartY=en.pos.y
+  }
+  so(),no()
+}
+function _showAnnouncement(text,from="관리자"){
+  const box=document.getElementById("server-announce"),fr=document.getElementById("announce-from"),tx=document.getElementById("announce-text");
+  if(!box||!text)return;
+  fr&&(fr.textContent=`👑 서버 공지 (${from})`),tx&&(tx.textContent=text),box.classList.remove("hidden"),w("advancement"),ha({system:!0,text:`📢 [공지 - ${from}] ${text}`}),clearTimeout(_announceTimer),_announceTimer=setTimeout((()=>box.classList.add("hidden")),5500)
+}
+function _refreshAuthUI(){
+  const nm=document.getElementById("menu-account-name"),rl=document.getElementById("menu-account-role"),bo=document.getElementById("btn-open-auth"),bl=document.getElementById("btn-logout"),mps=document.getElementById("mp-auth-status");
+  if(_auth?.username){
+    const tag="server"===_auth.mode?" (24시간 서버)":" (로컬)";
+    nm&&(nm.textContent=`👤 ${_auth.username}${tag}`),rl&&rl.classList.toggle("hidden","admin"!==_auth.role),bo&&(bo.textContent="계정 변경"),bl&&bl.classList.remove("hidden"),Ia.setNickname(_auth.username),Qs&&(Qs.value=_auth.username);
+    mps&&(mps.textContent="server"===_auth.mode?`서버 계정: ${_auth.username}${"admin"===_auth.role?" 👑":""}`:`로컬 프로필: ${_auth.username} (24시간 서버 권한은 서버 로그인 필요)`)
+  }else{
+    nm&&(nm.textContent="👤 게스트 (로그인 안 함)"),rl&&rl.classList.add("hidden"),bo&&(bo.textContent="🔑 로그인 / 회원가입"),bl&&bl.classList.add("hidden"),mps&&(mps.textContent="계정: 게스트")
+  }
+  const isAdm=Ia.isServer?"admin"===Ia.serverRole:Boolean("admin"===_auth?.role||Ia.isHost);
+  document.getElementById("admin-badge")?.classList.toggle("hidden",!(Ia.isServer?"admin"===Ia.serverRole:"admin"===_auth?.role));
+  document.getElementById("btn-admin-panel")?.classList.toggle("hidden",!isAdm);
+  document.getElementById("btn-pause-admin")?.classList.toggle("hidden",!isAdm);
+  const lockedByServer=Ia.isServer&&!Ia.isAdmin;
+  const pc=document.getElementById("pause-creative"),pp=document.getElementById("pause-pvp");
+  pc&&(pc.disabled=lockedByServer),pp&&(pp.disabled=lockedByServer);
+  const asi=document.getElementById("admin-status-info");
+  asi&&(asi.textContent=Ia.isServer?"🌐 24시간 서버 실시간 관리자 모드 — 시간·PvP·공지·접속자 추방/차단이 서버 전체에 적용됩니다.":"🏠 로컬 / 호스트 관리자 모드 — 현재 월드의 시간·PvP·크리에이티브·공지를 즉시 제어할 수 있습니다.")
+}
+function _setAuthMode(mode){
+  _authMode="local"===mode?"local":"server";
+  document.querySelectorAll("#auth-mode-tabs .tab-btn").forEach((b=>b.classList.toggle("active",b.dataset.authMode===_authMode)));
+  document.getElementById("auth-server-field")?.classList.toggle("hidden","server"!==_authMode);
+  document.getElementById("auth-secret-field")?.classList.toggle("hidden","server"!==_authMode);
+  const hint=document.getElementById("auth-mode-hint");
+  hint&&(hint.innerHTML="server"===_authMode?"24시간 서버 계정으로 로그인하면 서버에 인벤토리·위치가 자동 저장되고, <code>ADMIN_USERS</code>(기본 <code>stickmongus</code>) 계정은 접속 시 👑 관리자 권한을 자동으로 받습니다.":"로컬 프로필은 브라우저에 암호화(SHA-256) 저장되며 솔로/P2P 닉네임과 로컬 관리자 패널을 바로 사용할 수 있습니다.");
+  document.getElementById("auth-error")?.classList.add("hidden")
+}
+function _openAuthModal(preferMode=null){
+  ce(),_hideModals(),Vs.classList.add("hidden"),preferMode&&_setAuthMode(preferMode);
+  const wsInp=document.getElementById("auth-server-url"),mpWs=document.getElementById("mp-ws-url");
+  if(wsInp&&!wsInp.value){
+    let saved="";try{saved=localStorage.getItem(_WS_URL_KEY)||""}catch{}
+    wsInp.value=(mpWs?.value||_auth?.serverUrl||saved||"").trim()
+  }
+  const uInp=document.getElementById("auth-username"),pInp=document.getElementById("auth-password");
+  uInp&&!uInp.value&&_auth?.username&&(uInp.value=_auth.username),pInp&&(pInp.value=""),document.getElementById("auth-error")?.classList.add("hidden"),document.getElementById("auth-modal")?.classList.remove("hidden"),uInp?.focus()
+}
+function _closeAuthModal(){
+  const mEl=document.getElementById("auth-modal"),was=mEl&&!mEl.classList.contains("hidden");
+  mEl?.classList.add("hidden"),was&&!Z&&!en.dead&&de()
+}
+async function _doAuth(isRegister){
+  const errEl=document.getElementById("auth-error"),showErr=msg=>{errEl&&(errEl.textContent=msg,errEl.classList.remove("hidden"))};
+  errEl?.classList.add("hidden");
+  const username=(document.getElementById("auth-username")?.value||"").trim(),password=document.getElementById("auth-password")?.value||"",adminSecret=(document.getElementById("auth-admin-secret")?.value||"").trim();
+  if(!/^[a-zA-Z0-9가-힣_-]{2,16}$/.test(username))return showErr("아이디는 2~16자의 영문, 숫자, 한글, _, - 만 사용할 수 있습니다.");
+  if(password.length<4)return showErr("비밀번호는 4자 이상 입력해 주세요.");
+  if("local"===_authMode){
+    let users={};try{users=JSON.parse(localStorage.getItem(_LOCAL_USERS_KEY)||"{}")}catch{}
+    const key=username.toLowerCase();
+    if(isRegister){
+      if(users[key])return showErr("이미 존재하는 로컬 아이디입니다. 로그인을 눌러주세요.");
+      const salt=Math.random().toString(36).slice(2)+Date.now().toString(36),hash=await _hashLocalPw(password,salt);
+      users[key]={username,salt,hash,role:"stickmongus"===key?"admin":"player",createdAt:Date.now()};
+      try{localStorage.setItem(_LOCAL_USERS_KEY,JSON.stringify(users))}catch{}
+    }else{
+      const u=users[key];
+      if(!u)return showErr("등록되지 않은 로컬 아이디입니다. 먼저 회원가입을 해주세요.");
+      const hash=await _hashLocalPw(password,u.salt);
+      if(hash!==u.hash)return showErr("비밀번호가 올바르지 않습니다.")
+    }
+    const u=users[key];
+    _saveAuth({mode:"local",username:u.username,role:u.role||"player",token:null,serverUrl:null}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===u.role?"👑 관리자 로컬 프로필":"👤 로컬 프로필"}(${u.username}) 로그인 완료!`);
+    return
+  }
+  const wsUrl=(document.getElementById("auth-server-url")?.value||"").trim(),httpBase=_wsToHttp(wsUrl);
+  if(!httpBase)return showErr("ws:// 또는 wss:// 형식의 24시간 서버 주소를 입력해 주세요.");
+  try{localStorage.setItem(_WS_URL_KEY,wsUrl)}catch{}
+  const mpWs=document.getElementById("mp-ws-url");mpWs&&(mpWs.value=wsUrl);
+  const bLogin=document.getElementById("btn-auth-login"),bReg=document.getElementById("btn-auth-register");
+  bLogin&&(bLogin.disabled=!0),bReg&&(bReg.disabled=!0);
+  try{
+    const res=await fetch(`${httpBase}${isRegister?"/api/register":"/api/login"}`,{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password,adminSecret:adminSecret||void 0})
+    });
+    const data=await res.json().catch((()=>({ok:!1,error:"서버 응답을 해석할 수 없습니다."})));
+    if(!res.ok||!data.ok)return showErr(data.error||`인증 실패 (HTTP ${res.status})`);
+    _saveAuth({mode:"server",username:data.user.username,role:data.user.role||"player",token:data.token,serverUrl:wsUrl}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===data.user.role?"👑 관리자 계정":"🌐 24시간 서버 계정"}(${data.user.username}) 로그인 완료!`),Ia.isServer&&Ia.connectServer(wsUrl,$a,data.token)
+  }catch(err){
+    showErr(`서버에 연결할 수 없습니다. 주소와 서버 실행 상태를 확인해 주세요. (${err?.message||"네트워크 오류"})`)
+  }finally{
+    bLogin&&(bLogin.disabled=!1),bReg&&(bReg.disabled=!1)
+  }
+}
+async function _doLogout(){
+  if(_auth?.mode==="server"&&_auth.token&&_auth.serverUrl){
+    const httpBase=_wsToHttp(_auth.serverUrl);
+    if(httpBase)try{fetch(`${httpBase}/api/logout`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:_auth.token})})}catch{}
+  }
+  _saveAuth(null),_refreshAuthUI(),ma("로그아웃되었습니다.")
+}
+function _renderAdminPlayers(){
+  const list=document.getElementById("admin-players-list");
+  if(!list)return;
+  const roster=Ia.isServer&&Ia.onlineRoster.length?Ia.onlineRoster:[{id:Ia.localId||"local",name:Ia.nickname,role:Ia.isServer?Ia.serverRole:_auth?.role||"admin"},...Array.from(Ia.remotePlayers.values()).map((p=>({id:p.id,name:p.name,role:p.role||"player"})))];
+  list.innerHTML="";
+  for(const p of roster){
+    const isMe=p.id===(Ia.peer?.id||Ia.localId||"local")||p.name.toLowerCase()===Ia.nickname.toLowerCase();
+    const row=document.createElement("div");
+    row.className="admin-player-row";
+    const nm=document.createElement("span");
+    nm.className="admin-player-name",nm.textContent=`${"admin"===p.role?"👑":"👤"} ${p.name}${isMe?" (나)":""}`;
+    const acts=document.createElement("div");
+    acts.className="admin-player-actions";
+    if(Ia.isServer&&!isMe){
+      const bKick=document.createElement("button");
+      bKick.type="button",bKick.textContent="추방",bKick.addEventListener("click",(()=>{Ia.sendAdminCmd("kick",{target:p.name})}));
+      const bBan=document.createElement("button");
+      bBan.type="button",bBan.className="danger",bBan.textContent="차단",bBan.addEventListener("click",(()=>{Ia.sendAdminCmd("ban",{target:p.name})}));
+      const bOp=document.createElement("button");
+      bOp.type="button",bOp.textContent="admin"===p.role?"권한해제":"OP부여",bOp.addEventListener("click",(()=>{Ia.sendAdminCmd("admin"===p.role?"deop":"op",{target:p.name})}));
+      acts.append(bOp,bKick,bBan)
+    }
+    row.append(nm,acts),list.appendChild(row)
+  }
+}
+function _openAdminModal(){
+  ce(),_hideModals(),Vs.classList.add("hidden"),_refreshAuthUI(),Ia.isServer&&Ia.sendAdminCmd("players"),_renderAdminPlayers(),document.getElementById("admin-modal")?.classList.remove("hidden")
+}
+function _closeAdminModal(){
+  const mEl=document.getElementById("admin-modal"),was=mEl&&!mEl.classList.contains("hidden");
+  mEl?.classList.add("hidden"),was&&!Z&&!en.dead&&de()
+}
+function _initAuthSystem(){
+  try{
+    const raw=localStorage.getItem(_AUTH_KEY);
+    if(raw){const parsed=JSON.parse(raw);parsed?.username&&(_auth=parsed)}
+    const savedWs=localStorage.getItem(_WS_URL_KEY)||_auth?.serverUrl||"";
+    if(savedWs){
+      const mpWs=document.getElementById("mp-ws-url"),auWs=document.getElementById("auth-server-url");
+      mpWs&&!mpWs.value&&(mpWs.value=savedWs),auWs&&!auWs.value&&(auWs.value=savedWs)
+    }
+  }catch{}
+  _setAuthMode(_auth?.mode||"server"),_refreshAuthUI();
+  if(_auth?.mode==="server"&&_auth.token&&_auth.serverUrl){
+    const httpBase=_wsToHttp(_auth.serverUrl);
+    httpBase&&fetch(`${httpBase}/api/me`,{headers:{Authorization:`Bearer ${_auth.token}`}}).then((r=>r.json())).then((d=>{
+      if(d?.ok&&d.user){_auth.username=d.user.username,_auth.role=d.user.role||"player",_saveAuth(_auth),_refreshAuthUI()}
+    })).catch((()=>{}))
+  }
+  document.getElementById("btn-open-auth")?.addEventListener("click",(()=>_openAuthModal()));
+  document.getElementById("btn-mp-open-auth")?.addEventListener("click",(()=>_openAuthModal("server")));
+  document.getElementById("btn-logout")?.addEventListener("click",(()=>_doLogout()));
+  document.getElementById("btn-auth-close")?.addEventListener("click",_closeAuthModal);
+  document.getElementById("btn-auth-login")?.addEventListener("click",(()=>_doAuth(!1)));
+  document.getElementById("btn-auth-register")?.addEventListener("click",(()=>_doAuth(!0)));
+  document.querySelectorAll("#auth-mode-tabs .tab-btn").forEach((b=>{
+    b.addEventListener("click",(()=>_setAuthMode(b.dataset.authMode)))
+  }));
+  document.getElementById("auth-password")?.addEventListener("keydown",(e=>{"Enter"===e.key&&(e.preventDefault(),_doAuth(!1))}));
+  document.getElementById("btn-admin-panel")?.addEventListener("click",_openAdminModal);
+  document.getElementById("btn-pause-admin")?.addEventListener("click",_openAdminModal);
+  document.getElementById("btn-admin-close")?.addEventListener("click",_closeAdminModal);
+  document.getElementById("btn-adm-day")?.addEventListener("click",(()=>{
+    Ia.isServer?Ia.sendAdminCmd("time",{mode:"day"}):(Is=.12,Ia.sendTimeSync(Is,zs,performance.now(),!0),ma("☀️ 시간을 낮으로 변경했습니다."))
+  }));
+  document.getElementById("btn-adm-night")?.addEventListener("click",(()=>{
+    Ia.isServer?Ia.sendAdminCmd("time",{mode:"night"}):(Is=.62,Ia.sendTimeSync(Is,zs,performance.now(),!0),ma("🌙 시간을 밤으로 변경했습니다."))
+  }));
+  document.getElementById("btn-adm-pvp")?.addEventListener("click",(()=>{
+    const next=!Ia.pvpEnabled;
+    if(Ia.isServer)Ia.sendAdminCmd("pvp",{enabled:next});
+    else{Ia.setPvpEnabled(next,!0);const chk=document.getElementById("pause-pvp");chk&&(chk.checked=next),ma(next?"⚔️ PvP 활성화":"🕊️ PvP 비활성화")}
+  }));
+  document.getElementById("btn-adm-creative")?.addEventListener("click",(()=>{Ba(!vt)}));
+  document.getElementById("btn-adm-save")?.addEventListener("click",(()=>{
+    Ia.isServer?Ia.sendAdminCmd("save"):Sa(!1)
+  }));
+  document.getElementById("btn-adm-refresh")?.addEventListener("click",(()=>{
+    Ia.isServer&&Ia.sendAdminCmd("players"),_renderAdminPlayers()
+  }));
+  document.getElementById("btn-admin-announce")?.addEventListener("click",(()=>{
+    const inp=document.getElementById("admin-announce-input"),txt=(inp?.value||"").trim();
+    if(!txt)return;
+    Ia.isServer?Ia.sendAdminCmd("announce",{text:txt}):_showAnnouncement(txt,Ia.nickname),inp&&(inp.value="")
+  }));
+  document.getElementById("btn-admin-unban")?.addEventListener("click",(()=>{
+    const inp=document.getElementById("admin-unban-input"),target=(inp?.value||"").trim();
+    if(!target)return;
+    Ia.isServer?(Ia.sendAdminCmd("unban",{target}),inp&&(inp.value="")):ma("차단 해제는 24시간 서버 접속 중에 사용할 수 있습니다.")
+  }))
+}
 const Ca=document.getElementById("btn-sound");
 function _refreshAmbient(){
   if(wt){
@@ -2099,10 +2405,10 @@ Y.addEventListener("pointerdown",(e=>{
     "Escape"!==e.code&&(_keybinds[_listeningBind]=e.code,W()),_listeningBind=null,_renderKeybinds();
     return
   }
-  if(Z)return void("Escape"!==e.code||Js.classList.contains("hidden")||Ha());if(la)return void("Escape"===e.code&&(La(),_?de():Vs.classList.remove("hidden")));const t=document.activeElement?.tagName;if("INPUT"===t||"TEXTAREA"===t)"Escape"===e.code&&wa()&&(Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),_closeBrew());else if(re()&&!wa()&&(e.ctrlKey||e.metaKey||e.altKey||Fa.has(e.code))&&e.preventDefault(),!_matchKey(e.code,"inv")||Js.classList.contains("hidden")){
+  if(Z)return void("Escape"===e.code&&(document.getElementById("auth-modal")&&!document.getElementById("auth-modal").classList.contains("hidden")?_closeAuthModal():Js.classList.contains("hidden")||Ha()));if(la)return void("Escape"===e.code&&(La(),_?de():Vs.classList.remove("hidden")));const t=document.activeElement?.tagName;if("INPUT"===t||"TEXTAREA"===t)"Escape"===e.code&&wa()&&(Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),_closeBrew(),_closeAuthModal(),_closeAdminModal());else if(re()&&!wa()&&(e.ctrlKey||e.metaKey||e.altKey||Fa.has(e.code))&&e.preventDefault(),!_matchKey(e.code,"inv")||Js.classList.contains("hidden")){
     if(_matchKey(e.code,"inv")&&!en.dead){
       if(e.preventDefault(),!No.classList.contains("hidden"))return Qo(),void de();if(!qo.classList.contains("hidden"))return ns(),void de();if(ds&&!ds.classList.contains("hidden"))return ms(),void de();if(document.getElementById("brew-modal")&&!document.getElementById("brew-modal").classList.contains("hidden"))return _closeBrew(),void de();if(document.getElementById("enchant-modal")&&!document.getElementById("enchant-modal").classList.contains("hidden"))return xa(),void de();if(document.getElementById("sign-modal")&&!document.getElementById("sign-modal").classList.contains("hidden"))return Ma(),void de();return void(ho.classList.contains("hidden")?jo(vt?"creative":"inv"):(Go(),de()))
-    }if(wa())"Escape"===e.code&&(Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),_closeBrew());else{
+    }if(wa())"Escape"===e.code&&(Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),_closeBrew(),_closeAuthModal(),_closeAdminModal());else{
       if("F3"===e.code){
         e.preventDefault(),_debugOn=!_debugOn;const t=document.getElementById("debug-overlay");return t&&t.classList.toggle("hidden",!_debugOn),void ma(_debugOn?"📊 디버그 정보(F3) 켜짐":"📊 디버그 정보(F3) 꺼짐")
       }if("Escape"===e.code&&!ee&&!_)return e.preventDefault(),void Vs.classList.toggle("hidden");if(re()){
@@ -2676,7 +2982,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.0 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.1 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){
@@ -2695,11 +3001,14 @@ function _renderKeybinds(){
   rst.type="button",rst.className="kb-btn",rst.style.gridColumn="1 / -1",rst.textContent="기본 키 초기화",rst.addEventListener("click",(()=>{_keybinds={..._DEFAULT_KEYS},_listeningBind=null,W(),_renderKeybinds(),ma("⌨️ 키 설정을 기본값으로 초기화했습니다.")})),p.appendChild(rst)
 }
 !function(){
-  O.fov=F,Zn(j),Q(D),to(),co(),R.ready((()=>co())),_applyTouchScale(),_renderKeybinds(),_renderAdvPanel(),vn.value=String(Math.floor(1e4+899999*Math.random()));
+  O.fov=F,Zn(j),Q(D),to(),co(),R.ready((()=>co())),_applyTouchScale(),_renderKeybinds(),_renderAdvPanel(),_initAuthSystem(),vn.value=String(Math.floor(1e4+899999*Math.random()));
   const _al=document.getElementById("pause-autolod");
   _al&&(_al.checked=_autoLod,_al.addEventListener("change",(e=>{_autoLod=Boolean(e.target.checked),W()})));
   const _pv=document.getElementById("pause-pvp");
-  _pv&&(_pv.checked=Ia.pvpEnabled,_pv.addEventListener("change",(e=>{Ia.setPvpEnabled(Boolean(e.target.checked),!0)})));
+  _pv&&(_pv.checked=Ia.pvpEnabled,_pv.addEventListener("change",(e=>{
+    if(Ia.isServer&&!Ia.isAdmin)return e.target.checked=Ia.pvpEnabled,void ma("⛔ 관리자만 PvP를 변경할 수 있습니다.");
+    Ia.isServer?Ia.sendAdminCmd("pvp",{enabled:Boolean(e.target.checked)}):Ia.setPvpEnabled(Boolean(e.target.checked),!0)
+  })));
   const _ts=document.getElementById("pause-touch-scale");
   _ts&&_ts.addEventListener("input",(e=>{_touchScale=Number(e.target.value),_applyTouchScale(),W()}));
   document.getElementById("btn-toggle-keybinds")?.addEventListener("click",(()=>{
@@ -2719,7 +3028,10 @@ function _renderKeybinds(){
   const o=new URLSearchParams(window.location.search).get("room");
   o&&(Zs.value=o,za());
   const s=document.getElementById("pause-creative");
-  s&&s.addEventListener("change",(e=>Ba(e.target.checked)));
+  s&&s.addEventListener("change",(e=>{
+    if(Ia.isServer&&!Ia.isAdmin)return e.target.checked=vt,void ma("⛔ 24시간 서버에서는 관리자만 크리에이티브 모드를 켤 수 있습니다.");
+    Ba(e.target.checked)
+  }));
   const a=document.getElementById("pause-ambient");
   a&&a.addEventListener("change",(e=>{
     Mt=Boolean(e.target.checked),_refreshAmbient()
@@ -2740,6 +3052,9 @@ function _renderKeybinds(){
   }))),setInterval(Zt,5e3),setInterval((()=>{
     Z||Ia.isGuest||Sa(!0)
   }),3e4),document.addEventListener("visibilitychange",(()=>{
-    "hidden"!==document.visibilityState||Z||Ia.isGuest||Sa(!0)
+    if("hidden"===document.visibilityState&&!Z){
+      Ia.isServer&&_auth?.mode==="server"&&_auth.token&&Ia.sendPlayerSave(_getMyPlayerSaveData());
+      Ia.isGuest||Sa(!0)
+    }
   })),mi()
 }();
