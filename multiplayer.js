@@ -127,7 +127,7 @@ export function createPlayerAvatar(e,t){
   }connectServer(wsUrl,onErr,token=null){
     const url=(wsUrl||"").trim();
     if(!/^wss?:\/\//i.test(url))return void onErr?.("ws:// 또는 wss:// 형식의 24시간 서버 주소를 입력해 주세요.");
-    this.disconnect(),this.role="server",this.connected=!1,this.authToken=token||null,this.serverRole="player",this.onlineRoster=[],this.roomCode=url.replace(/^wss?:\/\//i,"").slice(0,22),this.localId=`ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`;
+    this.disconnect(),this.role="server",this.connected=!1,this.authToken=token||null,this.serverRole="player",this.onlineRoster=[],this.roomCode=url.includes("voxel-survival-server")?"공식 24시간 서버":url.replace(/^wss?:\/\//i,"").slice(0,22),this.localId=`ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`;
     this.onStatusChange?.({connected:!1,connecting:!0,role:"server",roomCode:this.roomCode,count:1});
     try{
       const ws=new WebSocket(url);

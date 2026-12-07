@@ -1336,6 +1336,38 @@ body:not(.is-mobile) .mobile-only { display: none !important; }
   box-shadow: 0 2px 0 #0c4a6e;
 }
 
+.btn-game-official {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: linear-gradient(135deg, #4f46e5 0%, #0284c7 60%, #059669 100%);
+  border: 1px solid #7dd3fc;
+  box-shadow: 0 4px 0 #1e1b4b, 0 8px 20px rgba(79, 70, 229, 0.42);
+  color: #ffffff;
+  font-size: 14.5px !important;
+  font-weight: 800 !important;
+  padding: 11px 14px !important;
+}
+.btn-game-official:hover:not(:disabled) {
+  filter: brightness(1.09);
+  transform: translateY(-1px);
+}
+.btn-game-official:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #1e1b4b;
+}
+.official-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ecfeff;
+  white-space: nowrap;
+}
+
 .menu-footer {
   position: fixed;
   left: 14px;
