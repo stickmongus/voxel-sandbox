@@ -136,30 +136,54 @@ function loadAll() {
         playerData: null
       };
       usersDirty = true;
-      console.log(`[Server] Seeded primary admin account: ${primaryAdmin}`);
+      console.log("[Server] Seeded primary admin account.");
     }
   }
 }
 
 let dirty = false;
 let usersDirty = false;
+function writeFileAtomic(targetPath, data) {
+  const tmpPath = `${targetPath}.tmp`;
+  fs.writeFileSync(tmpPath, data);
+  fs.renameSync(tmpPath, targetPath);
+}
+
 function saveAll(force = false) {
   if (dirty || force) {
     dirty = false;
     try {
-      fs.writeFileSync(DATA_FILE, JSON.stringify(world));
+      writeFileAtomic(DATA_FILE, JSON.stringify(world));
     } catch (err) {
       console.error("[Server] Failed to save world:", err.message);
     }
   }
   if (usersDirty || force) {
     usersDirty = false;
+    const now = Date.now();
+    for (const [tok, sess] of Object.entries(userStore.sessions)) {
+      if (!sess || sess.expiresAt < now) delete userStore.sessions[tok];
+    }
     try {
-      fs.writeFileSync(USERS_FILE, JSON.stringify(userStore));
+      writeFileAtomic(USERS_FILE, JSON.stringify(userStore));
     } catch (err) {
       console.error("[Server] Failed to save users:", err.message);
     }
   }
+}
+
+const authRateMap = new Map();
+function checkAuthRateLimit(req) {
+  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
+  const now = Date.now();
+  let rec = authRateMap.get(ip);
+  if (!rec || now - rec.start > 60000) {
+    rec = { start: now, count: 0 };
+    authRateMap.set(ip, rec);
+  }
+  rec.count++;
+  if (authRateMap.size > 2000) authRateMap.clear();
+  return rec.count <= 20;
 }
 
 loadAll();
@@ -193,6 +217,7 @@ function sendHttpJson(res, status, data) {
 }
 
 const server = http.createServer(async (req, res) => {
+  try {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
@@ -203,13 +228,20 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const pathname = new URL(req.url || "/", "http://localhost").pathname;
+  let pathname = "/";
+  try {
+    pathname = new URL(req.url || "/", "http://localhost").pathname;
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Bad Request\n");
+    return;
+  }
 
   if (pathname === "/health") {
     sendHttpJson(res, 200, {
       ok: true,
       server: "Voxel Survival Official Seoul 24/7 Server",
-      version: "23.4",
+      version: "23.5",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
       seed: world.seed,
@@ -221,6 +253,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && pathname === "/api/register") {
+    if (!checkAuthRateLimit(req)) return sendHttpJson(res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
     const body = await readJsonBody(req);
     if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
     const username = sanitizeUsername(body.username);
@@ -258,6 +291,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && pathname === "/api/login") {
+    if (!checkAuthRateLimit(req)) return sendHttpJson(res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
     const body = await readJsonBody(req);
     if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
     const key = String(body.username || "").trim().toLowerCase();
@@ -323,9 +357,16 @@ const server = http.createServer(async (req, res) => {
 
   res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
   res.end("Not Found\n");
+  } catch (err) {
+    console.error("[Server] HTTP error:", err?.message || err);
+    if (!res.headersSent) {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Internal Server Error\n");
+    }
+  }
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 65536 });
 const clients = new Map(); // ws -> { id, name, accountKey, role, color, pos, yaw, pitch, held }
 const lockedChests = new Map();
 
@@ -637,22 +678,38 @@ wss.on("connection", (ws) => {
       }
       case "block_add": {
         if (!existing) return;
-        const key = `${Math.round(msg.x)},${Math.round(msg.y)},${Math.round(msg.z)}`;
-        if (msg.dim === "nether") world.netherEdits[key] = msg.blockType;
-        else world.edits[key] = msg.blockType;
+        const bx = Math.round(msg.x), by = Math.round(msg.y), bz = Math.round(msg.z);
+        if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz) || by < 1 || by >= 128) return;
+        const bt = String(msg.blockType || "").trim().slice(0, 32);
+        if (!bt || bt === "bedrock") return;
+        const key = `${bx},${by},${bz}`;
+        if (msg.dim === "nether") world.netherEdits[key] = bt;
+        else world.edits[key] = bt;
         dirty = true;
         broadcast(msg, ws);
         break;
       }
       case "block_remove": {
         if (!existing) return;
-        const key = `${Math.round(msg.x)},${Math.round(msg.y)},${Math.round(msg.z)}`;
+        const bx = Math.round(msg.x), by = Math.round(msg.y), bz = Math.round(msg.z);
+        if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz) || by < 1 || by >= 128) return;
+        const key = `${bx},${by},${bz}`;
         if (msg.dim === "nether") world.netherEdits[key] = null;
         else world.edits[key] = null;
         delete world.chests[key];
         delete world.signs[key];
         dirty = true;
         broadcast(msg, ws);
+        break;
+      }
+      case "sign_sync": {
+        if (existing && typeof msg.key === "string" && msg.key.length <= 40) {
+          const text = String(msg.text || "").trim().slice(0, 48);
+          if (text) world.signs[msg.key] = text;
+          else delete world.signs[msg.key];
+          dirty = true;
+          broadcast({ type: "sign_sync", key: msg.key, text }, ws);
+        }
         break;
       }
       case "chest_sync": {
@@ -749,7 +806,9 @@ setInterval(() => {
 setInterval(() => saveAll(false), 15000);
 process.on("SIGINT", () => { saveAll(true); process.exit(0); });
 process.on("SIGTERM", () => { saveAll(true); process.exit(0); });
+process.on("uncaughtException", (err) => console.error("[Server] Uncaught exception:", err?.message || err));
+process.on("unhandledRejection", (err) => console.error("[Server] Unhandled rejection:", err?.message || err));
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival v23.1 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size})`);
+  console.log(`[Voxel Survival v23.5 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size})`);
 });

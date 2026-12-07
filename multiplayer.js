@@ -101,13 +101,15 @@ export function createPlayerAvatar(e,t){
   },o
 }export class MultiplayerManager{
   constructor({
-    scene:e,getWorldSyncData:t,applyWorldSyncData:o,onRemoteBlockAdd:s,onRemoteBlockRemove:n,onTimeSync:i,onMobsSync:r,onRemoteMobHit:a,onRemoteMobBreed:h,onRemoteChestSync:c,onRemoteTntIgnite:l,onRemoteItemDrop:d,onRemoteItemPickup:g,onRemotePlayerHit:ph,onRemoteEditsChunk:ec,onAuthResult:ar,onAdminRoster:ad,onAnnouncement:an,onKicked:kk,onChat:m,onStatusChange:p
+    scene:e,getWorldSyncData:t,applyWorldSyncData:o,onRemoteBlockAdd:s,onRemoteBlockRemove:n,onTimeSync:i,onMobsSync:r,onRemoteMobHit:a,onRemoteMobBreed:h,onRemoteChestSync:c,onRemoteSignSync:sg,onRemoteTntIgnite:l,onRemoteItemDrop:d,onRemoteItemPickup:g,onRemotePlayerHit:ph,onRemoteEditsChunk:ec,onAuthResult:ar,onAdminRoster:ad,onAnnouncement:an,onKicked:kk,onChat:m,onStatusChange:p
   }){
-    this.scene=e,this.getWorldSyncData=t,this.applyWorldSyncData=o,this.onRemoteBlockAdd=s,this.onRemoteBlockRemove=n,this.onTimeSync=i,this.onMobsSync=r,this.onRemoteMobHit=a,this.onRemoteMobBreed=h,this.onRemoteChestSync=c,this.onRemoteTntIgnite=l,this.onRemoteItemDrop=d,this.onRemoteItemPickup=g,this.onRemotePlayerHit=ph,this.onRemoteEditsChunk=ec,this.onAuthResult=ar,this.onAdminRoster=ad,this.onAnnouncement=an,this.onKicked=kk,this.onChat=m,this.onStatusChange=p,this.peer=null,this.ws=null,this.localId=null,this.role=null,this.connected=!1,this.roomCode=null,this.authToken=null,this.serverRole="player",this.onlineRoster=[],this.nickname=`Steve_${Math.floor(100+900*Math.random())}`,this.connections=new Map,this.remotePlayers=new Map,this.lockedChests=new Map,this.pvpEnabled=!1,this.localDim="overworld",this.lastSendTime=0,this.lastMobSyncTime=0,this.lastTimeSyncTime=0,this._joinTimer=null
+    this.scene=e,this.getWorldSyncData=t,this.applyWorldSyncData=o,this.onRemoteBlockAdd=s,this.onRemoteBlockRemove=n,this.onTimeSync=i,this.onMobsSync=r,this.onRemoteMobHit=a,this.onRemoteMobBreed=h,this.onRemoteChestSync=c,this.onRemoteSignSync=sg,this.onRemoteTntIgnite=l,this.onRemoteItemDrop=d,this.onRemoteItemPickup=g,this.onRemotePlayerHit=ph,this.onRemoteEditsChunk=ec,this.onAuthResult=ar,this.onAdminRoster=ad,this.onAnnouncement=an,this.onKicked=kk,this.onChat=m,this.onStatusChange=p,this.peer=null,this.ws=null,this.localId=null,this.role=null,this.connected=!1,this.roomCode=null,this.authToken=null,this.serverRole="player",this.onlineRoster=[],this.nickname=`Steve_${Math.floor(100+900*Math.random())}`,this.connections=new Map,this.remotePlayers=new Map,this.lockedChests=new Map,this.pvpEnabled=!1,this.localDim="overworld",this.lastSendTime=0,this.lastMobSyncTime=0,this.lastTimeSyncTime=0,this._joinTimer=null
   }get isConnected(){
     return Boolean(this.connected&&(this.ws&&1===this.ws.readyState||this.peer&&!this.peer.destroyed)&&this.role)
   }get isHost(){
     return this.isConnected&&"host"===this.role
+  }get isP2pGuest(){
+    return this.isConnected&&"guest"===this.role
   }get isGuest(){
     return this.isConnected&&("guest"===this.role||"server"===this.role)
   }get isServer(){
@@ -279,6 +281,8 @@ export function createPlayerAvatar(e,t){
       break;
       case"chest_sync":this.onRemoteChestSync?.(t.key,t.slots),"host"===this.role&&this._broadcast(t,e.peer);
       break;
+      case"sign_sync":this.onRemoteSignSync?.(t.key,t.text||""),"host"===this.role&&this._broadcast(t,e.peer);
+      break;
       case"tnt_ignite":this.onRemoteTntIgnite?.(t.x,t.y,t.z),"host"===this.role&&this._broadcast(t,e.peer);
       break;
       case"item_drop":this.onRemoteItemDrop?.(t.x,t.y,t.z,t.id,t.count,t.dur??null,t.maxDur??null,t.dropId||null),"host"===this.role&&this._broadcast(t,e.peer);
@@ -379,6 +383,10 @@ export function createPlayerAvatar(e,t){
   }sendChestSync(e,t){
     this.isConnected&&this._broadcast({
       type:"chest_sync",key:e,slots:t
+    })
+  }sendSignSync(e,t){
+    this.isConnected&&e&&this._broadcast({
+      type:"sign_sync",key:e,text:String(t||"").slice(0,48)
     })
   }sendTntIgnite(e,t,o){
     this.isConnected&&this._broadcast({
