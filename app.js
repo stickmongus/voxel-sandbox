@@ -1891,6 +1891,9 @@ function ka(prefill=""){
 }
 document.getElementById("btn-chat-close")?.addEventListener("click",(e=>{
   e.preventDefault(),La(),de()
+}));
+document.getElementById("btn-chat")?.addEventListener("click",(e=>{
+  e.preventDefault(),Z||en.dead||(la?(La(),de()):ka())
 }));function Ta(){
   const e=document.getElementById("btn-touch-fly");
   e&&(e.classList.toggle("hidden",!vt),e.classList.toggle("active-toggle",Boolean(vt&&gt)))
@@ -2598,8 +2601,8 @@ Y.addEventListener("pointerdown",(e=>{
     }if(wa())"Escape"===e.code&&(Go(),Qo(),ns(),Ha(),ms(),xa(),Ma(),_closeBrew(),_closeAuthModal(),_closeAdminModal());else{
       if("F3"===e.code){
         e.preventDefault(),_debugOn=!_debugOn;const t=document.getElementById("debug-overlay");return t&&t.classList.toggle("hidden",!_debugOn),void ma(_debugOn?"📊 디버그 정보(F3) 켜짐":"📊 디버그 정보(F3) 꺼짐")
-      }if("Escape"===e.code&&!ee&&!_)return e.preventDefault(),void Vs.classList.toggle("hidden");if(re()){
-        if(_matchKey(e.code,"chat"))return e.preventDefault(),void ka();if("Slash"===e.code&&!e.shiftKey)return e.preventDefault(),void ka("/");if(_matchKey(e.code,"offhand"))return e.preventDefault(),void _swapOffhand();if(_matchKey(e.code,"drop")&&on[sn]){
+      }if(!en.dead&&_matchKey(e.code,"chat"))return e.preventDefault(),void ka();if(!en.dead&&"Slash"===e.code&&!e.shiftKey)return e.preventDefault(),void ka("/");if("Escape"===e.code&&!ee&&!_)return e.preventDefault(),void Vs.classList.toggle("hidden");if(re()){
+        if(_matchKey(e.code,"offhand"))return e.preventDefault(),void _swapOffhand();if(_matchKey(e.code,"drop")&&on[sn]){
           e.preventDefault();const t=on[sn],n=t.id,o="number"==typeof t.dur?t.dur:null,s=t.maxDur||null;mn(1);const a=-Math.sin(ne),i=-Math.cos(ne);let r=en.pos.x+1.1*a,d=en.pos.y+1,c=en.pos.z+1.1*i;Ft(Math.round(r),Math.round(d),Math.round(c))&&(r=en.pos.x,c=en.pos.z);const l=_mkDropId();return J.spawn(r,d,c,n,1,fe,m,ge,o,s,{
             dropId:l,pickupDelay:1.5,vx:4.2*a,vy:2.6,vz:4.2*i
           }),Ia.sendItemDrop(r,d,c,n,1,o,s,l),void w("break")
@@ -3172,7 +3175,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.10 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.11 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){
