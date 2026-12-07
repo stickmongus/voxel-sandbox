@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
     sendHttpJson(res, 200, {
       ok: true,
       server: "Voxel Survival Official Seoul 24/7 Server",
-      version: "23.3",
+      version: "23.4",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
       seed: world.seed,
@@ -473,7 +473,7 @@ function handleAdminAction(ws, info, action, args) {
       break;
     }
     case "time": {
-      world.worldTime = args.mode === "night" ? 0.62 : 0.12;
+      world.worldTime = args.mode === "night" ? 0.70 : 0.15;
       dirty = true;
       broadcast({ type: "time_sync", worldTime: world.worldTime, dayCount: world.dayCount });
       broadcast({ type: "chat", system: true, text: `👑 관리자(${info.name})가 시간을 ${args.mode === "night" ? "밤" : "낮"}으로 변경했습니다.` });
@@ -737,7 +737,7 @@ wss.on("connection", (ws) => {
 
 setInterval(() => {
   if (clients.size === 0) return;
-  world.worldTime += 2 / 150;
+  world.worldTime += 2 / 480;
   if (world.worldTime >= 1) {
     world.worldTime -= 1;
     world.dayCount++;

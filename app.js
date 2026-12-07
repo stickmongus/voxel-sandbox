@@ -10,7 +10,7 @@ import{
 }from"./visuals.js?v=50";
 import{
   createSkySystem as $,createDropSystem as C,createMinimap as S,WorldStore as R
-}from"./world-extras.js?v=50";
+}from"./world-extras.js?v=51";
 const _MAX_Y=s,_isLightBlk=e=>"torch"===e||"lantern"===e||"glowstone"===e||"jack_o_lantern"===e||"enchant_table"===e||"nether_portal"===e||"redstone_lamp_on"===e||"beacon"===e,_isHeldLight=e=>"torch"===e||"lantern"===e||"glowstone"===e||"lava_bucket"===e||"jack_o_lantern"===e,_maxLights=()=>"ultra_low"===j?0:"low"===j?2:"medium"===j?4:6,_maxParticles=()=>"ultra_low"===j?16:"low"===j?28:"medium"===j?56:90,_atlasRate=()=>"ultra_low"===j?2:"low"===j?2.5:4.5;
 const _DEFAULT_KEYS={forward:"KeyW",back:"KeyS",left:"KeyA",right:"KeyD",jump:"Space",sneak:"ShiftLeft",inv:"KeyE",offhand:"KeyF",drop:"KeyQ",chat:"KeyT"};
 let _keybinds={..._DEFAULT_KEYS},_listeningBind=null,_autoLod=!0,_lowFpsStreak=0,_touchScale=1;
@@ -1458,6 +1458,19 @@ function gs(e){
   }e.vy=4.5,hs(e.kind)||(e.fleeTimer=3),e.hp<=0&&ks(e)
 }let Is=.15,zs=1;
 const Hs=new THREE.Color("#87ceeb"),$s=new THREE.Color("#f97316"),Cs=new THREE.Color("#0b1120"),Ss=new THREE.Color;
+const _DAY_CYCLE_SEC=480,_ATMO_STOPS=[
+  {t:0,fog:new THREE.Color("#bae6fd"),sun:new THREE.Color("#fef3c7"),ui:.64,vi:.54},
+  {t:.08,fog:new THREE.Color("#93d5fa"),sun:new THREE.Color("#fffbeb"),ui:.76,vi:.60},
+  {t:.42,fog:new THREE.Color("#93d5fa"),sun:new THREE.Color("#fffbeb"),ui:.76,vi:.60},
+  {t:.48,fog:new THREE.Color("#fdba74"),sun:new THREE.Color("#fed7aa"),ui:.56,vi:.48},
+  {t:.53,fog:new THREE.Color("#ea580c"),sun:new THREE.Color("#fb923c"),ui:.36,vi:.38},
+  {t:.58,fog:new THREE.Color("#312e81"),sun:new THREE.Color("#818cf8"),ui:.22,vi:.32},
+  {t:.63,fog:new THREE.Color("#0b1120"),sun:new THREE.Color("#94a3b8"),ui:.18,vi:.28},
+  {t:.87,fog:new THREE.Color("#0b1120"),sun:new THREE.Color("#94a3b8"),ui:.18,vi:.28},
+  {t:.92,fog:new THREE.Color("#3b1d6a"),sun:new THREE.Color("#c084fc"),ui:.24,vi:.33},
+  {t:.96,fog:new THREE.Color("#fb923c"),sun:new THREE.Color("#fdba74"),ui:.44,vi:.42},
+  {t:1,fog:new THREE.Color("#bae6fd"),sun:new THREE.Color("#fef3c7"),ui:.64,vi:.54}
+];
 function Rs(e,t,n){
   const o=Math.floor(e-en.halfW+.5),s=Math.floor(e+en.halfW+.5),a=Math.floor(t+.5),i=Math.floor(t+en.height-.01+.5),r=Math.floor(n-en.halfW+.5),d=Math.floor(n+en.halfW+.5);
   for(let e=o;e<=s;e++)for(let t=a;t<=i;t++)for(let n=r;n<=d;n++)if(Ft(e,t,n))return!0;
@@ -1940,9 +1953,9 @@ function ka(){
       if(!_needAdm())return;
       const e=(t[1]||"").toLowerCase();
       if(Ia.isServer&&("day"===e||"night"===e))return void Ia.sendAdminCmd("time",{mode:e});
-      "day"===e?(Is=.12,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
+      "day"===e?(Is=.15,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
         system:!0,text:"☀️ 시간을 낮으로 변경했습니다."
-      })):"night"===e?(Is=.62,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
+      })):"night"===e?(Is=.70,Ia.sendTimeSync(Is,zs,performance.now(),!0),ha({
         system:!0,text:"🌙 시간을 밤으로 변경했습니다."
       })):ha({
         system:!0,text:"사용법: /time day 또는 /time night"
@@ -1971,7 +1984,12 @@ const Ia=new e({
   },onRemoteBlockAdd:(e,t,n,o)=>Ot(e,t,n,o,{
     checkGravity:!0,allowReplace:!0
   }),onRemoteBlockRemove:(e,t,n)=>Vt(e,t,n),onTimeSync:(e,t)=>{
-    "number"==typeof e&&(Is=e),"number"==typeof t&&(zs=t)
+    if("number"==typeof e){
+      let diff=e-Is;
+      diff>.5&&(diff-=1),diff<-.5&&(diff+=1);
+      Is=Math.abs(diff)>.04?e:(Is+.25*diff+1)%1
+    }
+    "number"==typeof t&&(zs=t)
   },onMobsSync:function(e){
     const t=new Set;for(const n of e){
       t.add(n.id);let e=os.find((e=>e.id===n.id));const o=n.maxHp||14;if(e){
@@ -2544,17 +2562,19 @@ let ui=0;
 function mi(){
   requestAnimationFrame(mi);
   const _rawDt=Math.min(li.getDelta(),.05),_paused=!Z&&!Ia.isConnected&&!Vs.classList.contains("hidden"),e=_paused?0:_rawDt,t=function(e){
-    Z||Ia.isGuest||(Is+=e/150,Is>=1&&(Is-=1,zs++),Ia.sendTimeSync(Is,zs,performance.now(),!1));
-    const t=Is>=.55&&Is<.92;
-    if(Is<.45)Ss.copy(Hs),U.intensity=.72,V.intensity=.58;
-    else if(Is<.55){
-      const e=(Is-.45)/.1;
-      Ss.copy(Hs).lerp($s,e),U.intensity=.72-.44*e,V.intensity=.58-.24*e
-    }else if(Is<.92)Ss.copy(Cs),U.intensity=.22,V.intensity=.32;
-    else{
-      const e=(Is-.92)/.08;
-      Ss.copy(Cs).lerp(Hs,e),U.intensity=.22+.5*e,V.intensity=.32+.26*e
-    }const n=_heldKey("sneak")||ti?en.eyeHeight-.25:en.eyeHeight,s=!Z&&jt(Math.round(en.pos.x),Math.round(en.pos.y+n),Math.round(en.pos.z)),a=!Z&&"nether"===_dimension,i=!Z&&!s&&!a&&en.pos.y<22;
+    if(!Z){
+      Is+=e/_DAY_CYCLE_SEC,Is>=1&&(Is-=1,Ia.isGuest||zs++),Ia.isGuest||Ia.sendTimeSync(Is,zs,performance.now(),!1)
+    }
+    const _tm=((Is%1)+1)%1,t=_tm>=.56&&_tm<.94;
+    let a0=_ATMO_STOPS[0],a1=_ATMO_STOPS[1];
+    for(let idx=0;idx<_ATMO_STOPS.length-1;idx++){
+      if(_tm>=_ATMO_STOPS[idx].t&&_tm<=_ATMO_STOPS[idx+1].t){a0=_ATMO_STOPS[idx],a1=_ATMO_STOPS[idx+1];break}
+    }
+    const rawU=a1.t>a0.t?(_tm-a0.t)/(a1.t-a0.t):0,uT=rawU*rawU*(3-2*rawU);
+    Ss.copy(a0.fog).lerp(a1.fog,uT),U.color.copy(a0.sun).lerp(a1.sun,uT),U.intensity=a0.ui+(a1.ui-a0.ui)*uT,V.intensity=a0.vi+(a1.vi-a0.vi)*uT;
+    const _sunAng=(_tm-.02)*Math.PI*2,_sx=Math.cos(_sunAng),_sy=Math.sin(_sunAng);
+    const _lightDirX=_sy>=0?_sx:-_sx,_lightDirY=Math.max(.22,Math.abs(_sy));
+    const n=_heldKey("sneak")||ti?en.eyeHeight-.25:en.eyeHeight,s=!Z&&jt(Math.round(en.pos.x),Math.round(en.pos.y+n),Math.round(en.pos.z)),a=!Z&&"nether"===_dimension,i=!Z&&!s&&!a&&en.pos.y<22;
     if(s)K.background.set("#1e3a8a"),K.fog.color.set("#1d4ed8"),K.fog.near=4,K.fog.far=24;
     else if(a)K.background.set("#3b0a0a"),K.fog.color.set("#7f1d1d"),K.fog.near=10,K.fog.far=58,U.intensity=.42,V.intensity=.52;
     else if(i)K.background.set("#0b1120"),K.fog.color.set("#0f172a"),K.fog.near=8,K.fog.far=42;
@@ -2562,9 +2582,9 @@ function mi(){
       const e=(D+.6)*o;
       K.background.copy(Ss),K.fog.color.copy(Ss),K.fog.near=Math.max(24,.68*e),K.fog.far=1.06*e
     }const _tk=`${t?1:0}-${zs}`;
-    if(_tk!==_lastTimeKey&&(_lastTimeKey=_tk,Un.innerHTML=`<img class="time-px-icon" src="${t?be.moon:be.sun}" alt="" />${t?"밤":"낮"} (${zs}일차)`),U.castShadow&&!Z){
+    if(_tk!==_lastTimeKey&&(_lastTimeKey=_tk,Un.innerHTML=`<img class="time-px-icon" src="${t?be.moon:be.sun}" alt="" />${t?"밤":"낮"} (${zs}일차)`),!Z){
       const e=2*Math.round(en.pos.x/2),t=2*Math.round(en.pos.y/2),n=2*Math.round(en.pos.z/2);
-      U.position.set(e+26,t+48,n+20),U.target.position.set(e,t,n)
+      U.position.set(e+52*_lightDirX,t+56*_lightDirY,n+16),U.target.position.set(e,t,n)
     }return t
   }(e);
   !function(e){
@@ -3011,7 +3031,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.3 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.4 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){

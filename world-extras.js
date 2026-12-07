@@ -11,7 +11,19 @@ export function createSkySystem(t){
     uniforms:o,vertexShader:"\n        varying vec3 vWorldPos;\n        void main() {\n          vec4 wp = modelMatrix * vec4(position, 1.0);\n          vWorldPos = position;\n          gl_Position = projectionMatrix * viewMatrix * wp;\n        }\n      ",fragmentShader:"\n        uniform vec3 topColor;\n        uniform vec3 bottomColor;\n        varying vec3 vWorldPos;\n        void main() {\n          float h = clamp(normalize(vWorldPos).y * 1.45, 0.0, 1.0);\n          gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.65)), 1.0);\n        }\n      ",side:THREE.BackSide,depthWrite:!1,fog:!1
   }));
   e.add(a);
-  const n=new THREE.Color("#2563eb"),r=new THREE.Color("#bae6fd"),s=new THREE.Color("#312e81"),l=new THREE.Color("#fb923c"),i=new THREE.Color("#020617"),c=new THREE.Color("#0f172a"),d=new THREE.Mesh(new THREE.BoxGeometry(30,30,30),new THREE.MeshBasicMaterial({
+  const _dayStops=[
+    {t:0,top:new THREE.Color("#3b82f6"),bot:new THREE.Color("#bae6fd"),cld:new THREE.Color("#fff7ed"),co:.82,st:0},
+    {t:.08,top:new THREE.Color("#2563eb"),bot:new THREE.Color("#bae6fd"),cld:new THREE.Color("#ffffff"),co:.84,st:0},
+    {t:.42,top:new THREE.Color("#2563eb"),bot:new THREE.Color("#bae6fd"),cld:new THREE.Color("#ffffff"),co:.84,st:0},
+    {t:.48,top:new THREE.Color("#3b5998"),bot:new THREE.Color("#fdba74"),cld:new THREE.Color("#fed7aa"),co:.76,st:0},
+    {t:.53,top:new THREE.Color("#312e81"),bot:new THREE.Color("#f97316"),cld:new THREE.Color("#fb923c"),co:.64,st:.22},
+    {t:.58,top:new THREE.Color("#1e1b4b"),bot:new THREE.Color("#4c1d95"),cld:new THREE.Color("#64748b"),co:.44,st:.75},
+    {t:.63,top:new THREE.Color("#020617"),bot:new THREE.Color("#0f172a"),cld:new THREE.Color("#334155"),co:.30,st:1},
+    {t:.87,top:new THREE.Color("#020617"),bot:new THREE.Color("#0f172a"),cld:new THREE.Color("#334155"),co:.30,st:1},
+    {t:.92,top:new THREE.Color("#1e1b4b"),bot:new THREE.Color("#6d28d9"),cld:new THREE.Color("#94a3b8"),co:.46,st:.62},
+    {t:.96,top:new THREE.Color("#3730a3"),bot:new THREE.Color("#fb923c"),cld:new THREE.Color("#fdba74"),co:.68,st:.15},
+    {t:1,top:new THREE.Color("#3b82f6"),bot:new THREE.Color("#bae6fd"),cld:new THREE.Color("#fff7ed"),co:.82,st:0}
+  ],d=new THREE.Mesh(new THREE.BoxGeometry(30,30,30),new THREE.MeshBasicMaterial({
     color:"#fef08a",fog:!1
   })),f=new THREE.Mesh(new THREE.BoxGeometry(22,22,22),new THREE.MeshBasicMaterial({
     color:"#e2e8f0",fog:!1
@@ -59,18 +71,19 @@ export function createSkySystem(t){
         return
       }
       M.visible=_cloudsWanted;
-      const P=(a-.05)*Math.PI*2,k=560;
+      const _tm=((a%1)+1)%1,P=(_tm-.02)*Math.PI*2,k=560;
       d.position.set(Math.cos(P)*k,Math.sin(P)*k,-28),f.position.set(-Math.cos(P)*k,-Math.sin(P)*k,28);
-      const A=a>=.52&&a<=.94?Math.min(1,Math.min((a-.52)/.08,(.94-a)/.08)):0;
-      if(a<.45)o.topColor.value.copy(n),o.bottomColor.value.copy(r);
-      else if(a<.55){
-        const t=(a-.45)/.1;
-        o.topColor.value.copy(n).lerp(s,t),o.bottomColor.value.copy(r).lerp(l,t)
-      }else if(a<.92)o.topColor.value.copy(i),o.bottomColor.value.copy(c);
-      else{
-        const t=(a-.92)/.08;
-        o.topColor.value.copy(i).lerp(n,t),o.bottomColor.value.copy(c).lerp(r,t)
-      }m.opacity=.92*A,u.color.set(A>.5?"#475569":"#ffffff"),u.opacity=A>.5?.32:.82,C-=t,C<=0&&(S=!S,C=S?45+35*Math.random():120+80*Math.random());
+      let s0=_dayStops[0],s1=_dayStops[1];
+      for(let idx=0;idx<_dayStops.length-1;idx++){
+        if(_tm>=_dayStops[idx].t&&_tm<=_dayStops[idx+1].t){s0=_dayStops[idx],s1=_dayStops[idx+1];break}
+      }
+      const rawU=s1.t>s0.t?(_tm-s0.t)/(s1.t-s0.t):0,uT=rawU*rawU*(3-2*rawU);
+      o.topColor.value.copy(s0.top).lerp(s1.top,uT);
+      o.bottomColor.value.copy(s0.bot).lerp(s1.bot,uT);
+      u.color.copy(s0.cld).lerp(s1.cld,uT);
+      u.opacity=s0.co+(s1.co-s0.co)*uT;
+      m.opacity=.92*(s0.st+(s1.st-s0.st)*uT);
+      C-=t,C<=0&&(S=!S,C=S?45+35*Math.random():120+80*Math.random());
       const I="snow"===w||"taiga"===w;
       if(z+=((S&&!("desert"===w)?1:0)-z)*Math.min(1,.8*t),z>.04){
         o.topColor.value.lerp(R,.45*z),o.bottomColor.value.lerp(H,.45*z),x.visible=!0,x.position.set(h,y-4,p),b.color.set(I?"#f8fafc":"#93c5fd"),b.size=I?.34:.22,b.opacity=z*(I?.85:.65);
