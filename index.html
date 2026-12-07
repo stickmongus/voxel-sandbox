@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=48" />
+  <link rel="stylesheet" href="style.css?v=50" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
@@ -111,7 +111,7 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v23.2</span>
+      <span class="menu-ver">Voxel Survival v23.3</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
@@ -500,7 +500,7 @@
             <button type="button" id="btn-mp-open-auth" class="btn-account">🔑 서버 로그인</button>
           </div>
           <div class="join-row">
-            <input id="mp-ws-url" type="text" maxlength="120" placeholder="wss://voxel-survival-server.stickmongus.workers.dev" />
+            <input id="mp-ws-url" type="text" maxlength="120" placeholder="wss://voxel.sometester.com" />
             <button id="btn-connect-ws" class="primary">서버 접속</button>
           </div>
         </div>
@@ -579,7 +579,7 @@
 
       <div id="auth-server-field" class="field">
         <label for="auth-server-url">24시간 서버 주소 (기본: 공식 서버)</label>
-        <input id="auth-server-url" type="text" maxlength="120" placeholder="wss://voxel-survival-server.stickmongus.workers.dev" />
+        <input id="auth-server-url" type="text" maxlength="120" placeholder="wss://voxel.sometester.com" />
       </div>
 
       <div class="field">
@@ -639,6 +639,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=49"></script>
+  <script type="module" src="app.js?v=50"></script>
 </body>
 </html>

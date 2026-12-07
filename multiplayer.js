@@ -127,7 +127,7 @@ export function createPlayerAvatar(e,t){
   }connectServer(wsUrl,onErr,token=null){
     const url=(wsUrl||"").trim();
     if(!/^wss?:\/\//i.test(url))return void onErr?.("ws:// 또는 wss:// 형식의 24시간 서버 주소를 입력해 주세요.");
-    this.disconnect(),this.role="server",this.connected=!1,this.authToken=token||null,this.serverRole="player",this.onlineRoster=[],this.roomCode=url.includes("voxel-survival-server")?"공식 24시간 서버":url.replace(/^wss?:\/\//i,"").slice(0,22),this.localId=`ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`;
+    this.disconnect(),this.role="server",this.connected=!1,this.authToken=token||null,this.serverRole="player",this.onlineRoster=[],this.roomCode=url.includes("voxel.sometester.com")||url.includes("voxel-survival-server")?"공식 24시간 서버":url.replace(/^wss?:\/\//i,"").slice(0,22),this.localId=`ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`;
     this.onStatusChange?.({connected:!1,connecting:!0,role:"server",roomCode:this.roomCode,count:1});
     try{
       const ws=new WebSocket(url);
@@ -403,9 +403,14 @@ export function createPlayerAvatar(e,t){
     }))
   }sendLocalPlayerState(e,t,o,s,n,sneak=!1,swing=!1,dim="overworld"){
     const myId=this.peer?.id||this.localId;
-    !this.isConnected||!myId||n-this.lastSendTime<50||(this.lastSendTime=n,this._broadcast({
-      type:"player_state",id:myId,x:Number(e.x.toFixed(2)),y:Number(e.y.toFixed(2)),z:Number(e.z.toFixed(2)),yaw:Number(t.toFixed(3)),pitch:Number(o.toFixed(3)),held:s||null,sneak:Boolean(sneak),swing:Boolean(swing),dim:dim||"overworld"
-    }))
+    if(!this.isConnected||!myId)return;
+    const x=Number(e.x.toFixed(2)),y=Number(e.y.toFixed(2)),z=Number(e.z.toFixed(2)),yw=Number(t.toFixed(3)),pt=Number(o.toFixed(3)),h=s||null,sn=Boolean(sneak),sw=Boolean(swing),dm=dim||"overworld";
+    const key=`${x}|${y}|${z}|${yw}|${pt}|${h}|${sn}|${dm}`;
+    const changed=sw||key!==this._lastStateKey,minInt=this.isServer?(changed?100:2e3):(changed?60:1500);
+    if(n-this.lastSendTime<minInt)return;
+    this.lastSendTime=n,this._lastStateKey=key,this._broadcast({
+      type:"player_state",id:myId,x,y,z,yaw:yw,pitch:pt,held:h,sneak:sn,swing:sw,dim:dm
+    })
   }updateAvatars(e){
     const t=Math.min(1,14*e);
     for(const o of this.remotePlayers.values()){

@@ -6,6 +6,18 @@ const { WebSocketServer } = require("ws");
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || __dirname;
+const PUBLIC_DIR = process.env.PUBLIC_DIR || path.join(__dirname, "..");
+const STATIC_ALLOW = new Map([
+  ["/", { file: "index.html", mime: "text/html; charset=utf-8", cache: "no-cache" }],
+  ["/index.html", { file: "index.html", mime: "text/html; charset=utf-8", cache: "no-cache" }],
+  ["/style.css", { file: "style.css", mime: "text/css; charset=utf-8", cache: "public, max-age=300" }],
+  ["/app.js", { file: "app.js", mime: "application/javascript; charset=utf-8", cache: "public, max-age=300" }],
+  ["/multiplayer.js", { file: "multiplayer.js", mime: "application/javascript; charset=utf-8", cache: "public, max-age=300" }],
+  ["/world-defs.js", { file: "world-defs.js", mime: "application/javascript; charset=utf-8", cache: "public, max-age=300" }],
+  ["/visuals.js", { file: "visuals.js", mime: "application/javascript; charset=utf-8", cache: "public, max-age=300" }],
+  ["/world-extras.js", { file: "world-extras.js", mime: "application/javascript; charset=utf-8", cache: "public, max-age=300" }],
+  ["/chunk-worker.js", { file: "chunk-worker.js", mime: "application/javascript; charset=utf-8", cache: "public, max-age=300" }]
+]);
 const DATA_FILE = path.join(DATA_DIR, "world-data.json");
 const USERS_FILE = path.join(DATA_DIR, "users-data.json");
 const DEFAULT_SEED = Number(process.env.WORLD_SEED || 1001);
@@ -191,19 +203,24 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.url === "/health") {
+  const pathname = new URL(req.url || "/", "http://localhost").pathname;
+
+  if (pathname === "/health") {
     sendHttpJson(res, 200, {
       ok: true,
-      version: "23.1",
+      server: "Voxel Survival Official Seoul 24/7 Server",
+      version: "23.3",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
       seed: world.seed,
-      day: world.dayCount
+      day: world.dayCount,
+      dayCount: world.dayCount,
+      pvpEnabled: world.pvpEnabled
     });
     return;
   }
 
-  if (req.method === "POST" && req.url === "/api/register") {
+  if (req.method === "POST" && pathname === "/api/register") {
     const body = await readJsonBody(req);
     if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
     const username = sanitizeUsername(body.username);
@@ -240,7 +257,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  if (req.method === "POST" && req.url === "/api/login") {
+  if (req.method === "POST" && pathname === "/api/login") {
     const body = await readJsonBody(req);
     if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
     const key = String(body.username || "").trim().toLowerCase();
@@ -265,7 +282,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  if (req.method === "GET" && req.url === "/api/me") {
+  if (req.method === "GET" && pathname === "/api/me") {
     const auth = String(req.headers.authorization || "");
     const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const user = getSessionUser(token);
@@ -276,7 +293,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  if (req.method === "POST" && req.url === "/api/logout") {
+  if (req.method === "POST" && pathname === "/api/logout") {
     const body = await readJsonBody(req);
     if (body?.token && userStore.sessions[body.token]) {
       delete userStore.sessions[body.token];
@@ -285,8 +302,27 @@ const server = http.createServer(async (req, res) => {
     return sendHttpJson(res, 200, { ok: true });
   }
 
-  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end("Voxel Survival v23.1 24/7 WebSocket Server (Auth + Admin) is running.\n");
+  if (req.method === "GET" || req.method === "HEAD") {
+    const entry = STATIC_ALLOW.get(pathname);
+    if (entry) {
+      const fullPath = path.join(PUBLIC_DIR, entry.file);
+      try {
+        const content = fs.readFileSync(fullPath);
+        res.writeHead(200, {
+          "Content-Type": entry.mime,
+          "Cache-Control": entry.cache,
+          "Content-Length": content.length
+        });
+        res.end(req.method === "HEAD" ? undefined : content);
+        return;
+      } catch {
+        // fall through to 404
+      }
+    }
+  }
+
+  res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end("Not Found\n");
 });
 
 const wss = new WebSocketServer({ server });
@@ -499,8 +535,17 @@ wss.on("connection", (ws) => {
           pos: savedPlayerData?.pos || [0, 42, 0],
           yaw: 0,
           pitch: 0,
-          held: null
+          held: null,
+          dim: "overworld"
         };
+        // Clean up any stale duplicate session for the same account or client id
+        for (const [otherWs, other] of Array.from(clients.entries())) {
+          if (otherWs !== ws && ((accountKey && other.accountKey === accountKey) || other.id === info.id)) {
+            clients.delete(otherWs);
+            broadcast({ type: "player_leave", id: other.id }, otherWs);
+            try { otherWs.close(4002, "Session replaced"); } catch {}
+          }
+        }
         clients.set(ws, info);
 
         sendJson(ws, {
@@ -563,6 +608,20 @@ wss.on("connection", (ws) => {
           system: true,
           text: `${info.role === "admin" ? "👑 [관리자] " : ""}${info.name} 님이 서버에 입장했습니다.`
         }, ws);
+        break;
+      }
+      case "bye": {
+        if (existing) {
+          clients.delete(ws);
+          for (const [k, v] of lockedChests.entries()) {
+            if (v.peerId === existing.id) {
+              lockedChests.delete(k);
+              broadcast({ type: "chest_lock", key: k, locked: false, peerId: existing.id });
+            }
+          }
+          broadcast({ type: "player_leave", id: existing.id }, ws);
+        }
+        try { ws.close(1000, "Bye"); } catch {}
         break;
       }
       case "player_save": {
@@ -633,8 +692,16 @@ wss.on("connection", (ws) => {
           existing.yaw = msg.yaw;
           existing.pitch = msg.pitch;
           existing.held = msg.held || null;
+          existing.dim = msg.dim === "nether" ? "nether" : "overworld";
+          const payload = JSON.stringify(msg);
+          for (const [otherWs, other] of clients.entries()) {
+            if (otherWs === ws || otherWs.readyState !== 1) continue;
+            if ((other.dim || "overworld") !== existing.dim) continue;
+            const dx = (other.pos?.[0] || 0) - msg.x;
+            const dz = (other.pos?.[2] || 0) - msg.z;
+            if (dx * dx + dz * dz <= 14400) otherWs.send(payload);
+          }
         }
-        broadcast(msg, ws);
         break;
       }
       case "chat": {
