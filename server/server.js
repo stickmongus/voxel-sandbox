@@ -206,12 +206,44 @@ function readJsonBody(req) {
   });
 }
 
-function sendHttpJson(res, status, data) {
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
+function getCorsHeaders(req) {
+  const origin = req?.headers?.origin;
+  if (origin) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Vary": "Origin",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization"
+    };
+  }
+  return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization"
+  };
+}
+
+function parseCookieToken(req) {
+  const raw = String(req?.headers?.cookie || "");
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0 && part.slice(0, idx).trim() === "voxel_session") {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return "";
+}
+
+function buildSessionCookie(token, maxAgeSec) {
+  return `voxel_session=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax; Secure`;
+}
+
+function sendHttpJson(req, res, status, data, extraHeaders = {}) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    ...getCorsHeaders(req),
+    ...extraHeaders
   });
   res.end(JSON.stringify(data));
 }
@@ -219,11 +251,7 @@ function sendHttpJson(res, status, data) {
 const server = http.createServer(async (req, res) => {
   try {
   if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization"
-    });
+    res.writeHead(204, getCorsHeaders(req));
     res.end();
     return;
   }
@@ -238,10 +266,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/health") {
-    sendHttpJson(res, 200, {
+    sendHttpJson(req, res, 200, {
       ok: true,
       server: "Voxel Survival Official Seoul 24/7 Server",
-      version: "23.5",
+      version: "23.6",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
       seed: world.seed,
@@ -253,24 +281,24 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && pathname === "/api/register") {
-    if (!checkAuthRateLimit(req)) return sendHttpJson(res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
+    if (!checkAuthRateLimit(req)) return sendHttpJson(req, res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
     const body = await readJsonBody(req);
-    if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
+    if (!body) return sendHttpJson(req, res, 400, { ok: false, error: "잘못된 요청입니다." });
     const username = sanitizeUsername(body.username);
     const password = String(body.password || "");
     if (!username) {
-      return sendHttpJson(res, 400, { ok: false, error: "아이디는 2~16자 한글/영문/숫자/_/- 만 사용할 수 있습니다." });
+      return sendHttpJson(req, res, 400, { ok: false, error: "아이디는 2~16자 한글/영문/숫자/_/- 만 사용할 수 있습니다." });
     }
     if (password.length < 4 || password.length > 64) {
-      return sendHttpJson(res, 400, { ok: false, error: "비밀번호는 4자 이상 입력해 주세요." });
+      return sendHttpJson(req, res, 400, { ok: false, error: "비밀번호는 4자 이상 입력해 주세요." });
     }
     const key = username.toLowerCase();
     if (userStore.users[key]) {
-      return sendHttpJson(res, 409, { ok: false, error: "이미 사용 중인 아이디입니다. 로그인해 주세요." });
+      return sendHttpJson(req, res, 409, { ok: false, error: "이미 사용 중인 아이디입니다. 로그인해 주세요." });
     }
     const isAdmin = ADMIN_USERS.has(key);
     if (isAdmin && ADMIN_SECRET && String(body.adminSecret || "") !== ADMIN_SECRET) {
-      return sendHttpJson(res, 403, { ok: false, error: "관리자 예약 아이디입니다. 관리자 비밀키가 필요합니다." });
+      return sendHttpJson(req, res, 403, { ok: false, error: "관리자 예약 아이디입니다. 관리자 비밀키가 필요합니다." });
     }
     const { salt, hash } = hashPassword(password);
     userStore.users[key] = {
@@ -283,25 +311,25 @@ const server = http.createServer(async (req, res) => {
     };
     const token = createSession(username);
     saveAll(true);
-    return sendHttpJson(res, 200, {
+    return sendHttpJson(req, res, 200, {
       ok: true,
       token,
       user: { username, role: userStore.users[key].role }
-    });
+    }, { "Set-Cookie": buildSessionCookie(token, 30 * 24 * 60 * 60) });
   }
 
   if (req.method === "POST" && pathname === "/api/login") {
-    if (!checkAuthRateLimit(req)) return sendHttpJson(res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
+    if (!checkAuthRateLimit(req)) return sendHttpJson(req, res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
     const body = await readJsonBody(req);
-    if (!body) return sendHttpJson(res, 400, { ok: false, error: "잘못된 요청입니다." });
+    if (!body) return sendHttpJson(req, res, 400, { ok: false, error: "잘못된 요청입니다." });
     const key = String(body.username || "").trim().toLowerCase();
     const password = String(body.password || "");
     const user = userStore.users[key];
     if (!user || !verifyPassword(password, user.salt, user.hash)) {
-      return sendHttpJson(res, 401, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." });
+      return sendHttpJson(req, res, 401, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." });
     }
     if (world.bans[key]) {
-      return sendHttpJson(res, 403, { ok: false, error: `차단된 계정입니다: ${world.bans[key].reason || "관리자 조치"}` });
+      return sendHttpJson(req, res, 403, { ok: false, error: `차단된 계정입니다: ${world.bans[key].reason || "관리자 조치"}` });
     }
     if (ADMIN_USERS.has(key) && user.role !== "admin") {
       user.role = "admin";
@@ -309,31 +337,34 @@ const server = http.createServer(async (req, res) => {
     }
     const token = createSession(user.username);
     saveAll();
-    return sendHttpJson(res, 200, {
+    return sendHttpJson(req, res, 200, {
+      ok: true,
+      token,
+      user: { username: user.username, role: user.role }
+    }, { "Set-Cookie": buildSessionCookie(token, 30 * 24 * 60 * 60) });
+  }
+
+  if (req.method === "GET" && pathname === "/api/me") {
+    const auth = String(req.headers.authorization || "");
+    const token = (auth.startsWith("Bearer ") ? auth.slice(7).trim() : "") || parseCookieToken(req);
+    const user = getSessionUser(token);
+    if (!user) return sendHttpJson(req, res, 401, { ok: false, error: "세션이 만료되었습니다." });
+    return sendHttpJson(req, res, 200, {
       ok: true,
       token,
       user: { username: user.username, role: user.role }
     });
   }
 
-  if (req.method === "GET" && pathname === "/api/me") {
-    const auth = String(req.headers.authorization || "");
-    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-    const user = getSessionUser(token);
-    if (!user) return sendHttpJson(res, 401, { ok: false, error: "세션이 만료되었습니다." });
-    return sendHttpJson(res, 200, {
-      ok: true,
-      user: { username: user.username, role: user.role }
-    });
-  }
-
   if (req.method === "POST" && pathname === "/api/logout") {
     const body = await readJsonBody(req);
-    if (body?.token && userStore.sessions[body.token]) {
-      delete userStore.sessions[body.token];
+    const tok = body?.token || parseCookieToken(req);
+    if (tok && userStore.sessions[tok]) {
+      delete userStore.sessions[tok];
       usersDirty = true;
+      saveAll();
     }
-    return sendHttpJson(res, 200, { ok: true });
+    return sendHttpJson(req, res, 200, { ok: true }, { "Set-Cookie": buildSessionCookie("", 0) });
   }
 
   if (req.method === "GET" || req.method === "HEAD") {
@@ -810,5 +841,5 @@ process.on("uncaughtException", (err) => console.error("[Server] Uncaught except
 process.on("unhandledRejection", (err) => console.error("[Server] Unhandled rejection:", err?.message || err));
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival v23.5 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size})`);
+  console.log(`[Voxel Survival v23.6 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size})`);
 });

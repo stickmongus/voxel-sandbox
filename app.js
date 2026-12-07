@@ -2109,6 +2109,12 @@ function za(){
 })),document.getElementById("btn-play").addEventListener("click",(()=>{
   M(),Ha(),Go(),Qo(),ns(),ms(),xa(),Ma(),La(),_closeAuthModal(),_closeAdminModal(),de()
 }));
+function _normWsUrl(u){
+  let s=(u||"").trim().replace(/\/+$/,"");
+  if(/^https:\/\//i.test(s))s="wss://"+s.slice(8);
+  else if(/^http:\/\//i.test(s))s="ws://"+s.slice(7);
+  return s.toLowerCase()
+}
 function _wsToHttp(u){
   const s=(u||"").trim().replace(/\/+$/,"");
   if(/^wss:\/\//i.test(s))return"https://"+s.slice(6);
@@ -2229,7 +2235,7 @@ async function _doAuth(isRegister){
     _saveAuth({mode:"local",username:u.username,role:u.role||"player",token:null,serverUrl:null}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===u.role?"👑 관리자 로컬 프로필":"👤 로컬 프로필"}(${u.username}) 로그인 완료!`);
     return
   }
-  const wsUrl=(document.getElementById("auth-server-url")?.value||"").trim(),httpBase=_wsToHttp(wsUrl);
+  const rawWs=(document.getElementById("auth-server-url")?.value||"").trim(),wsUrl=_normWsUrl(rawWs),httpBase=_wsToHttp(wsUrl);
   if(!httpBase)return showErr("ws:// 또는 wss:// 형식의 24시간 서버 주소를 입력해 주세요.");
   try{localStorage.setItem(_WS_URL_KEY,wsUrl)}catch{}
   const mpWs=document.getElementById("mp-ws-url");mpWs&&(mpWs.value=wsUrl);
@@ -2237,7 +2243,7 @@ async function _doAuth(isRegister){
   bLogin&&(bLogin.disabled=!0),bReg&&(bReg.disabled=!0);
   try{
     const res=await fetch(`${httpBase}${isRegister?"/api/register":"/api/login"}`,{
-      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password,adminSecret:adminSecret||void 0})
+      method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password,adminSecret:adminSecret||void 0})
     });
     const data=await res.json().catch((()=>({ok:!1,error:"서버 응답을 해석할 수 없습니다."})));
     if(!res.ok||!data.ok)return showErr(data.error||`인증 실패 (HTTP ${res.status})`);
@@ -2249,10 +2255,9 @@ async function _doAuth(isRegister){
   }
 }
 async function _doLogout(){
-  if(_auth?.mode==="server"&&_auth.token&&_auth.serverUrl){
-    const httpBase=_wsToHttp(_auth.serverUrl);
-    if(httpBase)try{fetch(`${httpBase}/api/logout`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:_auth.token})})}catch{}
-  }
+  const srvUrl=_auth?.serverUrl||_OFFICIAL_WS_URL;
+  const httpBase=_wsToHttp(srvUrl);
+  if(httpBase)try{fetch(`${httpBase}/api/logout`,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:_auth?.token||""})})}catch{}
   _saveAuth(null),_refreshAuthUI(),ma("로그아웃되었습니다.")
 }
 function _renderAdminPlayers(){
@@ -2291,7 +2296,8 @@ function _joinOfficialServer(){
   M(),aa.classList.add("hidden");
   const mpWs=document.getElementById("mp-ws-url"),auWs=document.getElementById("auth-server-url");
   mpWs&&(mpWs.value=_OFFICIAL_WS_URL),auWs&&(auWs.value=_OFFICIAL_WS_URL);
-  const tok=_auth?.mode==="server"&&_auth.token&&(!_auth.serverUrl||_auth.serverUrl===_OFFICIAL_WS_URL)?_auth.token:null;
+  const sameSrv=!_auth?.serverUrl||_normWsUrl(_auth.serverUrl)===_normWsUrl(_OFFICIAL_WS_URL);
+  const tok=_auth?.mode==="server"&&_auth.token&&sameSrv?_auth.token:null;
   Ia.setNickname(_auth?.username||Qs.value),ma("🌐 공식 24시간 서버에 접속 중...");
   Ia.connectServer(_OFFICIAL_WS_URL,(err=>{ma(`❌ ${err}`),$a(err)}),tok)
 }
@@ -2315,8 +2321,10 @@ function _initAuthSystem(){
   try{
     const raw=localStorage.getItem(_AUTH_KEY);
     if(raw){const parsed=JSON.parse(raw);parsed?.username&&(_auth=parsed)}
+    if(_auth?.serverUrl&&_auth.serverUrl.includes("workers.dev")){_saveAuth(null)}
     let savedWs=localStorage.getItem(_WS_URL_KEY)||_auth?.serverUrl||_OFFICIAL_WS_URL;
     if(savedWs.includes("workers.dev"))savedWs=_OFFICIAL_WS_URL,localStorage.setItem(_WS_URL_KEY,savedWs);
+    savedWs=_normWsUrl(savedWs)||_OFFICIAL_WS_URL;
     if(savedWs){
       const mpWs=document.getElementById("mp-ws-url"),auWs=document.getElementById("auth-server-url");
       mpWs&&!mpWs.value&&(mpWs.value=savedWs),auWs&&!auWs.value&&(auWs.value=savedWs)
@@ -2325,10 +2333,17 @@ function _initAuthSystem(){
   _setAuthMode(_auth?.mode||"server"),_refreshAuthUI(),_pollOfficialServer(),setInterval((()=>{Z&&_pollOfficialServer()}),2e4);
   document.getElementById("btn-menu-official")?.addEventListener("click",_joinOfficialServer);
   document.getElementById("btn-mp-official")?.addEventListener("click",_joinOfficialServer);
-  if(_auth?.mode==="server"&&_auth.token&&_auth.serverUrl){
-    const httpBase=_wsToHttp(_auth.serverUrl);
-    httpBase&&fetch(`${httpBase}/api/me`,{headers:{Authorization:`Bearer ${_auth.token}`}}).then((r=>r.json())).then((d=>{
-      if(d?.ok&&d.user){_auth.username=d.user.username,_auth.role=d.user.role||"player",_saveAuth(_auth),_refreshAuthUI()}
+  const checkSrv=_auth?.mode==="server"&&_auth.serverUrl?_normWsUrl(_auth.serverUrl):_OFFICIAL_WS_URL;
+  const checkHttp=_wsToHttp(checkSrv);
+  if(checkHttp&&(!_auth||"server"===_auth.mode)){
+    const hdrs=_auth?.token?{Authorization:`Bearer ${_auth.token}`}:{};
+    fetch(`${checkHttp}/api/me`,{credentials:"include",headers:hdrs}).then((async r=>{
+      const d=await r.json().catch((()=>null));
+      if(r.ok&&d?.ok&&d.user){
+        _saveAuth({mode:"server",username:d.user.username,role:d.user.role||"player",token:d.token||_auth?.token||null,serverUrl:checkSrv}),_refreshAuthUI()
+      }else if(401===r.status&&_auth?.mode==="server"){
+        _saveAuth(null),_refreshAuthUI(),ma("세션이 만료되었습니다. 다시 로그인해 주세요.")
+      }
     })).catch((()=>{}))
   }
   document.getElementById("btn-open-auth")?.addEventListener("click",(()=>_openAuthModal()));
@@ -3045,7 +3060,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.5 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.6 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){
