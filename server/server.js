@@ -34,9 +34,76 @@ const ADMIN_EMAILS = new Set(
     .filter(Boolean)
 );
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+const FIREBASE_PROJECT_ID = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+const FIREBASE_API_KEY = String(process.env.FIREBASE_API_KEY || "").trim();
+const FIREBASE_AUTH_DOMAIN = String(process.env.FIREBASE_AUTH_DOMAIN || "").trim();
+const FIREBASE_APP_ID = String(process.env.FIREBASE_APP_ID || "").trim();
+const FIREBASE_CONFIG = (FIREBASE_PROJECT_ID && FIREBASE_API_KEY && FIREBASE_AUTH_DOMAIN)
+  ? { apiKey: FIREBASE_API_KEY, authDomain: FIREBASE_AUTH_DOMAIN, projectId: FIREBASE_PROJECT_ID, appId: FIREBASE_APP_ID }
+  : null;
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "").trim();
 const ADMIN_SECRET = String(process.env.ADMIN_SECRET || "").trim();
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+let fbCertsCache = null;
+let fbCertsExpiresAt = 0;
+
+function decodeBase64UrlJson(part) {
+  try {
+    const pad = "=".repeat((4 - (part.length % 4)) % 4);
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/") + pad;
+    return JSON.parse(Buffer.from(b64, "base64").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function getFirebasePublicCerts() {
+  if (fbCertsCache && Date.now() < fbCertsExpiresAt) return fbCertsCache;
+  const res = await fetch("https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com");
+  if (!res.ok) throw new Error(`Cert fetch HTTP ${res.status}`);
+  const cc = String(res.headers.get("cache-control") || "");
+  const m = cc.match(/max-age=(\d+)/i);
+  const maxAgeSec = m ? Math.max(300, Math.min(21600, Number(m[1]))) : 3600;
+  fbCertsCache = await res.json();
+  fbCertsExpiresAt = Date.now() + maxAgeSec * 1000;
+  return fbCertsCache;
+}
+
+async function verifyFirebaseIdToken(idToken) {
+  if (!FIREBASE_PROJECT_ID || typeof idToken !== "string") return null;
+  const parts = idToken.split(".");
+  if (parts.length !== 3) return null;
+  const header = decodeBase64UrlJson(parts[0]);
+  const payload = decodeBase64UrlJson(parts[1]);
+  if (!header || !payload || header.alg !== "RS256" || !header.kid) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== FIREBASE_PROJECT_ID) return null;
+  if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) return null;
+  if (!payload.sub || typeof payload.sub !== "string") return null;
+  if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
+  if (typeof payload.iat !== "number" || payload.iat > nowSec + 300) return null;
+  if (payload.email_verified !== true) return null;
+  let certs;
+  try {
+    certs = await getFirebasePublicCerts();
+  } catch {
+    return null;
+  }
+  const cert = certs?.[header.kid];
+  if (!cert) return null;
+  const pad = "=".repeat((4 - (parts[2].length % 4)) % 4);
+  const sigBuf = Buffer.from(parts[2].replace(/-/g, "+").replace(/_/g, "/") + pad, "base64");
+  const verifier = crypto.createVerify("RSA-SHA256");
+  verifier.update(`${parts[0]}.${parts[1]}`);
+  verifier.end();
+  if (!verifier.verify(cert, sigBuf)) return null;
+  return {
+    sub: payload.sub,
+    email: String(payload.email || "").trim().toLowerCase(),
+    name: String(payload.name || "").trim()
+  };
+}
 
 function isAdminUser(accountKey, user = null) {
   if (accountKey && ADMIN_USERS.has(String(accountKey).toLowerCase())) return true;
@@ -298,10 +365,10 @@ const server = http.createServer(async (req, res) => {
     sendHttpJson(req, res, 200, {
       ok: true,
       server: "Voxel Survival Official Seoul 24/7 Server",
-      version: "23.8",
+      version: "23.9",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
-      googleAuth: Boolean(GOOGLE_CLIENT_ID),
+      googleAuth: Boolean(GOOGLE_CLIENT_ID || FIREBASE_CONFIG),
       seed: world.seed,
       day: world.dayCount,
       dayCount: world.dayCount,
@@ -313,36 +380,47 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && pathname === "/api/auth-config") {
     return sendHttpJson(req, res, 200, {
       ok: true,
-      googleClientId: GOOGLE_CLIENT_ID
+      googleClientId: GOOGLE_CLIENT_ID,
+      firebaseConfig: FIREBASE_CONFIG
     });
   }
 
   if (req.method === "POST" && pathname === "/api/google-login") {
     if (!checkAuthRateLimit(req)) return sendHttpJson(req, res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
-    if (!GOOGLE_CLIENT_ID) {
+    if (!GOOGLE_CLIENT_ID && !FIREBASE_CONFIG) {
       return sendHttpJson(req, res, 503, { ok: false, error: "서버에 Google 로그인이 아직 설정되지 않았습니다." });
     }
     const body = await readJsonBody(req);
+    const fbToken = String(body?.firebaseIdToken || "").trim();
     const credential = String(body?.credential || "").trim();
-    if (!credential) {
-      return sendHttpJson(req, res, 400, { ok: false, error: "Google 인증 토큰이 비어 있습니다." });
+    let verifiedInfo = null;
+    if (fbToken && FIREBASE_CONFIG) {
+      verifiedInfo = await verifyFirebaseIdToken(fbToken);
+    } else if (credential && GOOGLE_CLIENT_ID) {
+      let payload = null;
+      try {
+        const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+        if (verifyRes.ok) payload = await verifyRes.json();
+      } catch {
+        payload = null;
+      }
+      const verified = payload && (payload.email_verified === "true" || payload.email_verified === true);
+      const notExpired = payload && Number(payload.exp || 0) * 1000 > Date.now();
+      if (payload && payload.sub && payload.aud === GOOGLE_CLIENT_ID && verified && notExpired) {
+        verifiedInfo = {
+          sub: payload.sub,
+          email: String(payload.email || "").trim().toLowerCase(),
+          name: String(payload.name || "").trim()
+        };
+      }
     }
-    let payload = null;
-    try {
-      const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
-      if (verifyRes.ok) payload = await verifyRes.json();
-    } catch {
-      payload = null;
-    }
-    const verified = payload && (payload.email_verified === "true" || payload.email_verified === true);
-    const notExpired = payload && Number(payload.exp || 0) * 1000 > Date.now();
-    if (!payload || !payload.sub || payload.aud !== GOOGLE_CLIENT_ID || !verified || !notExpired) {
+    if (!verifiedInfo || !verifiedInfo.sub) {
       return sendHttpJson(req, res, 401, { ok: false, error: "Google 인증 검증에 실패했습니다. 다시 시도해 주세요." });
     }
-    const email = String(payload.email || "").trim().toLowerCase();
+    const email = verifiedInfo.email;
     let foundKey = null;
     for (const [k, u] of Object.entries(userStore.users)) {
-      if ((u.googleSub && u.googleSub === payload.sub) || (email && u.email && u.email.toLowerCase() === email)) {
+      if ((u.googleSub && u.googleSub === verifiedInfo.sub) || (email && u.email && u.email.toLowerCase() === email)) {
         foundKey = k;
         break;
       }
@@ -353,19 +431,19 @@ const server = http.createServer(async (req, res) => {
     let user;
     if (foundKey) {
       user = userStore.users[foundKey];
-      user.googleSub = payload.sub;
+      user.googleSub = verifiedInfo.sub;
       if (email) user.email = email;
       if (isAdminUser(foundKey, user) && user.role !== "admin") user.role = "admin";
       usersDirty = true;
     } else {
-      const username = makeGoogleUsername(payload.name, email);
+      const username = makeGoogleUsername(verifiedInfo.name, email);
       const key = username.toLowerCase();
       const role = isAdminUser(key, { email }) ? "admin" : "player";
       user = {
         username,
         salt: "",
         hash: "",
-        googleSub: payload.sub,
+        googleSub: verifiedInfo.sub,
         email,
         role,
         createdAt: Date.now(),
@@ -456,6 +534,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && pathname === "/api/me") {
     const auth = String(req.headers.authorization || "");
     const token = (auth.startsWith("Bearer ") ? auth.slice(7).trim() : "") || parseCookieToken(req);
+    if (!token) return sendHttpJson(req, res, 200, { ok: false, user: null });
     const user = getSessionUser(token);
     if (!user) return sendHttpJson(req, res, 401, { ok: false, error: "세션이 만료되었습니다." });
     return sendHttpJson(req, res, 200, {
@@ -950,5 +1029,5 @@ process.on("uncaughtException", (err) => console.error("[Server] Uncaught except
 process.on("unhandledRejection", (err) => console.error("[Server] Unhandled rejection:", err?.message || err));
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival v23.8 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size + ADMIN_EMAILS.size}, google=${Boolean(GOOGLE_CLIENT_ID)})`);
+  console.log(`[Voxel Survival v23.9 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size + ADMIN_EMAILS.size}, google=${Boolean(GOOGLE_CLIENT_ID || FIREBASE_CONFIG)})`);
 });
