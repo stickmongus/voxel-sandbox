@@ -2,22 +2,59 @@ import { DurableObject } from "cloudflare:workers";
 
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const TIME_TICK_MS = 10_000;
+const DAY_CYCLE_SEC = 480;
+const INTEREST_RADIUS_SQ = 120 * 120;
 const MAX_MSG_BYTES = 65_536;
-const MAX_HTTP_BODY_BYTES = 65_536;
+const MAX_HTTP_BODY_BYTES = 262_144;
 const PBKDF2_ITERATIONS = 100_000;
+const FIREBASE_JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
+let _jwkCache = { keys: null, expiresAt: 0 };
 
-function jsonResponse(data, status = 200) {
+function getCorsHeaders(request) {
+  const origin = request?.headers?.get("Origin");
+  if (origin) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Vary": "Origin",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    };
+  }
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  };
+}
+
+function parseCookieToken(request) {
+  const raw = String(request?.headers?.get("Cookie") || "");
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0 && part.slice(0, idx).trim() === "voxel_session") {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return "";
+      }
+    }
+  }
+  return "";
+}
+
+function buildSessionCookie(token, maxAgeSec) {
+  return `voxel_session=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=None; Secure`;
+}
+
+function jsonResponse(request, data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
+      ...getCorsHeaders(request),
+      ...extraHeaders,
     },
   });
 }
@@ -83,6 +120,77 @@ function isValidUsername(name) {
   return typeof name === "string" && /^[a-zA-Z0-9가-힣_-]{2,16}$/.test(name.trim());
 }
 
+function base64UrlToBytes(str) {
+  const pad = str.length % 4 === 0 ? "" : "=".repeat(4 - (str.length % 4));
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + pad;
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function base64UrlToJson(str) {
+  const bytes = base64UrlToBytes(str);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+async function getFirebaseJwks() {
+  if (_jwkCache.keys && Date.now() < _jwkCache.expiresAt) {
+    return _jwkCache.keys;
+  }
+  const res = await fetch(FIREBASE_JWK_URL);
+  if (!res.ok) return null;
+  const cc = String(res.headers.get("cache-control") || "");
+  const m = cc.match(/max-age=(\d+)/i);
+  const maxAgeMs = Math.max(60, Math.min(86400, Number(m?.[1] || 3600))) * 1000;
+  const data = await res.json();
+  if (!data || !Array.isArray(data.keys)) return null;
+  _jwkCache = { keys: data.keys, expiresAt: Date.now() + maxAgeMs };
+  return data.keys;
+}
+
+async function verifyFirebaseIdToken(idToken, projectId) {
+  if (!projectId || typeof idToken !== "string") return null;
+  const parts = idToken.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const header = base64UrlToJson(parts[0]);
+    const payload = base64UrlToJson(parts[1]);
+    if (header.alg !== "RS256" || !header.kid) return null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.aud !== projectId) return null;
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+    if (!payload.sub || typeof payload.sub !== "string" || payload.sub.length > 128) return null;
+    if (!payload.exp || Number(payload.exp) <= nowSec) return null;
+    if (!payload.iat || Number(payload.iat) > nowSec + 300) return null;
+    if (payload.email_verified !== true) return null;
+
+    const keys = await getFirebaseJwks();
+    const jwk = keys?.find((k) => k.kid === header.kid);
+    if (!jwk) return null;
+
+    const cryptoKey = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const sigBytes = base64UrlToBytes(parts[2]);
+    const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cryptoKey, sigBytes, dataBytes);
+    if (!valid) return null;
+
+    return {
+      sub: payload.sub,
+      email: String(payload.email || "").trim().toLowerCase(),
+      name: String(payload.name || "").trim(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function readJsonBody(request) {
   const text = await request.text();
   if (text.length > MAX_HTTP_BODY_BYTES) return null;
@@ -110,6 +218,31 @@ export class VoxelWorldDO extends DurableObject {
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean)
     );
+  }
+
+  _getAdminEmails() {
+    return new Set(
+      String(this.env.ADMIN_EMAILS || "")
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
+  }
+
+  _getFirebaseConfig() {
+    const projectId = String(this.env.FIREBASE_PROJECT_ID || "").trim();
+    const apiKey = String(this.env.FIREBASE_API_KEY || "").trim();
+    const authDomain = String(this.env.FIREBASE_AUTH_DOMAIN || (projectId ? `${projectId}.firebaseapp.com` : "")).trim();
+    const appId = String(this.env.FIREBASE_APP_ID || "").trim();
+    if (!projectId || !apiKey) return null;
+    return { apiKey, authDomain, projectId, appId };
+  }
+
+  _isAdminUser(accountKey, userObj) {
+    if (this._getAdminUsers().has(String(accountKey || "").toLowerCase())) return true;
+    const email = String(userObj?.email || "").trim().toLowerCase();
+    if (email && this._getAdminEmails().has(email)) return true;
+    return false;
   }
 
   _initSchema() {
@@ -146,7 +279,9 @@ export class VoxelWorldDO extends DurableObject {
         hash TEXT NOT NULL,
         role TEXT NOT NULL,
         player_data TEXT,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        google_sub TEXT,
+        email TEXT
       );
       CREATE TABLE IF NOT EXISTS sessions (
         token TEXT PRIMARY KEY,
@@ -154,6 +289,10 @@ export class VoxelWorldDO extends DurableObject {
         expires_at INTEGER NOT NULL
       );
     `);
+
+    // Migrate existing SQLite tables that predate google_sub/email columns
+    try { sql.exec("ALTER TABLE users ADD COLUMN google_sub TEXT"); } catch {}
+    try { sql.exec("ALTER TABLE users ADD COLUMN email TEXT"); } catch {}
 
     const defaultSeed = Number(this.env.WORLD_SEED || 1001);
     sql.exec("INSERT OR IGNORE INTO meta (k, v) VALUES ('seed', ?)", String(defaultSeed));
@@ -164,10 +303,14 @@ export class VoxelWorldDO extends DurableObject {
 
   async _ensureAdminSeed() {
     const adminUsers = this._getAdminUsers();
+    const adminEmails = this._getAdminEmails();
     const adminPw = String(this.env.ADMIN_PASSWORD || "").trim();
     const sql = this.ctx.storage.sql;
     for (const key of adminUsers) {
       sql.exec("UPDATE users SET role = 'admin' WHERE account_key = ?", key);
+    }
+    for (const email of adminEmails) {
+      sql.exec("UPDATE users SET role = 'admin' WHERE LOWER(email) = ?", email);
     }
     if (adminPw && adminUsers.size > 0) {
       const primary = Array.from(adminUsers)[0];
@@ -214,9 +357,40 @@ export class VoxelWorldDO extends DurableObject {
 
   _getUser(accountKey) {
     const rows = this.ctx.storage.sql
-      .exec("SELECT account_key, username, salt, hash, role, player_data FROM users WHERE account_key = ?", accountKey)
+      .exec("SELECT account_key, username, salt, hash, role, player_data, google_sub, email FROM users WHERE account_key = ?", accountKey)
       .toArray();
     return rows[0] || null;
+  }
+
+  _findUserByGoogle(sub, email) {
+    const sql = this.ctx.storage.sql;
+    if (sub) {
+      const bySub = sql
+        .exec("SELECT account_key, username, salt, hash, role, player_data, google_sub, email FROM users WHERE google_sub = ?", sub)
+        .toArray();
+      if (bySub[0]) return bySub[0];
+    }
+    if (email) {
+      const byEmail = sql
+        .exec("SELECT account_key, username, salt, hash, role, player_data, google_sub, email FROM users WHERE LOWER(email) = ?", email.toLowerCase())
+        .toArray();
+      if (byEmail[0]) return byEmail[0];
+    }
+    return null;
+  }
+
+  _makeGoogleUsername(displayName, email) {
+    const raw = (displayName || (email || "").split("@")[0] || "Player")
+      .replace(/[^A-Za-z0-9가-힣_-]/g, "")
+      .slice(0, 14);
+    const base = raw.length >= 2 ? raw : "Player";
+    let candidate = base;
+    let n = 2;
+    while (this._getUser(candidate.toLowerCase())) {
+      const suffix = String(n++);
+      candidate = `${base.slice(0, Math.max(2, 16 - suffix.length))}${suffix}`;
+    }
+    return candidate;
   }
 
   _createSession(accountKey) {
@@ -245,8 +419,7 @@ export class VoxelWorldDO extends DurableObject {
     }
     const user = this._getUser(sess.account_key);
     if (!user) return null;
-    const adminUsers = this._getAdminUsers();
-    if (adminUsers.has(user.account_key) && user.role !== "admin") {
+    if (this._isAdminUser(user.account_key, user) && user.role !== "admin") {
       sql.exec("UPDATE users SET role = 'admin' WHERE account_key = ?", user.account_key);
       user.role = "admin";
     }
@@ -297,6 +470,24 @@ export class VoxelWorldDO extends DurableObject {
     }
   }
 
+  _broadcastNear(msg, originPos, exceptWs = null) {
+    const payload = JSON.stringify(msg);
+    const ox = Number(originPos?.[0] || 0);
+    const oz = Number(originPos?.[2] || 0);
+    for (const { ws, info } of this._getOnlineClients()) {
+      if (ws === exceptWs) continue;
+      const dx = (Number(info.pos?.[0]) || 0) - ox;
+      const dz = (Number(info.pos?.[2]) || 0) - oz;
+      if (dx * dx + dz * dz <= INTEREST_RADIUS_SQ) {
+        try {
+          ws.send(payload);
+        } catch {
+          // ignore closed socket
+        }
+      }
+    }
+  }
+
   _findClientByName(name) {
     const target = String(name || "").trim().toLowerCase();
     if (!target) return null;
@@ -322,7 +513,7 @@ export class VoxelWorldDO extends DurableObject {
     const clients = this._getOnlineClients();
     if (clients.length === 0) return;
     const meta = this._getMeta();
-    let worldTime = meta.worldTime + (TIME_TICK_MS / 1000) / 150;
+    let worldTime = meta.worldTime + (TIME_TICK_MS / 1000) / DAY_CYCLE_SEC;
     let dayCount = meta.dayCount;
     if (worldTime >= 1) {
       worldTime -= 1;
@@ -340,10 +531,16 @@ export class VoxelWorldDO extends DurableObject {
 
   async fetch(request) {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: getCorsHeaders(request) });
     }
 
-    const url = new URL(request.url);
+    let url;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return new Response("Bad Request", { status: 400 });
+    }
+
     const upgradeHeader = request.headers.get("Upgrade");
     if (upgradeHeader && upgradeHeader.toLowerCase() === "websocket") {
       const pair = new WebSocketPair();
@@ -353,52 +550,151 @@ export class VoxelWorldDO extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    const firebaseConfig = this._getFirebaseConfig();
+    const googleClientId = String(this.env.GOOGLE_CLIENT_ID || "").trim();
+
     if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")) {
       const meta = this._getMeta();
       const editCount = this.ctx.storage.sql
         .exec("SELECT COUNT(*) AS cnt FROM edits")
         .one().cnt;
+      const accountCount = this.ctx.storage.sql
+        .exec("SELECT COUNT(*) AS cnt FROM users")
+        .one().cnt;
       const players = this._getOnlineClients().length;
-      return jsonResponse({
+      return jsonResponse(request, {
         ok: true,
-        server: "Voxel Survival Official 24/7 Server",
-        version: "23.2",
+        server: "Voxel Survival Official 24/7 Server (Cloudflare)",
+        version: "23.12",
         players,
+        accounts: accountCount,
+        googleAuth: Boolean(googleClientId || firebaseConfig),
         seed: meta.seed,
-        worldTime: meta.worldTime,
+        day: meta.dayCount,
         dayCount: meta.dayCount,
+        worldTime: meta.worldTime,
         pvpEnabled: meta.pvpEnabled,
         edits: editCount,
       });
     }
 
+    if (request.method === "GET" && url.pathname === "/api/auth-config") {
+      return jsonResponse(request, {
+        ok: true,
+        googleClientId,
+        firebaseConfig,
+      });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/google-login") {
+      if (!googleClientId && !firebaseConfig) {
+        return jsonResponse(request, { ok: false, error: "서버에 Google 로그인이 아직 설정되지 않았습니다." }, 503);
+      }
+      const body = await readJsonBody(request);
+      const fbToken = String(body?.firebaseIdToken || "").trim();
+      const credential = String(body?.credential || "").trim();
+      let verifiedInfo = null;
+
+      if (fbToken && firebaseConfig) {
+        verifiedInfo = await verifyFirebaseIdToken(fbToken, firebaseConfig.projectId);
+      } else if (credential && googleClientId) {
+        try {
+          const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+          if (verifyRes.ok) {
+            const payload = await verifyRes.json();
+            const verified = payload && (payload.email_verified === "true" || payload.email_verified === true);
+            const notExpired = payload && Number(payload.exp || 0) * 1000 > Date.now();
+            if (payload && payload.sub && payload.aud === googleClientId && verified && notExpired) {
+              verifiedInfo = {
+                sub: payload.sub,
+                email: String(payload.email || "").trim().toLowerCase(),
+                name: String(payload.name || "").trim(),
+              };
+            }
+          }
+        } catch {
+          verifiedInfo = null;
+        }
+      }
+
+      if (!verifiedInfo || !verifiedInfo.sub) {
+        return jsonResponse(request, { ok: false, error: "Google 인증 검증에 실패했습니다. 다시 시도해 주세요." }, 401);
+      }
+
+      const sql = this.ctx.storage.sql;
+      const email = verifiedInfo.email;
+      let user = this._findUserByGoogle(verifiedInfo.sub, email);
+      if (user) {
+        const ban = this._getBan(user.account_key);
+        if (ban) {
+          return jsonResponse(request, { ok: false, error: `차단된 계정입니다: ${ban.reason}` }, 403);
+        }
+        let role = user.role;
+        if (this._isAdminUser(user.account_key, { email }) && role !== "admin") {
+          role = "admin";
+        }
+        sql.exec(
+          "UPDATE users SET google_sub = ?, email = ?, role = ? WHERE account_key = ?",
+          verifiedInfo.sub,
+          email || user.email || null,
+          role,
+          user.account_key
+        );
+        user = { ...user, role };
+      } else {
+        const username = this._makeGoogleUsername(verifiedInfo.name, email);
+        const key = username.toLowerCase();
+        const role = this._isAdminUser(key, { email }) ? "admin" : "player";
+        sql.exec(
+          "INSERT INTO users (account_key, username, salt, hash, role, player_data, created_at, google_sub, email) VALUES (?, ?, '', '', ?, NULL, ?, ?, ?)",
+          key,
+          username,
+          role,
+          Date.now(),
+          verifiedInfo.sub,
+          email || null
+        );
+        user = { account_key: key, username, role };
+      }
+
+      const token = this._createSession(user.account_key);
+      return jsonResponse(
+        request,
+        { ok: true, token, user: { username: user.username, role: user.role, provider: "google" } },
+        200,
+        { "Set-Cookie": buildSessionCookie(token, 30 * 24 * 60 * 60) }
+      );
+    }
+
     if (request.method === "POST" && url.pathname === "/api/register") {
       const body = await readJsonBody(request);
-      if (!body) return jsonResponse({ ok: false, error: "요청 형식이 올바르지 않습니다." }, 400);
+      if (!body) return jsonResponse(request, { ok: false, error: "요청 형식이 올바르지 않습니다." }, 400);
       const username = String(body.username || "").trim();
       const password = String(body.password || "");
       if (!isValidUsername(username)) {
         return jsonResponse(
+          request,
           { ok: false, error: "아이디는 2~16자의 영문, 숫자, 한글, _, - 만 사용할 수 있습니다." },
           400
         );
       }
       if (password.length < 4 || password.length > 64) {
-        return jsonResponse({ ok: false, error: "비밀번호는 4~64자 사이로 입력해 주세요." }, 400);
+        return jsonResponse(request, { ok: false, error: "비밀번호는 4~64자 사이로 입력해 주세요." }, 400);
       }
       const key = username.toLowerCase();
       const ban = this._getBan(key);
       if (ban) {
-        return jsonResponse({ ok: false, error: `차단된 계정입니다: ${ban.reason}` }, 403);
+        return jsonResponse(request, { ok: false, error: `차단된 계정입니다: ${ban.reason}` }, 403);
       }
       if (this._getUser(key)) {
-        return jsonResponse({ ok: false, error: "이미 사용 중인 아이디입니다. 로그인을 시도해 주세요." }, 409);
+        return jsonResponse(request, { ok: false, error: "이미 사용 중인 아이디입니다. 로그인을 시도해 주세요." }, 409);
       }
       const adminUsers = this._getAdminUsers();
       const adminSecret = String(this.env.ADMIN_SECRET || "").trim();
       const isAdmin = adminUsers.has(key);
       if (isAdmin && adminSecret && !constantTimeEqual(String(body.adminSecret || ""), adminSecret)) {
         return jsonResponse(
+          request,
           { ok: false, error: "예약된 관리자 아이디입니다. 서버 관리자에게 문의해 주세요." },
           403
         );
@@ -416,54 +712,141 @@ export class VoxelWorldDO extends DurableObject {
         Date.now()
       );
       const token = this._createSession(key);
-      return jsonResponse({ ok: true, token, user: { username, role } }, 201);
+      return jsonResponse(
+        request,
+        { ok: true, token, user: { username, role } },
+        201,
+        { "Set-Cookie": buildSessionCookie(token, 30 * 24 * 60 * 60) }
+      );
     }
 
     if (request.method === "POST" && url.pathname === "/api/login") {
       const body = await readJsonBody(request);
-      if (!body) return jsonResponse({ ok: false, error: "요청 형식이 올바르지 않습니다." }, 400);
+      if (!body) return jsonResponse(request, { ok: false, error: "요청 형식이 올바르지 않습니다." }, 400);
       const username = String(body.username || "").trim();
       const password = String(body.password || "");
       const key = username.toLowerCase();
       const user = this._getUser(key);
       if (!user) {
-        return jsonResponse({ ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." }, 401);
+        return jsonResponse(request, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." }, 401);
+      }
+      if (!user.salt || !user.hash) {
+        return jsonResponse(
+          request,
+          { ok: false, error: "Google 로그인으로 가입된 계정입니다. 아래 'Google 계정으로 로그인' 버튼을 이용해 주세요." },
+          401
+        );
       }
       const computed = await hashPassword(password, user.salt);
       if (!constantTimeEqual(computed, user.hash)) {
-        return jsonResponse({ ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." }, 401);
+        return jsonResponse(request, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." }, 401);
       }
       const ban = this._getBan(key);
       if (ban) {
-        return jsonResponse({ ok: false, error: `차단된 계정입니다: ${ban.reason}` }, 403);
+        return jsonResponse(request, { ok: false, error: `차단된 계정입니다: ${ban.reason}` }, 403);
       }
-      const adminUsers = this._getAdminUsers();
       let role = user.role;
-      if (adminUsers.has(key) && role !== "admin") {
+      if (this._isAdminUser(key, user) && role !== "admin") {
         role = "admin";
         this.ctx.storage.sql.exec("UPDATE users SET role = 'admin' WHERE account_key = ?", key);
       }
       const token = this._createSession(key);
-      return jsonResponse({ ok: true, token, user: { username: user.username, role } });
+      return jsonResponse(
+        request,
+        { ok: true, token, user: { username: user.username, role } },
+        200,
+        { "Set-Cookie": buildSessionCookie(token, 30 * 24 * 60 * 60) }
+      );
     }
 
     if (request.method === "GET" && url.pathname === "/api/me") {
       const auth = String(request.headers.get("Authorization") || "");
-      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const token = (auth.startsWith("Bearer ") ? auth.slice(7).trim() : "") || parseCookieToken(request);
+      if (!token) return jsonResponse(request, { ok: false, user: null }, 200);
       const user = this._getSessionUser(token);
-      if (!user) return jsonResponse({ ok: false, error: "세션이 만료되었습니다." }, 401);
-      return jsonResponse({ ok: true, user: { username: user.username, role: user.role } });
+      if (!user) return jsonResponse(request, { ok: false, error: "세션이 만료되었습니다." }, 401);
+      return jsonResponse(request, { ok: true, token, user: { username: user.username, role: user.role } });
     }
 
     if (request.method === "POST" && url.pathname === "/api/logout") {
       const body = await readJsonBody(request);
-      if (body?.token && typeof body.token === "string") {
-        this.ctx.storage.sql.exec("DELETE FROM sessions WHERE token = ?", body.token);
+      const tok = (body?.token && typeof body.token === "string" ? body.token : "") || parseCookieToken(request);
+      if (tok) {
+        this.ctx.storage.sql.exec("DELETE FROM sessions WHERE token = ?", tok);
       }
-      return jsonResponse({ ok: true });
+      return jsonResponse(request, { ok: true }, 200, { "Set-Cookie": buildSessionCookie("", 0) });
     }
 
-    return jsonResponse({ ok: false, error: "Not Found" }, 404);
+    // One-time admin migration endpoint (strictly disabled unless MIGRATION_SECRET is set)
+    if (request.method === "POST" && url.pathname === "/api/admin-import") {
+      const migSecret = String(this.env.MIGRATION_SECRET || "").trim();
+      if (!migSecret) return jsonResponse(request, { ok: false, error: "Not Found" }, 404);
+      const auth = String(request.headers.get("Authorization") || "");
+      const provided = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      if (!constantTimeEqual(provided, migSecret)) {
+        return jsonResponse(request, { ok: false, error: "Forbidden" }, 403);
+      }
+      const body = await readJsonBody(request);
+      if (!body) return jsonResponse(request, { ok: false, error: "Invalid JSON" }, 400);
+      const sql = this.ctx.storage.sql;
+      let importedEdits = 0;
+      let importedUsers = 0;
+      if (body.world && typeof body.world === "object") {
+        const w = body.world;
+        if (typeof w.seed === "number") this._setMeta("seed", w.seed);
+        if (typeof w.worldTime === "number") this._setMeta("worldTime", w.worldTime);
+        if (typeof w.dayCount === "number") this._setMeta("dayCount", w.dayCount);
+        if (typeof w.pvpEnabled === "boolean") this._setMeta("pvpEnabled", w.pvpEnabled ? "1" : "0");
+        for (const [k, v] of Object.entries(w.edits || {})) {
+          sql.exec("INSERT OR REPLACE INTO edits (dim, k, v) VALUES ('overworld', ?, ?)", k, v === null ? null : String(v));
+          importedEdits++;
+        }
+        for (const [k, v] of Object.entries(w.netherEdits || {})) {
+          sql.exec("INSERT OR REPLACE INTO edits (dim, k, v) VALUES ('nether', ?, ?)", k, v === null ? null : String(v));
+          importedEdits++;
+        }
+        for (const [k, slots] of Object.entries(w.chests || {})) {
+          sql.exec("INSERT OR REPLACE INTO chests (k, slots) VALUES (?, ?)", k, JSON.stringify(slots));
+        }
+        for (const [k, text] of Object.entries(w.signs || {})) {
+          sql.exec("INSERT OR REPLACE INTO signs (k, text) VALUES (?, ?)", k, String(text));
+        }
+      }
+      if (body.users && typeof body.users === "object") {
+        for (const [key, u] of Object.entries(body.users)) {
+          if (!u || !u.username) continue;
+          const k = key.toLowerCase();
+          const role = this._isAdminUser(k, u) ? "admin" : (u.role || "player");
+          const existing = this._getUser(k);
+          const pData = u.playerData ? JSON.stringify(u.playerData) : (existing?.player_data || null);
+          if (existing) {
+            sql.exec(
+              "UPDATE users SET role = ?, player_data = ?, google_sub = COALESCE(?, google_sub), email = COALESCE(?, email) WHERE account_key = ?",
+              role,
+              pData,
+              u.googleSub || null,
+              u.email || null,
+              k
+            );
+          } else {
+            sql.exec(
+              "INSERT INTO users (account_key, username, salt, hash, role, player_data, created_at, google_sub, email) VALUES (?, ?, '', '', ?, ?, ?, ?, ?)",
+              k,
+              u.username,
+              role,
+              pData,
+              u.createdAt || Date.now(),
+              u.googleSub || null,
+              u.email || null
+            );
+          }
+          importedUsers++;
+        }
+      }
+      return jsonResponse(request, { ok: true, importedEdits, importedUsers });
+    }
+
+    return jsonResponse(request, { ok: false, error: "Not Found" }, 404);
   }
 
   _handleAdminAction(ws, info, action, args) {
@@ -522,7 +905,8 @@ export class VoxelWorldDO extends DurableObject {
       case "ban": {
         const targetKey = String(args.target || "").trim().toLowerCase();
         if (!targetKey) return;
-        if (adminUsers.has(targetKey)) {
+        const targetUser = this._getUser(targetKey);
+        if (this._isAdminUser(targetKey, targetUser)) {
           return this._sendJson(ws, { type: "chat", system: true, text: "기본 관리자는 차단할 수 없습니다." });
         }
         const reason = String(args.reason || "관리자에 의해 차단되었습니다.").slice(0, 80);
@@ -572,7 +956,8 @@ export class VoxelWorldDO extends DurableObject {
       }
       case "deop": {
         const targetKey = String(args.target || "").trim().toLowerCase();
-        if (adminUsers.has(targetKey)) {
+        const targetUser = this._getUser(targetKey);
+        if (this._isAdminUser(targetKey, targetUser)) {
           return this._sendJson(ws, { type: "chat", system: true, text: "서버 소유자는 권한을 해제할 수 없습니다." });
         }
         this.ctx.storage.sql.exec("UPDATE users SET role = 'player' WHERE account_key = ?", targetKey);
@@ -603,7 +988,7 @@ export class VoxelWorldDO extends DurableObject {
         break;
       }
       case "time": {
-        const wt = args.mode === "night" ? 0.62 : 0.12;
+        const wt = args.mode === "night" ? 0.70 : 0.15;
         const meta = this._getMeta();
         this._setMeta("worldTime", wt);
         this._broadcast({ type: "time_sync", worldTime: wt, dayCount: meta.dayCount });
@@ -643,7 +1028,6 @@ export class VoxelWorldDO extends DurableObject {
 
     switch (msg.type) {
       case "hello": {
-        const adminUsers = this._getAdminUsers();
         let role = "player";
         let accountKey = null;
         let displayName = String(msg.name || "Player").trim().slice(0, 16) || "Player";
@@ -660,7 +1044,7 @@ export class VoxelWorldDO extends DurableObject {
               return;
             }
             displayName = user.username;
-            role = adminUsers.has(accountKey) ? "admin" : (user.role || "player");
+            role = this._isAdminUser(accountKey, user) ? "admin" : (user.role || "player");
             if (user.player_data) {
               try { savedPlayerData = JSON.parse(user.player_data); } catch {}
             }
@@ -686,7 +1070,6 @@ export class VoxelWorldDO extends DurableObject {
           pitch: 0,
           held: null,
         };
-        // Clean up any stale duplicate session for the same account or client id
         for (const { ws: otherWs, info: other } of this._getOnlineClients()) {
           if (otherWs !== ws && ((accountKey && other.accountKey === accountKey) || other.id === info.id)) {
             this._handleDisconnect(otherWs);
@@ -808,8 +1191,10 @@ export class VoxelWorldDO extends DurableObject {
       }
       case "block_add": {
         if (!isJoined) return;
+        const bx = Math.round(Number(msg.x)), by = Math.round(Number(msg.y)), bz = Math.round(Number(msg.z));
+        if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz) || by < 1 || by >= 96) return;
         const dim = msg.dim === "nether" ? "nether" : "overworld";
-        const key = `${Math.round(msg.x)},${Math.round(msg.y)},${Math.round(msg.z)}`;
+        const key = `${bx},${by},${bz}`;
         this.ctx.storage.sql.exec(
           "INSERT OR REPLACE INTO edits (dim, k, v) VALUES (?, ?, ?)",
           dim,
@@ -821,8 +1206,10 @@ export class VoxelWorldDO extends DurableObject {
       }
       case "block_remove": {
         if (!isJoined) return;
+        const bx = Math.round(Number(msg.x)), by = Math.round(Number(msg.y)), bz = Math.round(Number(msg.z));
+        if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz) || by < 1 || by >= 96) return;
         const dim = msg.dim === "nether" ? "nether" : "overworld";
-        const key = `${Math.round(msg.x)},${Math.round(msg.y)},${Math.round(msg.z)}`;
+        const key = `${bx},${by},${bz}`;
         this.ctx.storage.sql.exec(
           "INSERT OR REPLACE INTO edits (dim, k, v) VALUES (?, ?, NULL)",
           dim,
@@ -841,6 +1228,19 @@ export class VoxelWorldDO extends DurableObject {
             JSON.stringify(msg.slots.slice(0, 18))
           );
           this._broadcast(msg, ws);
+        }
+        break;
+      }
+      case "sign_sync": {
+        if (isJoined && typeof msg.key === "string") {
+          const k = msg.key.slice(0, 40);
+          const text = String(msg.text || "").trim().slice(0, 80);
+          if (text) {
+            this.ctx.storage.sql.exec("INSERT OR REPLACE INTO signs (k, text) VALUES (?, ?)", k, text);
+          } else {
+            this.ctx.storage.sql.exec("DELETE FROM signs WHERE k = ?", k);
+          }
+          this._broadcast({ type: "sign_sync", key: k, text }, ws);
         }
         break;
       }
@@ -874,7 +1274,7 @@ export class VoxelWorldDO extends DurableObject {
         existing.pitch = msg.pitch;
         existing.held = msg.held || null;
         ws.serializeAttachment(existing);
-        this._broadcast(msg, ws);
+        this._broadcastNear(msg, existing.pos, ws);
         break;
       }
       case "chat": {
@@ -928,7 +1328,7 @@ export class VoxelWorldDO extends DurableObject {
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: getCorsHeaders(request) });
     }
     const stub = env.VOXEL_WORLD.getByName("official-world-1");
     return stub.fetch(request);

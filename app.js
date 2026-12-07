@@ -14,7 +14,7 @@ import{
 const _MAX_Y=s,_isLightBlk=e=>"torch"===e||"lantern"===e||"glowstone"===e||"jack_o_lantern"===e||"enchant_table"===e||"nether_portal"===e||"redstone_lamp_on"===e||"beacon"===e,_isHeldLight=e=>"torch"===e||"lantern"===e||"glowstone"===e||"lava_bucket"===e||"jack_o_lantern"===e,_maxLights=()=>"ultra_low"===j?0:"low"===j?2:"medium"===j?4:6,_maxParticles=()=>"ultra_low"===j?16:"low"===j?28:"medium"===j?56:90,_atlasRate=()=>"ultra_low"===j?2:"low"===j?2.5:4.5;
 const _DEFAULT_KEYS={forward:"KeyW",back:"KeyS",left:"KeyA",right:"KeyD",jump:"Space",sneak:"ShiftLeft",inv:"KeyE",offhand:"KeyF",drop:"KeyQ",chat:"KeyT"};
 let _keybinds={..._DEFAULT_KEYS},_listeningBind=null,_autoLod=!0,_lowFpsStreak=0,_touchScale=1;
-const _OFFICIAL_WS_URL="wss://voxel.sometester.com",_AUTH_KEY="voxel-survival-auth-v1",_LOCAL_USERS_KEY="voxel-survival-local-users-v1",_WS_URL_KEY="voxel-survival-ws-url-v1";
+const _OFFICIAL_WS_URL="wss://voxel-survival-server.stickmongus.workers.dev",_AUTH_KEY="voxel-survival-auth-v1",_LOCAL_USERS_KEY="voxel-survival-local-users-v1",_WS_URL_KEY="voxel-survival-ws-url-v1";
 let _auth=null,_authMode="server",_announceTimer=null,_lastServerSave=0,_pendingServerPlayerData=null,_lastBedHeal=0,_googleClientId="",_googleServerUrl="",_fbConfig=null,_fbAuthMod=null;
 let _dimension="overworld",_portalCharge=0,_offhand=null,_armorSlots={head:null,chest:null,legs:null,feet:null},_buffs={speed:0,strength:0,fire:0},_advUnlocked=new Set,_advToastTimer=null,_inMinecart=!1,_minecartMesh=null,_minecartDir={x:1,z:0},_minecartSpeed=0,_fishing=null,_localSwung=!1,_lastPlateKey="";
 const _dimEdits={overworld:new Map,nether:new Map},_dimChests={overworld:new Map,nether:new Map},_dimSigns={overworld:new Map,nether:new Map};
@@ -2434,9 +2434,9 @@ function _initAuthSystem(){
   try{
     const raw=localStorage.getItem(_AUTH_KEY);
     if(raw){const parsed=JSON.parse(raw);parsed?.username&&(_auth=parsed)}
-    if(_auth?.serverUrl&&_auth.serverUrl.includes("workers.dev")){_saveAuth(null)}
+    if(_auth?.serverUrl&&_auth.serverUrl.includes("voxel.sometester.com")){_saveAuth(null)}
     let savedWs=localStorage.getItem(_WS_URL_KEY)||_auth?.serverUrl||_OFFICIAL_WS_URL;
-    if(savedWs.includes("workers.dev"))savedWs=_OFFICIAL_WS_URL,localStorage.setItem(_WS_URL_KEY,savedWs);
+    if(savedWs.includes("voxel.sometester.com"))savedWs=_OFFICIAL_WS_URL,localStorage.setItem(_WS_URL_KEY,savedWs);
     savedWs=_normWsUrl(savedWs)||_OFFICIAL_WS_URL;
     if(savedWs){
       const mpWs=document.getElementById("mp-ws-url"),auWs=document.getElementById("auth-server-url");
@@ -3175,7 +3175,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.11 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.12 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){
