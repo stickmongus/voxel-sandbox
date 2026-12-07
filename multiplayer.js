@@ -430,7 +430,8 @@ export function createPlayerAvatar(e,t){
   }disconnect(){
     this._joinTimer&&(clearTimeout(this._joinTimer),this._joinTimer=null),this.role=null,this.connected=!1,this.roomCode=null,this.serverRole="player",this.onlineRoster=[],this.lockedChests.clear();
     if(this.ws){
-      try{this.ws.close()}catch{}
+      try{1===this.ws.readyState&&this.ws.send(JSON.stringify({type:"bye"}))}catch{}
+      try{this.ws.close(1000,"bye")}catch{}
       this.ws=null
     }
     const e=Array.from(this.connections.values());

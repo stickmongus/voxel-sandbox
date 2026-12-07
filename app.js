@@ -1,6 +1,6 @@
 import{
   MultiplayerManager as e,createPlayerAvatar as t
-}from"./multiplayer.js?v=48";
+}from"./multiplayer.js?v=49";
 const n="voxel-survival-settings-v7";
 import{
   CHUNK_SIZE as o,MAX_Y as s,SEA_LEVEL as a,LEGACY_SEA_LEVEL as _LEGACY_SEA,BLOCK_DEFS as i,BLOCK_KEYS as r,BLOCK_ID as d,ID_TO_BLOCK as c,ID_TO_TILES as l,WATER_ID as u,ITEM_DEFS as m,RECIPES as h,SMELT_RECIPES as p,BREW_RECIPES as _BREW_RECIPES,ADVANCEMENTS as _ADVANCEMENTS,BIOME_LABELS as f,parseSeedInput as y,mixSeed as _mixSeed,hash2 as v,valueNoise2D as _valueNoise2D,isCaveAt as g,getColumnInfo as b,getNetherColumnInfo as _getNetherCol,findSafeSpawn as E,buildChunkGeometryArrays as x,ensureAudio as M,playSfx as w,toggleSoundEnabled as k
@@ -1954,7 +1954,7 @@ function ka(){
 }));
 const Ia=new e({
   scene:K,getWorldSyncData:Qt,applyWorldSyncData:function(e){
-    ae=null,"number"==typeof e.worldTime&&(Is=e.worldTime),"number"==typeof e.dayCount&&(zs=e.dayCount),Jt(e.seed||1337,e.edits||[],null,e.chests||null,null,null,null,null,e.signs||null,0,e.netherEdits||null);let t=!1;
+    ae=null,Et=!1,ft.visible=!1,"number"==typeof e.worldTime&&(Is=e.worldTime),"number"==typeof e.dayCount&&(zs=e.dayCount),Jt(e.seed||1337,e.edits||[],null,e.chests||null,null,null,null,null,e.signs||null,0,e.netherEdits||null);let t=!1;
     if(_pendingServerPlayerData){
       _applyServerPlayerData(_pendingServerPlayerData),_pendingServerPlayerData=null,t=on.some(Boolean)
     }else if(Ia.roomCode)try{
@@ -3084,5 +3084,7 @@ function _renderKeybinds(){
       Ia.isServer&&_auth?.mode==="server"&&_auth.token&&Ia.sendPlayerSave(_getMyPlayerSaveData());
       Ia.isGuest||Sa(!0)
     }
+  })),window.addEventListener("pagehide",(()=>{
+    Ia.isServer&&(_auth?.mode==="server"&&_auth.token&&Ia.sendPlayerSave(_getMyPlayerSaveData()),Ia.disconnect())
   })),mi()
 }();

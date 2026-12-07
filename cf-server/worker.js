@@ -686,6 +686,14 @@ export class VoxelWorldDO extends DurableObject {
           pitch: 0,
           held: null,
         };
+        // Clean up any stale duplicate session for the same account or client id
+        for (const { ws: otherWs, info: other } of this._getOnlineClients()) {
+          if (otherWs !== ws && ((accountKey && other.accountKey === accountKey) || other.id === info.id)) {
+            this._handleDisconnect(otherWs);
+            try { otherWs.serializeAttachment({ joined: false }); } catch {}
+            try { otherWs.close(4002, "Session replaced"); } catch {}
+          }
+        }
         ws.serializeAttachment(info);
 
         this._sendJson(ws, {
@@ -776,6 +784,12 @@ export class VoxelWorldDO extends DurableObject {
           ws
         );
         await this._ensureTimeAlarm();
+        break;
+      }
+      case "bye": {
+        this._handleDisconnect(ws);
+        try { ws.serializeAttachment({ joined: false }); } catch {}
+        try { ws.close(1000, "Bye"); } catch {}
         break;
       }
       case "player_save": {
@@ -890,6 +904,7 @@ export class VoxelWorldDO extends DurableObject {
       info = null;
     }
     if (info && info.joined) {
+      try { ws.serializeAttachment({ ...info, joined: false }); } catch {}
       for (const [k, v] of this.lockedChests.entries()) {
         if (v.peerId === info.id) {
           this.lockedChests.delete(k);
