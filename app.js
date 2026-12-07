@@ -1848,11 +1848,50 @@ function Ea(){
   }Ma(),_||Z||en.dead||de()
 }));
 const wa=()=>!Js.classList.contains("hidden")||!ho.classList.contains("hidden")||!No.classList.contains("hidden")||!qo.classList.contains("hidden")||ds&&!ds.classList.contains("hidden")||pa&&!pa.classList.contains("hidden")||va&&!va.classList.contains("hidden")||Boolean(document.getElementById("brew-modal")&&!document.getElementById("brew-modal").classList.contains("hidden"))||Boolean(document.getElementById("auth-modal")&&!document.getElementById("auth-modal").classList.contains("hidden"))||Boolean(document.getElementById("admin-modal")&&!document.getElementById("admin-modal").classList.contains("hidden"));
-function ka(){
-  la=!0,ce(),Vs.classList.add("hidden"),ra.classList.remove("hidden"),da.focus()
+function _renderChatQuickCmds(){
+  const box=document.getElementById("chat-quick-cmds");
+  if(!box)return;
+  const isAdm=!Ia.isServer||Ia.isAdmin;
+  const cmds=[
+    {label:"/help",cmd:"/help",run:!0},
+    {label:"/players",cmd:"/players",run:!0},
+    {label:"/spawn",cmd:"/spawn",run:!0},
+    {label:"/wp",cmd:"/wp ",run:!1}
+  ];
+  if(isAdm)cmds.push(
+    {label:"☀️ 낮",cmd:"/time day",run:!0,adm:!0},
+    {label:"🌙 밤",cmd:"/time night",run:!0,adm:!0},
+    {label:"✨ 크리",cmd:"/gm c",run:!0,adm:!0},
+    {label:"⚔️ 서바",cmd:"/gm s",run:!0,adm:!0},
+    {label:"❤️ 회복",cmd:"/heal",run:!0,adm:!0},
+    {label:"/give",cmd:"/give ",run:!1,adm:!0},
+    {label:"/tp",cmd:"/tp ",run:!1,adm:!0},
+    {label:"⚔️ PvP",cmd:"/pvp",run:!0,adm:!0},
+    {label:"💾 저장",cmd:"/save",run:!0,adm:!0}
+  );
+  box.innerHTML="";
+  for(const item of cmds){
+    const b=document.createElement("button");
+    b.type="button",b.className="chat-cmd-chip"+(item.adm?" admin":""),b.textContent=item.label;
+    b.addEventListener("click",(ev=>{
+      ev.preventDefault(),ev.stopPropagation();
+      da.value=item.cmd;
+      if(item.run)ra.requestSubmit?ra.requestSubmit():ra.dispatchEvent(new Event("submit",{cancelable:!0,bubbles:!0}));
+      else da.focus(),da.setSelectionRange?.(da.value.length,da.value.length);
+    }));
+    box.appendChild(b);
+  }
+}
+function ka(prefill=""){
+  la=!0,ce(),Vs.classList.add("hidden"),Dn?.classList.add("chat-open"),ra.classList.remove("hidden"),_renderChatQuickCmds();
+  if(prefill)da.value=prefill;
+  da.focus(),prefill&&da.setSelectionRange?.(da.value.length,da.value.length)
 }function La(){
-  la=!1,ra.classList.add("hidden"),da.value="",da.blur()
-}function Ta(){
+  la=!1,Dn?.classList.remove("chat-open"),ra.classList.add("hidden"),da.value="",da.blur()
+}
+document.getElementById("btn-chat-close")?.addEventListener("click",(e=>{
+  e.preventDefault(),La(),de()
+}));function Ta(){
   const e=document.getElementById("btn-touch-fly");
   e&&(e.classList.toggle("hidden",!vt),e.classList.toggle("active-toggle",Boolean(vt&&gt)))
 }function Ba(e,t=!1){
@@ -1899,6 +1938,17 @@ function ka(){
         return void Ia.sendAdminCmd("save")
       }
       return void Sa(!1)
+    }
+    if("spawn"===n){
+      if("overworld"!==_dimension)_switchDimension("overworld");
+      const sy=Math.max(a+1,Ut(rt,dt))+.2;
+      en.pos.set(rt,sy,dt),en.vel.set(0,0,0),en.fallStartY=sy;
+      return void ha({system:!0,text:`🧭 스폰 지점 (${Math.round(rt)}, ${Math.round(sy)}, ${Math.round(dt)})으로 이동했습니다.`})
+    }
+    if("heal"===n){
+      if(!_needAdm())return;
+      en.hp=en.maxHp||20,en.hunger=en.maxHunger||20,en.oxygen=en.maxOxygen||10,no();
+      return void ha({system:!0,text:"❤️ 체력과 허기를 모두 회복했습니다!"})
     }
     if("help"!==n)if("time"!==n){
       if("gamemode"===n||"gm"===n){
@@ -1975,7 +2025,9 @@ function ka(){
         system:!0,text:"사용법: /time day 또는 /time night"
       })
     }else ha({
-      system:!0,text:"명령어: /time day|night · /tp x y z · /give 아이템 · /gamemode c|s · /fill · /summon · /dim · /pvp · /waypoint · /players · /save"
+      system:!0,text:(!Ia.isServer||Ia.isAdmin)
+        ?"명령어: /players · /spawn · /wp [이름] | 관리자: /time day|night · /gm c|s · /heal · /tp x y z · /give 아이템 [수량] · /fill · /summon · /dim · /pvp · /announce · /kick · /ban · /op · /save"
+        :"명령어: /help · /players · /spawn · /waypoint [이름] · /waypoint clear"
     })
   }(t):Ia.sendChat(t)),La(),de()
 }));
@@ -2547,7 +2599,7 @@ Y.addEventListener("pointerdown",(e=>{
       if("F3"===e.code){
         e.preventDefault(),_debugOn=!_debugOn;const t=document.getElementById("debug-overlay");return t&&t.classList.toggle("hidden",!_debugOn),void ma(_debugOn?"📊 디버그 정보(F3) 켜짐":"📊 디버그 정보(F3) 꺼짐")
       }if("Escape"===e.code&&!ee&&!_)return e.preventDefault(),void Vs.classList.toggle("hidden");if(re()){
-        if(_matchKey(e.code,"chat"))return e.preventDefault(),void ka();if(_matchKey(e.code,"offhand"))return e.preventDefault(),void _swapOffhand();if(_matchKey(e.code,"drop")&&on[sn]){
+        if(_matchKey(e.code,"chat"))return e.preventDefault(),void ka();if("Slash"===e.code&&!e.shiftKey)return e.preventDefault(),void ka("/");if(_matchKey(e.code,"offhand"))return e.preventDefault(),void _swapOffhand();if(_matchKey(e.code,"drop")&&on[sn]){
           e.preventDefault();const t=on[sn],n=t.id,o="number"==typeof t.dur?t.dur:null,s=t.maxDur||null;mn(1);const a=-Math.sin(ne),i=-Math.cos(ne);let r=en.pos.x+1.1*a,d=en.pos.y+1,c=en.pos.z+1.1*i;Ft(Math.round(r),Math.round(d),Math.round(c))&&(r=en.pos.x,c=en.pos.z);const l=_mkDropId();return J.spawn(r,d,c,n,1,fe,m,ge,o,s,{
             dropId:l,pickupDelay:1.5,vx:4.2*a,vy:2.6,vz:4.2*i
           }),Ia.sendItemDrop(r,d,c,n,1,o,s,l),void w("break")
@@ -2595,6 +2647,7 @@ function ni(e){
 })),Wa.addEventListener("pointermove",(e=>{
   e.pointerId===qa&&(e.preventDefault(),oi(e.clientX,e.clientY))
 })),Wa.addEventListener("pointerup",ni),Wa.addEventListener("pointercancel",ni),Y.addEventListener("pointerdown",(e=>{
+  if(la)return void(La(),de());
   if(_&&te&&!Z&&!en.dead&&null===Ua){
     M(),Ua=e.pointerId,Xa={
       x:e.clientX,y:e.clientY,time:performance.now()
@@ -3119,7 +3172,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.9 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.10 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){

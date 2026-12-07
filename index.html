@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="style.css?v=57" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
@@ -111,7 +111,7 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v23.9</span>
+      <span class="menu-ver">Voxel Survival v23.10</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
@@ -218,9 +218,9 @@
       </div>
 
       <div class="pause-controls">
-        <div><strong>PC</strong>: WASD · Shift 웅크리기 · Space 점프(낙하 치명타) · F 왼손(방패/횃불) 교체 · E 가방/제작/발전과제 · Q 버리기 · F3 디버그 · F5 3인칭 · T 채팅(/help, /summon wither, /pvp)</div>
+        <div><strong>PC</strong>: WASD · Shift 웅크리기 · Space 점프(낙하 치명타) · F 왼손(방패/횃불) 교체 · E 가방/제작/발전과제 · Q 버리기 · F3 디버그 · F5 3인칭 · T 또는 / 채팅·명령어</div>
         <div><strong>단축키 보호</strong>: 전체화면 모드에서는 Ctrl+W 등 브라우저 단축키까지 차단됩니다.</div>
-        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/장착/공격 · 길게 눌러 채굴</div>
+        <div><strong>모바일</strong>: 조이스틱 이동 · 화면 드래그 시점 · 탭 설치/장착/공격 · 길게 눌러 채굴 · 우측 💬 버튼 채팅·빠른 명령어</div>
       </div>
       <div class="pause-buttons">
         <button id="btn-play" class="primary">게임으로 돌아가기</button>
@@ -301,7 +301,12 @@
   <section id="chat-box" class="hidden">
     <div id="chat-log"></div>
     <form id="chat-form" class="hidden">
-      <input id="chat-input" type="text" maxlength="120" placeholder="메시지 입력 후 Enter (ESC 취소)..." autocomplete="off" />
+      <div class="chat-input-row">
+        <input id="chat-input" type="text" maxlength="120" enterkeyhint="send" placeholder="채팅 또는 /명령어 입력..." autocomplete="off" />
+        <button type="submit" id="btn-chat-send" class="primary">전송</button>
+        <button type="button" id="btn-chat-close" title="닫기">✕</button>
+      </div>
+      <div id="chat-quick-cmds" class="chat-quick-cmds"></div>
     </form>
   </section>
 
@@ -644,6 +649,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=56"></script>
+  <script type="module" src="app.js?v=57"></script>
 </body>
 </html>
