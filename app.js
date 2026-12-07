@@ -1,16 +1,16 @@
 import{
   MultiplayerManager as e,createPlayerAvatar as t
-}from"./multiplayer.js?v=52";
+}from"./multiplayer.js?v=55";
 const n="voxel-survival-settings-v7";
 import{
   CHUNK_SIZE as o,MAX_Y as s,SEA_LEVEL as a,LEGACY_SEA_LEVEL as _LEGACY_SEA,BLOCK_DEFS as i,BLOCK_KEYS as r,BLOCK_ID as d,ID_TO_BLOCK as c,ID_TO_TILES as l,WATER_ID as u,ITEM_DEFS as m,RECIPES as h,SMELT_RECIPES as p,BREW_RECIPES as _BREW_RECIPES,ADVANCEMENTS as _ADVANCEMENTS,BIOME_LABELS as f,parseSeedInput as y,mixSeed as _mixSeed,hash2 as v,valueNoise2D as _valueNoise2D,isCaveAt as g,getColumnInfo as b,getNetherColumnInfo as _getNetherCol,findSafeSpawn as E,buildChunkGeometryArrays as x,ensureAudio as M,playSfx as w,toggleSoundEnabled as k
-}from"./world-defs.js?v=52";
+}from"./world-defs.js?v=55";
 import{
   createTextureAtlas as L,updateAnimatedAtlas as T,createBlockTexture as B,createItemIcon as I,createHudIcons as z,createMobMesh as H,createMinecartMesh as _createMinecartMesh
-}from"./visuals.js?v=52";
+}from"./visuals.js?v=55";
 import{
   createSkySystem as $,createDropSystem as C,createMinimap as S,WorldStore as R
-}from"./world-extras.js?v=52";
+}from"./world-extras.js?v=55";
 const _MAX_Y=s,_isLightBlk=e=>"torch"===e||"lantern"===e||"glowstone"===e||"jack_o_lantern"===e||"enchant_table"===e||"nether_portal"===e||"redstone_lamp_on"===e||"beacon"===e,_isHeldLight=e=>"torch"===e||"lantern"===e||"glowstone"===e||"lava_bucket"===e||"jack_o_lantern"===e,_maxLights=()=>"ultra_low"===j?0:"low"===j?2:"medium"===j?4:6,_maxParticles=()=>"ultra_low"===j?16:"low"===j?28:"medium"===j?56:90,_atlasRate=()=>"ultra_low"===j?2:"low"===j?2.5:4.5;
 const _DEFAULT_KEYS={forward:"KeyW",back:"KeyS",left:"KeyA",right:"KeyD",jump:"Space",sneak:"ShiftLeft",inv:"KeyE",offhand:"KeyF",drop:"KeyQ",chat:"KeyT"};
 let _keybinds={..._DEFAULT_KEYS},_listeningBind=null,_autoLod=!0,_lowFpsStreak=0,_touchScale=1;
@@ -845,14 +845,17 @@ function Zn(e){
   let o=e,s=!1;
   const _hasShield="shield"===on[sn]?.id||"shield"===_offhand?.id;
   if(!n&&_hasShield){
-    o=Math.max(1,Math.round(.4*o)),"shield"===on[sn]?.id?hn(1):(_offhand.dur&&(_offhand.dur--,0>=_offhand.dur&&(_offhand=null,so()))),s=!0
+    o=Math.max(1,Math.round(.4*o)),"shield"===on[sn]?.id?hn(1):(_offhand.dur&&(_offhand.dur--,0>=_offhand.dur&&(_offhand=null,so(),w("break","stone"),ma("🛡️ 왼손 방패가 부서졌습니다!")))),s=!0
   }
   const _aDef=_getArmorDefense();
   if(!n&&_aDef>0){
     o=Math.max(1,Math.round(o*(1-_aDef)))
-  }en.hp=Math.max(0,en.hp-o),en.hurtCooldown=.5,w(s?"shield":"hurt"),s&&ma("🛡️ 방패로 피해를 60% 막았습니다!"),no(),qn.classList.add("show"),setTimeout((()=>qn.classList.remove("show")),180),en.hp<=0&&(en.dead=!0,Lt=[Math.round(en.pos.x),Math.round(en.pos.y),Math.round(en.pos.z)],xt=!1,yt.visible=!1,_inMinecart=!1,_minecartMesh&&(_minecartMesh.visible=!1),ce(),Vn.textContent=t,On.classList.remove("hidden"))
+  }en.hp=Math.max(0,en.hp-o),en.hurtCooldown=.5,w(s?"shield":"hurt"),s&&ma("🛡️ 방패로 피해를 60% 막았습니다!"),no(),qn.classList.add("show"),setTimeout((()=>qn.classList.remove("show")),180),en.hp<=0&&(en.dead=!0,Lt=[Math.round(en.pos.x),Math.round(en.pos.y),Math.round(en.pos.z)],xt=!1,yt.visible=!1,_inMinecart=!1,_minecartMesh&&(_minecartMesh.visible=!1),_hideModals(),ce(),Vn.textContent=t,On.classList.remove("hidden"))
 }function ro(e=!1){
   en.dead=!1,en.hp=en.maxHp,en.hunger=en.maxHunger,en.oxygen=10;
+  if("nether"===_dimension){
+    _saveDimState("nether"),_dimension="overworld",_loadDimState("overworld"),_clearSceneWorld(),X.setDimension("overworld"),Ia.setLocalDimension("overworld"),document.getElementById("dim-badge")?.classList.add("hidden"),Yt(rt,dt,9,!0)
+  }
   let t=!1;
   if(ut){
     const e=ut[0],n=ut[1]-1,o=ut[2],s=Pt(e,n,o);
@@ -866,7 +869,7 @@ function Zn(e){
   }if(!t){
     const e=Ut(rt,dt);
     en.pos.set(rt,Math.max(a+1,e)+.2,dt)
-  }en.vel.set(0,0,0),en.fallStartY=en.pos.y,On.classList.add("hidden"),e&&rn(),no()
+  }en.vel.set(0,0,0),en.fallStartY=en.pos.y,On.classList.add("hidden"),e&&rn(),no(),Ia.isServer&&_auth?.token&&Ia.sendPlayerSave(_getMyPlayerSaveData())
 }function co(){
   if(!gn)return;
   const e=R.list();
@@ -1318,8 +1321,8 @@ function _pulseRedstone(sx,sy,sz,powered){
       }else if("tnt"===bType&&powered){
         Ks(nx,ny,nz,!0),acted=!0
       }else if("piston"===bType&&powered){
-        const blk=Pt(nx,ny+1,nz);
-        if(blk&&"bedrock"!==blk&&"obsidian"!==blk&&!Pt(nx,ny+2,nz)&&ny+2<_MAX_Y-1){
+        const blk=Pt(nx,ny+1,nz),immovable=new Set(["bedrock","obsidian","chest","sign","bed","bed_head","door_closed","door_open","door_top_closed","door_top_open","nether_portal","furnace","enchant_table","brewing_stand","beacon"]);
+        if(blk&&!immovable.has(blk)&&!Pt(nx,ny+2,nz)&&ny+2<_MAX_Y-1){
           Vt(nx,ny+1,nz,{withSound:!1,broadcast:!0,skipPair:!0}),Ot(nx,ny+2,nz,blk,{checkGravity:!1,allowReplace:!0,broadcast:!0}),w("piston"),acted=!0
         }
       }
@@ -1992,9 +1995,13 @@ const Ia=new e({
         }
       }
     }catch{}!t&&on.every((e=>!e))&&rn(),so(),no(),Ha(),Z?lo():de()
-  },onRemoteBlockAdd:(e,t,n,o)=>Ot(e,t,n,o,{
-    checkGravity:!0,allowReplace:!0
-  }),onRemoteBlockRemove:(e,t,n)=>Vt(e,t,n),onTimeSync:(e,t)=>{
+  },onRemoteBlockAdd:(e,t,n,o,dim="overworld")=>{
+    if(dim===_dimension)Ot(e,t,n,o,{checkGravity:!0,allowReplace:!0});
+    else _dimEdits[dim]?.set(Bt(e,t,n),o)
+  },onRemoteBlockRemove:(e,t,n,dim="overworld")=>{
+    if(dim===_dimension)Vt(e,t,n);
+    else _dimEdits[dim]?.set(Bt(e,t,n),null)
+  },onTimeSync:(e,t)=>{
     if("number"==typeof e){
       let diff=e-Is;
       diff>.5&&(diff-=1),diff<-.5&&(diff+=1);
@@ -2173,9 +2180,9 @@ function _showAnnouncement(text,from="관리자"){
 function _refreshAuthUI(){
   const nm=document.getElementById("menu-account-name"),rl=document.getElementById("menu-account-role"),bo=document.getElementById("btn-open-auth"),bl=document.getElementById("btn-logout"),mps=document.getElementById("mp-auth-status");
   if(_auth?.username){
-    const tag="server"===_auth.mode?" (24시간 서버)":" (로컬)";
+    const tag="local"===_auth.mode?" (오프라인)":"";
     nm&&(nm.textContent=`👤 ${_auth.username}${tag}`),rl&&rl.classList.toggle("hidden","admin"!==_auth.role),bo&&(bo.textContent="계정 변경"),bl&&bl.classList.remove("hidden"),Ia.setNickname(_auth.username),Qs&&(Qs.value=_auth.username);
-    mps&&(mps.textContent="server"===_auth.mode?`서버 계정: ${_auth.username}${"admin"===_auth.role?" 👑":""}`:`로컬 프로필: ${_auth.username} (24시간 서버 권한은 서버 로그인 필요)`)
+    mps&&(mps.textContent=`통합 계정: ${_auth.username}${"admin"===_auth.role?" 👑":""}${"local"===_auth.mode?" (오프라인)":""}`)
   }else{
     nm&&(nm.textContent="👤 게스트 (로그인 안 함)"),rl&&rl.classList.add("hidden"),bo&&(bo.textContent="🔑 로그인 / 회원가입"),bl&&bl.classList.add("hidden"),mps&&(mps.textContent="계정: 게스트")
   }
@@ -2189,13 +2196,9 @@ function _refreshAuthUI(){
   const asi=document.getElementById("admin-status-info");
   asi&&(asi.textContent=Ia.isServer?"🌐 24시간 서버 실시간 관리자 모드 — 시간·PvP·공지·접속자 추방/차단이 서버 전체에 적용됩니다.":"🏠 로컬 / 호스트 관리자 모드 — 현재 월드의 시간·PvP·크리에이티브·공지를 즉시 제어할 수 있습니다.")
 }
-function _setAuthMode(mode){
-  _authMode="local"===mode?"local":"server";
-  document.querySelectorAll("#auth-mode-tabs .tab-btn").forEach((b=>b.classList.toggle("active",b.dataset.authMode===_authMode)));
-  document.getElementById("auth-server-field")?.classList.toggle("hidden","server"!==_authMode);
-  document.getElementById("google-auth-wrap")?.classList.toggle("hidden","server"!==_authMode||!_googleClientId);
-  const hint=document.getElementById("auth-mode-hint");
-  hint&&(hint.textContent="server"===_authMode?"24시간 서버 계정으로 로그인하면 인벤토리와 위치가 서버에 자동 저장됩니다.":"로컬 프로필은 브라우저에 암호화(SHA-256) 저장되며 솔로·P2P 멀티플레이 닉네임으로 사용됩니다.");
+function _setAuthMode(){
+  _authMode="server";
+  document.getElementById("google-auth-wrap")?.classList.toggle("hidden",!_googleClientId);
   document.getElementById("auth-error")?.classList.add("hidden")
 }
 async function _handleGoogleCredential(resp){
@@ -2256,32 +2259,21 @@ function _closeAuthModal(){
   const mEl=document.getElementById("auth-modal"),was=mEl&&!mEl.classList.contains("hidden");
   mEl?.classList.add("hidden"),was&&!Z&&!en.dead&&de()
 }
+async function _cacheLocalAccount(username,password,role="player"){
+  try{
+    let users={};try{users=JSON.parse(localStorage.getItem(_LOCAL_USERS_KEY)||"{}")}catch{}
+    const key=username.toLowerCase(),salt=Math.random().toString(36).slice(2)+Date.now().toString(36),hash=await _hashLocalPw(password,salt);
+    users[key]={username,salt,hash,role,updatedAt:Date.now()};
+    localStorage.setItem(_LOCAL_USERS_KEY,JSON.stringify(users))
+  }catch{}
+}
 async function _doAuth(isRegister){
   const errEl=document.getElementById("auth-error"),showErr=msg=>{errEl&&(errEl.textContent=msg,errEl.classList.remove("hidden"))};
   errEl?.classList.add("hidden");
   const username=(document.getElementById("auth-username")?.value||"").trim(),password=document.getElementById("auth-password")?.value||"",adminSecret=(document.getElementById("auth-admin-secret")?.value||"").trim();
   if(!/^[a-zA-Z0-9가-힣_-]{2,16}$/.test(username))return showErr("아이디는 2~16자의 영문, 숫자, 한글, _, - 만 사용할 수 있습니다.");
   if(password.length<4)return showErr("비밀번호는 4자 이상 입력해 주세요.");
-  if("local"===_authMode){
-    let users={};try{users=JSON.parse(localStorage.getItem(_LOCAL_USERS_KEY)||"{}")}catch{}
-    const key=username.toLowerCase();
-    if(isRegister){
-      if(users[key])return showErr("이미 존재하는 로컬 아이디입니다. 로그인을 눌러주세요.");
-      const salt=Math.random().toString(36).slice(2)+Date.now().toString(36),hash=await _hashLocalPw(password,salt);
-      users[key]={username,salt,hash,role:"player",createdAt:Date.now()};
-      try{localStorage.setItem(_LOCAL_USERS_KEY,JSON.stringify(users))}catch{}
-    }else{
-      const u=users[key];
-      if(!u)return showErr("등록되지 않은 로컬 아이디입니다. 먼저 회원가입을 해주세요.");
-      const hash=await _hashLocalPw(password,u.salt);
-      if(hash!==u.hash)return showErr("비밀번호가 올바르지 않습니다.")
-    }
-    const u=users[key];
-    _saveAuth({mode:"local",username:u.username,role:u.role||"player",token:null,serverUrl:null}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===u.role?"👑 관리자 로컬 프로필":"👤 로컬 프로필"}(${u.username}) 로그인 완료!`);
-    return
-  }
-  const rawWs=(document.getElementById("auth-server-url")?.value||"").trim(),wsUrl=_normWsUrl(rawWs),httpBase=_wsToHttp(wsUrl);
-  if(!httpBase)return showErr("ws:// 또는 wss:// 형식의 24시간 서버 주소를 입력해 주세요.");
+  const rawWs=(document.getElementById("auth-server-url")?.value||_OFFICIAL_WS_URL).trim(),wsUrl=_normWsUrl(rawWs)||_OFFICIAL_WS_URL,httpBase=_wsToHttp(wsUrl);
   try{localStorage.setItem(_WS_URL_KEY,wsUrl)}catch{}
   const mpWs=document.getElementById("mp-ws-url");mpWs&&(mpWs.value=wsUrl);
   const bLogin=document.getElementById("btn-auth-login"),bReg=document.getElementById("btn-auth-register");
@@ -2292,9 +2284,23 @@ async function _doAuth(isRegister){
     });
     const data=await res.json().catch((()=>({ok:!1,error:"서버 응답을 해석할 수 없습니다."})));
     if(!res.ok||!data.ok)return showErr(data.error||`인증 실패 (HTTP ${res.status})`);
-    _saveAuth({mode:"server",username:data.user.username,role:data.user.role||"player",token:data.token,serverUrl:wsUrl}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===data.user.role?"👑 관리자 계정":"🌐 24시간 서버 계정"}(${data.user.username}) 로그인 완료!`),Ia.isServer&&Ia.connectServer(wsUrl,$a,data.token)
+    await _cacheLocalAccount(data.user.username,password,data.user.role||"player");
+    _saveAuth({mode:"server",username:data.user.username,role:data.user.role||"player",token:data.token,serverUrl:wsUrl}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===data.user.role?"👑 관리자 통합 계정":"🔑 통합 계정"}(${data.user.username}) 로그인 완료!`),Ia.isServer&&Ia.connectServer(wsUrl,$a,data.token)
   }catch(err){
-    showErr(`서버에 연결할 수 없습니다. 주소와 서버 실행 상태를 확인해 주세요. (${err?.message||"네트워크 오류"})`)
+    // Seamless offline fallback to local SHA-256 profile when server is unreachable
+    let users={};try{users=JSON.parse(localStorage.getItem(_LOCAL_USERS_KEY)||"{}")}catch{}
+    const key=username.toLowerCase();
+    if(isRegister){
+      if(users[key])return showErr("오프라인 상태이며 이미 등록된 로컬 아이디입니다. 로그인을 눌러주세요.");
+      await _cacheLocalAccount(username,password,"player");
+      _saveAuth({mode:"local",username,role:"player",token:null,serverUrl:wsUrl}),_refreshAuthUI(),_closeAuthModal(),ma(`👤 오프라인 통합 프로필(${username})로 가입·로그인했습니다!`)
+    }else{
+      const u=users[key];
+      if(!u)return showErr(`서버에 연결할 수 없으며 오프라인 캐시도 없습니다. 네트워크를 확인해 주세요. (${err?.message||"오프라인"})`);
+      const hash=await _hashLocalPw(password,u.salt);
+      if(hash!==u.hash)return showErr("비밀번호가 올바르지 않습니다.");
+      _saveAuth({mode:"local",username:u.username,role:u.role||"player",token:null,serverUrl:wsUrl}),_refreshAuthUI(),_closeAuthModal(),ma(`👤 오프라인 모드(${u.username})로 로그인했습니다!`)
+    }
   }finally{
     bLogin&&(bLogin.disabled=!1),bReg&&(bReg.disabled=!1)
   }
@@ -2381,7 +2387,7 @@ function _initAuthSystem(){
   document.getElementById("btn-mp-official")?.addEventListener("click",_joinOfficialServer);
   const checkSrv=_auth?.mode==="server"&&_auth.serverUrl?_normWsUrl(_auth.serverUrl):_OFFICIAL_WS_URL;
   const checkHttp=_wsToHttp(checkSrv);
-  if(checkHttp&&(!_auth||"server"===_auth.mode)){
+  if(checkHttp){
     const hdrs=_auth?.token?{Authorization:`Bearer ${_auth.token}`}:{};
     fetch(`${checkHttp}/api/me`,{credentials:"include",headers:hdrs}).then((async r=>{
       const d=await r.json().catch((()=>null));
@@ -2406,10 +2412,10 @@ function _initAuthSystem(){
   document.getElementById("btn-pause-admin")?.addEventListener("click",_openAdminModal);
   document.getElementById("btn-admin-close")?.addEventListener("click",_closeAdminModal);
   document.getElementById("btn-adm-day")?.addEventListener("click",(()=>{
-    Ia.isServer?Ia.sendAdminCmd("time",{mode:"day"}):(Is=.12,Ia.sendTimeSync(Is,zs,performance.now(),!0),ma("☀️ 시간을 낮으로 변경했습니다."))
+    Ia.isServer?Ia.sendAdminCmd("time",{mode:"day"}):(Is=.15,Ia.sendTimeSync(Is,zs,performance.now(),!0),ma("☀️ 시간을 낮으로 변경했습니다."))
   }));
   document.getElementById("btn-adm-night")?.addEventListener("click",(()=>{
-    Ia.isServer?Ia.sendAdminCmd("time",{mode:"night"}):(Is=.62,Ia.sendTimeSync(Is,zs,performance.now(),!0),ma("🌙 시간을 밤으로 변경했습니다."))
+    Ia.isServer?Ia.sendAdminCmd("time",{mode:"night"}):(Is=.70,Ia.sendTimeSync(Is,zs,performance.now(),!0),ma("🌙 시간을 밤으로 변경했습니다."))
   }));
   document.getElementById("btn-adm-pvp")?.addEventListener("click",(()=>{
     const next=!Ia.pvpEnabled;
@@ -3106,7 +3112,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.7 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.8 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){

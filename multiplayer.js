@@ -267,9 +267,9 @@ export function createPlayerAvatar(e,t){
         t.locked?this.lockedChests.set(t.key,{peerId:t.peerId,name:t.name||"다른 플레이어"}):this.lockedChests.delete(t.key),"host"===this.role&&this._broadcast(t,e.peer);
         break
       }
-      case"block_add":(!t.dim||t.dim===this.localDim)&&this.onRemoteBlockAdd?.(t.x,t.y,t.z,t.blockType,t.dim),"host"===this.role&&this._broadcast(t,e.peer);
+      case"block_add":this.onRemoteBlockAdd?.(t.x,t.y,t.z,t.blockType,t.dim||"overworld"),"host"===this.role&&this._broadcast(t,e.peer);
       break;
-      case"block_remove":(!t.dim||t.dim===this.localDim)&&this.onRemoteBlockRemove?.(t.x,t.y,t.z,t.dim),"host"===this.role&&this._broadcast(t,e.peer);
+      case"block_remove":this.onRemoteBlockRemove?.(t.x,t.y,t.z,t.dim||"overworld"),"host"===this.role&&this._broadcast(t,e.peer);
       break;
       case"time_sync":this.onTimeSync?.(t.worldTime,t.dayCount),"host"===this.role&&this._broadcast(t,e.peer);
       break;

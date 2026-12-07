@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Voxel Survival — 무한 시드 서바이벌 & 멀티플레이</title>
-  <link rel="stylesheet" href="style.css?v=54" />
+  <link rel="stylesheet" href="style.css?v=55" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
@@ -112,7 +112,7 @@
     </div>
 
     <div class="menu-footer">
-      <span class="menu-ver">Voxel Survival v23.7</span>
+      <span class="menu-ver">Voxel Survival v23.8</span>
       <span id="menu-device-hint" class="menu-device-pill"></span>
     </div>
   </div>
@@ -565,23 +565,14 @@
     </div>
   </div>
 
-  <!-- Auth (Login / Register) Modal -->
+  <!-- Auth (Unified Login / Register) Modal -->
   <div id="auth-modal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>🔑 계정 로그인 / 회원가입</h2>
+        <h2>🔑 통합 계정 로그인 / 회원가입</h2>
         <button id="btn-auth-close" class="icon-btn">✕</button>
       </div>
-      <div class="auth-tabs" id="auth-mode-tabs">
-        <button type="button" class="tab-btn active" data-auth-mode="server">🌐 24시간 서버 계정</button>
-        <button type="button" class="tab-btn" data-auth-mode="local">👤 로컬 프로필</button>
-      </div>
-      <div id="auth-mode-hint" class="inv-detail">24시간 서버 계정으로 로그인하면 인벤토리와 위치가 서버에 자동 저장됩니다.</div>
-
-      <div id="auth-server-field" class="field">
-        <label for="auth-server-url">24시간 서버 주소 (기본: 공식 서버)</label>
-        <input id="auth-server-url" type="text" maxlength="120" placeholder="wss://voxel.sometester.com" />
-      </div>
+      <div id="auth-mode-hint" class="inv-detail">한 번 로그인하면 <strong>공식 24시간 서버 · P2P 멀티 · 솔로 월드</strong> 모두 같은 계정으로 자동 연동됩니다. (30일 유지)</div>
 
       <div class="field">
         <label for="auth-username">아이디 (닉네임)</label>
@@ -601,6 +592,13 @@
         <div class="divider"><span>또는 간편 로그인</span></div>
         <div id="google-btn-slot" class="google-btn-slot"></div>
       </div>
+      <details class="auth-advanced">
+        <summary>고급: 다른 24시간 서버 주소 사용</summary>
+        <div id="auth-server-field" class="field">
+          <label for="auth-server-url">서버 주소 (기본: 공식 서버)</label>
+          <input id="auth-server-url" type="text" maxlength="120" placeholder="wss://voxel.sometester.com" />
+        </div>
+      </details>
       <p id="auth-error" class="error-text hidden"></p>
     </div>
   </div>
@@ -644,6 +642,6 @@
   <!-- Toast -->
   <div id="toast" class="hidden"></div>
 
-  <script type="module" src="app.js?v=54"></script>
+  <script type="module" src="app.js?v=55"></script>
 </body>
 </html>

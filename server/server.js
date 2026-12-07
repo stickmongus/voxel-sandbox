@@ -298,7 +298,7 @@ const server = http.createServer(async (req, res) => {
     sendHttpJson(req, res, 200, {
       ok: true,
       server: "Voxel Survival Official Seoul 24/7 Server",
-      version: "23.7",
+      version: "23.8",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
       googleAuth: Boolean(GOOGLE_CLIENT_ID),
@@ -950,5 +950,5 @@ process.on("uncaughtException", (err) => console.error("[Server] Uncaught except
 process.on("unhandledRejection", (err) => console.error("[Server] Unhandled rejection:", err?.message || err));
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival v23.7 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size + ADMIN_EMAILS.size}, google=${Boolean(GOOGLE_CLIENT_ID)})`);
+  console.log(`[Voxel Survival v23.8 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size + ADMIN_EMAILS.size}, google=${Boolean(GOOGLE_CLIENT_ID)})`);
 });
