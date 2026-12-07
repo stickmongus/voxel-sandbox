@@ -15,7 +15,7 @@ const _MAX_Y=s,_isLightBlk=e=>"torch"===e||"lantern"===e||"glowstone"===e||"jack
 const _DEFAULT_KEYS={forward:"KeyW",back:"KeyS",left:"KeyA",right:"KeyD",jump:"Space",sneak:"ShiftLeft",inv:"KeyE",offhand:"KeyF",drop:"KeyQ",chat:"KeyT"};
 let _keybinds={..._DEFAULT_KEYS},_listeningBind=null,_autoLod=!0,_lowFpsStreak=0,_touchScale=1;
 const _OFFICIAL_WS_URL="wss://voxel.sometester.com",_AUTH_KEY="voxel-survival-auth-v1",_LOCAL_USERS_KEY="voxel-survival-local-users-v1",_WS_URL_KEY="voxel-survival-ws-url-v1";
-let _auth=null,_authMode="server",_announceTimer=null,_lastServerSave=0,_pendingServerPlayerData=null,_lastBedHeal=0;
+let _auth=null,_authMode="server",_announceTimer=null,_lastServerSave=0,_pendingServerPlayerData=null,_lastBedHeal=0,_googleClientId="",_googleServerUrl="";
 let _dimension="overworld",_portalCharge=0,_offhand=null,_armorSlots={head:null,chest:null,legs:null,feet:null},_buffs={speed:0,strength:0,fire:0},_advUnlocked=new Set,_advToastTimer=null,_inMinecart=!1,_minecartMesh=null,_minecartDir={x:1,z:0},_minecartSpeed=0,_fishing=null,_localSwung=!1,_lastPlateKey="";
 const _dimEdits={overworld:new Map,nether:new Map},_dimChests={overworld:new Map,nether:new Map},_dimSigns={overworld:new Map,nether:new Map};
 let _dropSeq=1,_debugOn=!1,_lastTimeKey="",_lastCoordsKey="",_lastBiomeKey="",_lastFpsVal=60,_torchTimer=0,_debugTimer=0,_eyeSmooth=1.56,_regenLeft=0,_regenTick=0;
@@ -2193,9 +2193,54 @@ function _setAuthMode(mode){
   _authMode="local"===mode?"local":"server";
   document.querySelectorAll("#auth-mode-tabs .tab-btn").forEach((b=>b.classList.toggle("active",b.dataset.authMode===_authMode)));
   document.getElementById("auth-server-field")?.classList.toggle("hidden","server"!==_authMode);
+  document.getElementById("google-auth-wrap")?.classList.toggle("hidden","server"!==_authMode||!_googleClientId);
   const hint=document.getElementById("auth-mode-hint");
   hint&&(hint.textContent="server"===_authMode?"24시간 서버 계정으로 로그인하면 인벤토리와 위치가 서버에 자동 저장됩니다.":"로컬 프로필은 브라우저에 암호화(SHA-256) 저장되며 솔로·P2P 멀티플레이 닉네임으로 사용됩니다.");
   document.getElementById("auth-error")?.classList.add("hidden")
+}
+async function _handleGoogleCredential(resp){
+  const errEl=document.getElementById("auth-error"),showErr=msg=>{errEl&&(errEl.textContent=msg,errEl.classList.remove("hidden"))};
+  errEl?.classList.add("hidden");
+  const cred=resp?.credential;
+  if(!cred)return showErr("Google 인증 정보를 받지 못했습니다.");
+  const wsUrl=_normWsUrl(document.getElementById("auth-server-url")?.value||_googleServerUrl||_OFFICIAL_WS_URL),httpBase=_wsToHttp(wsUrl);
+  if(!httpBase)return showErr("서버 주소가 올바르지 않습니다.");
+  try{
+    const res=await fetch(`${httpBase}/api/google-login`,{
+      method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:cred})
+    });
+    const data=await res.json().catch((()=>({ok:!1,error:"서버 응답을 해석할 수 없습니다."})));
+    if(!res.ok||!data.ok)return showErr(data.error||`Google 로그인 실패 (HTTP ${res.status})`);
+    try{localStorage.setItem(_WS_URL_KEY,wsUrl)}catch{}
+    const mpWs=document.getElementById("mp-ws-url");mpWs&&(mpWs.value=wsUrl);
+    _saveAuth({mode:"server",username:data.user.username,role:data.user.role||"player",token:data.token,serverUrl:wsUrl,provider:"google"}),_refreshAuthUI(),_closeAuthModal(),ma(`${"admin"===data.user.role?"👑 관리자 Google 계정":"🌐 Google 계정"}(${data.user.username}) 로그인 완료!`),Ia.isServer&&Ia.connectServer(wsUrl,$a,data.token)
+  }catch(err){
+    showErr(`Google 로그인 통신 오류: ${err?.message||"네트워크 오류"}`)
+  }
+}
+function _renderGoogleBtn(attempt=0){
+  const wrap=document.getElementById("google-auth-wrap"),slot=document.getElementById("google-btn-slot");
+  if(!wrap||!slot||!_googleClientId||"server"!==_authMode)return void wrap?.classList.add("hidden");
+  if(!window.google?.accounts?.id){
+    if(attempt<24)setTimeout((()=>_renderGoogleBtn(attempt+1)),250);
+    return
+  }
+  wrap.classList.remove("hidden"),slot.innerHTML="";
+  window.google.accounts.id.initialize({client_id:_googleClientId,callback:_handleGoogleCredential});
+  window.google.accounts.id.renderButton(slot,{theme:"filled_black",size:"large",shape:"rectangular",text:"signin_with",width:Math.min(340,Math.max(240,(slot.clientWidth||320))),locale:"ko"})
+}
+async function _initGoogleAuth(wsUrl){
+  const norm=_normWsUrl(wsUrl||_OFFICIAL_WS_URL),httpBase=_wsToHttp(norm);
+  if(!httpBase)return;
+  try{
+    const res=await fetch(`${httpBase}/api/auth-config`,{cache:"no-store"});
+    const d=await res.json().catch((()=>null));
+    _googleClientId=d?.ok&&d.googleClientId?String(d.googleClientId).trim():"";
+    _googleServerUrl=norm;
+    _renderGoogleBtn(0)
+  }catch{
+    _googleClientId="",document.getElementById("google-auth-wrap")?.classList.add("hidden")
+  }
 }
 function _openAuthModal(preferMode=null){
   ce(),_hideModals(),Vs.classList.add("hidden"),preferMode&&_setAuthMode(preferMode);
@@ -2205,7 +2250,7 @@ function _openAuthModal(preferMode=null){
     wsInp.value=(mpWs?.value||_auth?.serverUrl||saved||_OFFICIAL_WS_URL).trim()
   }
   const uInp=document.getElementById("auth-username"),pInp=document.getElementById("auth-password");
-  uInp&&!uInp.value&&_auth?.username&&(uInp.value=_auth.username),pInp&&(pInp.value=""),document.getElementById("auth-error")?.classList.add("hidden"),document.getElementById("auth-modal")?.classList.remove("hidden"),uInp?.focus()
+  uInp&&!uInp.value&&_auth?.username&&(uInp.value=_auth.username),pInp&&(pInp.value=""),document.getElementById("auth-error")?.classList.add("hidden"),document.getElementById("auth-modal")?.classList.remove("hidden"),_initGoogleAuth(wsInp?.value||_OFFICIAL_WS_URL),uInp?.focus()
 }
 function _closeAuthModal(){
   const mEl=document.getElementById("auth-modal"),was=mEl&&!mEl.classList.contains("hidden");
@@ -2258,6 +2303,7 @@ async function _doLogout(){
   const srvUrl=_auth?.serverUrl||_OFFICIAL_WS_URL;
   const httpBase=_wsToHttp(srvUrl);
   if(httpBase)try{fetch(`${httpBase}/api/logout`,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:_auth?.token||""})})}catch{}
+  try{window.google?.accounts?.id?.disableAutoSelect?.()}catch{}
   _saveAuth(null),_refreshAuthUI(),ma("로그아웃되었습니다.")
 }
 function _renderAdminPlayers(){
@@ -2330,7 +2376,7 @@ function _initAuthSystem(){
       mpWs&&!mpWs.value&&(mpWs.value=savedWs),auWs&&!auWs.value&&(auWs.value=savedWs)
     }
   }catch{}
-  _setAuthMode(_auth?.mode||"server"),_refreshAuthUI(),_pollOfficialServer(),setInterval((()=>{Z&&_pollOfficialServer()}),2e4);
+  _setAuthMode(_auth?.mode||"server"),_refreshAuthUI(),_pollOfficialServer(),_initGoogleAuth(document.getElementById("auth-server-url")?.value||_OFFICIAL_WS_URL),setInterval((()=>{Z&&_pollOfficialServer()}),2e4);
   document.getElementById("btn-menu-official")?.addEventListener("click",_joinOfficialServer);
   document.getElementById("btn-mp-official")?.addEventListener("click",_joinOfficialServer);
   const checkSrv=_auth?.mode==="server"&&_auth.serverUrl?_normWsUrl(_auth.serverUrl):_OFFICIAL_WS_URL;
@@ -3060,7 +3106,7 @@ function mi(){
       }
     }
   }(hi++,pi+=_rawDt,pi>=.5&&(_lastFpsVal=Math.round(hi/pi),G&&Sn&&(Sn.textContent=`${_lastFpsVal} FPS`),hi=0,pi=0,_autoLod&&!Z&&(_lastFpsVal<24?(_lowFpsStreak++,_lowFpsStreak>=6&&(_lowFpsStreak=0,"high"===j?Zn("medium"):"medium"===j?Zn("low"):"low"===j?Zn("ultra_low"):D>3&&Q(D-1),ma(`⚡ Auto-LOD: 프레임 보호를 위해 품질(${j})/시야(${D}) 자동 최적화`))):_lowFpsStreak=0))),_debugOn&&(_debugTimer+=_rawDt,_debugTimer>=.25&&(_debugTimer=0,function(){
-    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.6 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
+    const e=document.getElementById("debug-overlay");if(!e)return;const t=Math.round(en.pos.x),n=Math.round(en.pos.y),s=Math.round(en.pos.z),a=(((-ne*180/Math.PI)%360)+360)%360,i=a<45||a>=315?"북(-Z)":a<135?"동(+X)":a<225?"남(+Z)":"서(-X)",r="nether"===_dimension?"nether":b(t,s,it).biome;e.textContent=`Voxel Survival v23.7 | ${_lastFpsVal} FPS (${j}, dpr ${q.getPixelRatio().toFixed(2)}, Auto-LOD:${_autoLod?"ON":"OFF"})\nXYZ: ${en.pos.x.toFixed(1)} / ${en.pos.y.toFixed(1)} / ${en.pos.z.toFixed(1)} | Dim: ${_dimension} | Chunk: ${It(t)}, ${It(s)}\nFacing: ${i} (${Math.round(a)}° / ${Math.round(oe*180/Math.PI)}°) | Biome: ${f[r]||r}\nChunks: ${Je.size} (R=${D}) | Mobs: ${os.length} | Particles: ${ke.length} | Lights: ${Math.min(_maxLights(),_torchCoords.size)} | Storage: ${R.isIndexedDB()?"IndexedDB":"LS"}` 
   }())),T(ue,.001*performance.now(),_atlasRate()),q.render(K,O)
 }let hi=0,pi=0;
 function _renderKeybinds(){

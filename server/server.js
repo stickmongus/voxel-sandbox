@@ -27,9 +27,34 @@ const ADMIN_USERS = new Set(
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean)
 );
+const ADMIN_EMAILS = new Set(
+  String(process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+);
+const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || "").trim();
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "").trim();
 const ADMIN_SECRET = String(process.env.ADMIN_SECRET || "").trim();
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function isAdminUser(accountKey, user = null) {
+  if (accountKey && ADMIN_USERS.has(String(accountKey).toLowerCase())) return true;
+  if (user?.email && ADMIN_EMAILS.has(String(user.email).toLowerCase())) return true;
+  return false;
+}
+
+function makeGoogleUsername(name, email) {
+  const raw = String(name || "").trim() || String(email || "").split("@")[0] || "Player";
+  let clean = raw.replace(/[^A-Za-z0-9가-힣_-]/g, "").slice(0, 14);
+  if (clean.length < 2) clean = "Player";
+  let candidate = clean;
+  let seq = 2;
+  while (userStore.users[candidate.toLowerCase()]) {
+    candidate = `${clean.slice(0, 12)}${seq++}`;
+  }
+  return candidate;
+}
 
 let world = {
   seed: DEFAULT_SEED,
@@ -84,6 +109,10 @@ function getSessionUser(token) {
     return null;
   }
   const u = userStore.users[sess.username.toLowerCase()];
+  if (u && isAdminUser(sess.username.toLowerCase(), u) && u.role !== "admin") {
+    u.role = "admin";
+    usersDirty = true;
+  }
   return u || null;
 }
 
@@ -269,15 +298,89 @@ const server = http.createServer(async (req, res) => {
     sendHttpJson(req, res, 200, {
       ok: true,
       server: "Voxel Survival Official Seoul 24/7 Server",
-      version: "23.6",
+      version: "23.7",
       players: clients.size,
       accounts: Object.keys(userStore.users).length,
+      googleAuth: Boolean(GOOGLE_CLIENT_ID),
       seed: world.seed,
       day: world.dayCount,
       dayCount: world.dayCount,
       pvpEnabled: world.pvpEnabled
     });
     return;
+  }
+
+  if (req.method === "GET" && pathname === "/api/auth-config") {
+    return sendHttpJson(req, res, 200, {
+      ok: true,
+      googleClientId: GOOGLE_CLIENT_ID
+    });
+  }
+
+  if (req.method === "POST" && pathname === "/api/google-login") {
+    if (!checkAuthRateLimit(req)) return sendHttpJson(req, res, 429, { ok: false, error: "요청이 너무 많습니다. 1분 후 다시 시도해 주세요." });
+    if (!GOOGLE_CLIENT_ID) {
+      return sendHttpJson(req, res, 503, { ok: false, error: "서버에 Google 로그인이 아직 설정되지 않았습니다." });
+    }
+    const body = await readJsonBody(req);
+    const credential = String(body?.credential || "").trim();
+    if (!credential) {
+      return sendHttpJson(req, res, 400, { ok: false, error: "Google 인증 토큰이 비어 있습니다." });
+    }
+    let payload = null;
+    try {
+      const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (verifyRes.ok) payload = await verifyRes.json();
+    } catch {
+      payload = null;
+    }
+    const verified = payload && (payload.email_verified === "true" || payload.email_verified === true);
+    const notExpired = payload && Number(payload.exp || 0) * 1000 > Date.now();
+    if (!payload || !payload.sub || payload.aud !== GOOGLE_CLIENT_ID || !verified || !notExpired) {
+      return sendHttpJson(req, res, 401, { ok: false, error: "Google 인증 검증에 실패했습니다. 다시 시도해 주세요." });
+    }
+    const email = String(payload.email || "").trim().toLowerCase();
+    let foundKey = null;
+    for (const [k, u] of Object.entries(userStore.users)) {
+      if ((u.googleSub && u.googleSub === payload.sub) || (email && u.email && u.email.toLowerCase() === email)) {
+        foundKey = k;
+        break;
+      }
+    }
+    if (foundKey && world.bans[foundKey]) {
+      return sendHttpJson(req, res, 403, { ok: false, error: `차단된 계정입니다: ${world.bans[foundKey].reason || "관리자 조치"}` });
+    }
+    let user;
+    if (foundKey) {
+      user = userStore.users[foundKey];
+      user.googleSub = payload.sub;
+      if (email) user.email = email;
+      if (isAdminUser(foundKey, user) && user.role !== "admin") user.role = "admin";
+      usersDirty = true;
+    } else {
+      const username = makeGoogleUsername(payload.name, email);
+      const key = username.toLowerCase();
+      const role = isAdminUser(key, { email }) ? "admin" : "player";
+      user = {
+        username,
+        salt: "",
+        hash: "",
+        googleSub: payload.sub,
+        email,
+        role,
+        createdAt: Date.now(),
+        playerData: null
+      };
+      userStore.users[key] = user;
+      usersDirty = true;
+    }
+    const token = createSession(user.username);
+    saveAll(true);
+    return sendHttpJson(req, res, 200, {
+      ok: true,
+      token,
+      user: { username: user.username, role: user.role, provider: "google" }
+    }, { "Set-Cookie": buildSessionCookie(token, 30 * 24 * 60 * 60) });
   }
 
   if (req.method === "POST" && pathname === "/api/register") {
@@ -325,13 +428,19 @@ const server = http.createServer(async (req, res) => {
     const key = String(body.username || "").trim().toLowerCase();
     const password = String(body.password || "");
     const user = userStore.users[key];
-    if (!user || !verifyPassword(password, user.salt, user.hash)) {
+    if (!user) {
+      return sendHttpJson(req, res, 401, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." });
+    }
+    if (!user.salt || !user.hash) {
+      return sendHttpJson(req, res, 401, { ok: false, error: "Google 로그인으로 가입된 계정입니다. 아래 'Google로 로그인' 버튼을 이용해 주세요." });
+    }
+    if (!verifyPassword(password, user.salt, user.hash)) {
       return sendHttpJson(req, res, 401, { ok: false, error: "아이디 또는 비밀번호가 올바르지 않습니다." });
     }
     if (world.bans[key]) {
       return sendHttpJson(req, res, 403, { ok: false, error: `차단된 계정입니다: ${world.bans[key].reason || "관리자 조치"}` });
     }
-    if (ADMIN_USERS.has(key) && user.role !== "admin") {
+    if (isAdminUser(key, user) && user.role !== "admin") {
       user.role = "admin";
       usersDirty = true;
     }
@@ -585,7 +694,7 @@ wss.on("connection", (ws) => {
               return;
             }
             displayName = user.username;
-            role = ADMIN_USERS.has(accountKey) ? "admin" : (user.role || "player");
+            role = isAdminUser(accountKey, user) ? "admin" : (user.role || "player");
             if (role === "admin" && user.role !== "admin") {
               user.role = "admin";
               usersDirty = true;
@@ -841,5 +950,5 @@ process.on("uncaughtException", (err) => console.error("[Server] Uncaught except
 process.on("unhandledRejection", (err) => console.error("[Server] Unhandled rejection:", err?.message || err));
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[Voxel Survival v23.6 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size})`);
+  console.log(`[Voxel Survival v23.7 Server] Listening on port ${PORT} (seed=${world.seed}, admins=${ADMIN_USERS.size + ADMIN_EMAILS.size}, google=${Boolean(GOOGLE_CLIENT_ID)})`);
 });

@@ -2111,3 +2111,12 @@ body:not(.is-mobile) .mobile-only { display: none !important; }
   white-space: nowrap;
   flex-shrink: 0;
 }
+.google-auth-wrap {
+  margin-top: 10px;
+}
+.google-btn-slot {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 8px;
+}
